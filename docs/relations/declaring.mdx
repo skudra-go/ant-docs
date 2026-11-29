@@ -1,6 +1,6 @@
 ---
 title: Declaring relations
-description: Declare a relation as a field on the struct, found by name or configured in Go.
+description: "Declare relations between Go models as struct fields: found by name, a foreign key you name, another join column, on-delete rules, and self-references."
 ---
 
 A relation is a field on the struct: `[]Post` is one-to-many, `*User` is many-to-one or one-to-one. ant finds the foreign key by name.

@@ -1,6 +1,6 @@
 ---
 title: Update and delete
-description: Bulk update and delete with explicit assignments, the guard that stops accidents, and writes on derived sources.
+description: "Update and delete rows from Go with explicit assignments, values relative to the row, a guard against writes with no condition, limits, and RETURNING."
 ---
 
 `Update` and `Delete` write straight to the database without loading anything, and return how many rows they touched. To save changes to entities you've loaded, use [`SaveChanges`](/tracking/save-changes).

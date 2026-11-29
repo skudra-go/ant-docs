@@ -34,7 +34,7 @@ const widgets = new Set([
 ]);
 
 // Wrappers whose content is kept and whose tags are dropped.
-const wrappers = new Set(['Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode']);
+const wrappers = new Set(['Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode', 'FeatureGrid']);
 
 // What a wrapper's opening tag says before its content, when it needs saying.
 const labels = {
@@ -140,6 +140,17 @@ function toMarkdown(source, {link, testsURL}) {
         out.push(`**${attr(line, 'label')}:**`);
       } else if (name === 'CollapsibleCode' && !closing) {
         out.push(`${attr(line, 'title')}:`);
+      } else if ((name === 'FeatureCard' || name === 'ProjectCard') && !closing) {
+        // A card is a section of its own, titled with the page it links to.
+        out.push(`### [${attr(line, 'title')}](${link(attr(line, 'to'))})`);
+
+        const source = attr(line, 'source');
+
+        if (source) {
+          out.push('', `Source: ${source}`);
+        }
+      } else if (name === 'FeatureCard' || name === 'ProjectCard') {
+        // The closing tag adds nothing.
       } else if (labels[name] && !closing) {
         out.push(labels[name]);
       } else if (!widgets.has(name) && !wrappers.has(name) && !labels[name] && name !== 'TabItem') {

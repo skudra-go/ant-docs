@@ -1,6 +1,6 @@
 ---
 title: Concepts
-description: The ideas the ant Go ORM is built on, and the mistakes the Go compiler cannot catch.
+description: "The ideas the ant Go ORM is built on: plain structs, field probes, one context, errors at the last call, no implicit queries, and change tracking."
 ---
 
 ## Models are plain structs
@@ -123,3 +123,5 @@ These compile, and ant returns the error when the query runs. [antvet](/tooling/
 | A key of the wrong type | `db.Users.Find(ctx, "1")` | `ant.ErrKeyType` | ✓ |
 | A relation used as a column | `db.Posts.Where(ant.IsNull(&Posts.User))` | `ant.ErrNotColumn` | – |
 | A column used as a relation | `db.Users.IncludeOne(&Users.Bio)` | `ant.ErrNotRelation` | – |
+
+For everything else ant does, [Features](/features) has a line on each, with a link.

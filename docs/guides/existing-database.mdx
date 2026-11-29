@@ -1,0 +1,262 @@
+---
+title: "Using a Go ORM with an existing database"
+sidebar_label: Existing database
+description: "Use a Go ORM on a database you already have: write ant models for its tables, check them against PostgreSQL with drift, and adopt migrations later."
+---
+
+Most Go services start with a database that is already there, with years of tables, constraints and defaults. Putting an ORM on top of it raises two questions: how the structs get written, and who changes the schema from now on. With ant you write the structs, `drift` tells you where they and the database disagree, and the tables stay as they are until you decide to hand ant the migrations.
+
+The example is a small shop on PostgreSQL, run end to end for this page.
+
+## The database
+
+```sql
+CREATE TABLE customers (
+    id serial PRIMARY KEY,
+    name varchar(100) NOT NULL,
+    email text NOT NULL UNIQUE,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE orders (
+    id serial PRIMARY KEY,
+    customer_id integer NOT NULL REFERENCES customers (id),
+    total numeric(10,2) NOT NULL,
+    placed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX orders_customer_id_idx ON orders (customer_id);
+
+CREATE TABLE audit_trail (
+    id bigserial PRIMARY KEY,
+    note text
+);
+```
+
+## Write the structs
+
+A struct per table, with fields named after the columns: ant turns `CustomerID` into `customer_id` and `Customer` into the table `customers`. A first draft can ignore the details:
+
+```go title="models/models.go, first draft"
+type Customer struct {
+	ID        int64
+	Name      string
+	Email     string
+	CreatedAt time.Time
+	Orders    []Order
+}
+
+type Order struct {
+	ID         int64
+	CustomerID int64
+	Total      decimal.Decimal
+	PlacedAt   time.Time
+}
+
+var (
+	Customers = ant.Fields[Customer]()
+	Orders    = ant.Fields[Order]()
+)
+
+type AppDB struct {
+	ant.Context
+	Customers ant.Table[Customer]
+	Orders    ant.Table[Order]
+}
+```
+
+`decimal.Decimal` comes from `github.com/shopspring/decimal`. `Orders []Order` is a relation, found through `orders.customer_id`, and has no column of its own.
+
+## Compare with drift
+
+`drift` compares the live database with the models and lists every difference. It comes with ant's migration command, a `cmd/migrate/main.go` of a few lines, and runs on PostgreSQL. Nothing in the database changes.
+
+```go title="cmd/migrate/main.go"
+package main
+
+import (
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/skudra-go/ant/dialect/postgres"
+	"github.com/skudra-go/ant/migrate"
+
+	"example.com/app/models"
+)
+
+func main() {
+	migrate.Main[models.AppDB](postgres.Dialect, migrate.Config{})
+}
+```
+
+```bash
+go run ./cmd/migrate drift
+```
+
+```text
+The database differs from the models. To match, it would need to:
+  drop foreign key orders_customer_id_fkey on orders
+  drop constraint customers_email_key on customers
+  drop table audit_trail
+  change column customers.id: type integer to bigint
+  change column customers.name: type character varying(100) to text
+  change column customers.created_at: default now() to none
+  change column orders.id: type integer to bigint
+  change column orders.customer_id: type integer to bigint
+  change column orders.total: type numeric(10,2) to numeric
+  change column orders.placed_at: default now() to none
+  add foreign key orders_customer_id_fkey on orders
+
+A column with a default in the database has none in the models. A default in a model also leaves a zero value to the database on insert, so a bool or number field with one never inserts false or 0. Where the zero must be stored, make the field a pointer with .NotNull() and .Default(...): nil takes the default.
+Error: ant: database differs from the migrations: 11 differences
+```
+
+Each line is a place where the models are wrong, not the database. The foreign key lines follow from the type change: a key that becomes `bigint` would need its foreign key rebuilt.
+
+## Fix what drift reports
+
+| drift says | The model gets |
+| --- | --- |
+| `type integer to bigint` | `int32` for the key and the foreign key |
+| `type character varying(100) to text` | `b.Column(&Customers.Name).Length(100)` |
+| `type numeric(10,2) to numeric` | `b.Column(&Orders.Total).Precision(10, 2)` |
+| `default now() to none` | `ant:"default=now()"` |
+| `drop constraint customers_email_key` | `ant:"unique"` |
+| `drop table audit_trail` | `Ignore: []string{"audit_trail"}` in `migrate.Config` |
+
+```go title="models/models.go"
+type Customer struct {
+	// spot-next-line
+	ID        int32
+	Name      string
+	// spot-start
+	Email     string    `ant:"unique"`
+	CreatedAt time.Time `ant:"default=now()"`
+	// spot-end
+	Orders    []Order
+}
+
+func (Customer) Configure(b *ant.ModelBuilder[Customer]) {
+	// spot-next-line
+	b.Column(&Customers.Name).Length(100)
+}
+
+type Order struct {
+	// spot-start
+	ID         int32
+	CustomerID int32
+	// spot-end
+	Total      decimal.Decimal
+	// spot-next-line
+	PlacedAt   time.Time `ant:"default=now()"`
+}
+
+func (Order) Configure(b *ant.ModelBuilder[Order]) {
+	// spot-next-line
+	b.Column(&Orders.Total).Precision(10, 2)
+}
+```
+
+```go title="cmd/migrate/main.go"
+func main() {
+	migrate.Main[models.AppDB](postgres.Dialect, migrate.Config{
+		// spot-next-line
+		Ignore: []string{"audit_trail"},
+	})
+}
+```
+
+```text
+No drift: the database matches the models.
+```
+
+`Ignore` also takes patterns such as `legacy_*`, for tables another program owns.
+
+## Query and write
+
+The models now describe the tables exactly, so reads and writes behave as the database expects. A column with a default is left out of an insert while its field is zero, and read back:
+
+```go
+ann := &Customer{Name: "Ann", Email: "ann@example.com"}
+
+err := db.Customers.Insert(ctx, ann)
+// INSERT INTO "customers" ("name", "email", "created_at") VALUES ($1, $2, $3) RETURNING "id"
+
+err = db.Orders.Insert(ctx, &Order{
+	CustomerID: ann.ID,
+	Total:      decimal.RequireFromString("19.90"),
+})
+// INSERT INTO "orders" ("customer_id", "total") VALUES ($1, $2) RETURNING "id", "placed_at"
+
+customers, err := db.Customers.
+	Where(ant.Eq(&Customers.Email, "ann@example.com")).
+	Include(&Customers.Orders).
+	All(ctx)
+// SELECT ... FROM "customers" WHERE "customers"."email" = $1
+// SELECT ... FROM "orders" WHERE "orders"."customer_id" IN ($1)
+```
+
+`created_at` is in the first insert because ant sets a `CreatedAt` field itself. `placed_at` comes from the database's `now()`.
+
+## Hand ant the migrations
+
+This step is optional, and only for PostgreSQL. Until you take it, the schema stays with whatever changes it today. To let ant write the next migrations, record the current schema as the first one:
+
+```bash
+pg_dump --schema-only --no-owner --no-privileges "$DATABASE_URL" > schema.sql
+go run ./cmd/migrate adopt schema.sql
+```
+
+```text
+Wrote migrations/versions/0001_baseline.up.sql, and the snapshot from your models.
+New databases run that file. On each database that already has this schema, run: baseline 0001
+```
+
+`baseline` marks that file as applied without running it. It adds the `ant_migrations` table and changes nothing else:
+
+```bash
+go run ./cmd/migrate baseline 0001
+```
+
+```text
+Recorded 0001_baseline as applied, without running it.
+```
+
+Run `baseline` once on every database that already has the schema: staging, production and each developer's. A new database skips it, and `up` runs `0001_baseline` there like any other migration.
+
+From here, a change starts in the struct. Add `Phone *string` to `Customer`:
+
+```bash
+go run ./cmd/migrate diff add_customer_phone
+go run ./cmd/migrate up
+```
+
+```sql title="migrations/versions/0002_add_customer_phone.up.sql"
+-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.
+
+ALTER TABLE "customers" ADD COLUMN "phone" text;
+```
+
+```text
+Applied 0002_add_customer_phone (2ms)
+```
+
+[Adopting a database](/migrations/adopting) covers starting the history from your current migration files instead, and keeping your current runner.
+
+## On MySQL, MariaDB, SQLite and SQL Server
+
+`drift` and migrations are PostgreSQL only, so on the other four you write the structs the same way and check them by hand against the schema: lengths, precision, defaults and unique columns. Queries and writes work the same, and your current tool, such as goose or golang-migrate, keeps changing the schema. [Database migrations in Go](/guides/migrations-in-go) compares those tools.
+
+## Why ant doesn't generate the structs
+
+Tools that read a database and write the code have to guess. A `text` column could be a `string`, a `*string`, a named type or an enum, and a foreign key doesn't say whether you want `Orders` on the customer, `Customer` on the order, or both. Regenerating also overwrites the edits you made to the guesses. ant leaves the structs to you and makes `drift` the check, so a wrong guess shows up as a line in its output. An AI assistant can write the first draft from `schema.sql`: [adopting a database](/migrations/adopting#a-prompt-for-your-assistant) has a prompt for it.
+
+## Larger examples
+
+- [pagila](/examples#pagila): a DVD rental database with an enum, a domain, arrays, a trigger-kept `tsvector`, monthly partitions and composite keys, modelled by hand and checked with `drift` until nothing differed.
+- [listmonk](/examples#listmonk): part of a Go newsletter manager's data layer ported to ant on the schema its installer creates, with each query checked against the original SQL.
+
+## Next
+
+- [Adopting a database](/migrations/adopting): every option of `adopt`, `baseline` and `snapshot`.
+- [Defining models](/models/defining-models): how field and type names become columns and tables.
+- [Nullable columns and defaults](/models/nullable-and-defaults): pointers, `NotNull` and defaults.

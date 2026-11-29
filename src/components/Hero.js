@@ -62,8 +62,9 @@ export default function Hero() {
       </p>
       <h1 className="hero-ant__title">A typed ORM for Go.</h1>
       <p className="hero-ant__lede">
-        Plain structs, queries the compiler checks, and no code generation. Built on
-        database/sql, for PostgreSQL, MySQL, MariaDB, SQLite and SQL Server.
+        Plain structs, queries the compiler checks, change tracking, and no code
+        generation. Built on database/sql for PostgreSQL, MySQL, MariaDB, SQLite and SQL
+        Server, and it works with the database you already have.
       </p>
       <Install />
       <div className="hero-ant__actions">
@@ -74,7 +75,7 @@ export default function Hero() {
           Why ant
         </Link>
         <StarOnGitHub />
-        <Link className="ant-button" to="https://github.com/skudra-go/ant-examples">
+        <Link className="ant-button" to="/examples">
           Example projects
         </Link>
       </div>

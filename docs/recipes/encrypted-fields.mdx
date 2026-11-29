@@ -1,6 +1,6 @@
 ---
 title: Encrypted fields
-description: Store values with AES-256-GCM so a database dump reveals nothing.
+description: "Encrypt Go struct fields with AES-256-GCM before they reach the database, so a dump reveals nothing: store, search by value, rotate keys, and the limits."
 ---
 
 `secure.Value[T]` stores a value encrypted with AES-256-GCM, so a database dump or stolen backup reveals nothing. The column is `text` holding `key:base64(nonce+ciphertext)`.

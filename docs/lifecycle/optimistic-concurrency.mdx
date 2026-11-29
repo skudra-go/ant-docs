@@ -1,6 +1,6 @@
 ---
 title: Optimistic concurrency
-description: Detect conflicting writes with a version field instead of a lock.
+description: "Stop two Go requests from overwriting each other's edits: a version field makes the second save fail with ErrConcurrency, which you can answer with a 409."
 ---
 
 Without a check, the second of two saves of the same row overwrites the first. A version field makes the second save fail.

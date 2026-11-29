@@ -1,6 +1,6 @@
 ---
 title: Write from a request
-description: Decode a request body into an input struct, not a model, so a client sets only the fields you allow.
+description: "Decode a Go HTTP request body into an input struct, not a model, so a client can set only the fields you allow, then insert or update the row from it."
 ---
 
 A model decoded straight from a request body takes every field the body names, including its key, its timestamps and its relations, and ant writes them as given. Decode into an input struct that holds what the client may set, and copy those fields into the model.

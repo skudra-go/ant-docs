@@ -1,6 +1,6 @@
 ---
 title: Soft deletes
-description: Mark rows as deleted instead of removing them, so a mistake can be undone.
+description: "Soft deletes in a Go ORM: mark rows deleted instead of removing them, read live or deleted rows, restore one, empty the trash, and reuse unique values."
 ---
 
 A soft delete sets a timestamp on the row and hides it from queries. Add a field of type `ant.DeletedAt` to a model to turn it on.

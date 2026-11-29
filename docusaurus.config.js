@@ -85,10 +85,18 @@ const config = {
           },
         },
         pages: false,
-        // Lists of posts by tag, author or date add nothing a search needs, and
-        // carry a noindex tag (src/components/noIndex.js).
+        // Lists of posts by tag, author or date, and the search results page, add
+        // nothing a search engine needs, and carry a noindex tag
+        // (src/components/noIndex.js).
         sitemap: {
-          ignorePatterns: ['/blog/archive', '/blog/authors', '/blog/authors/**', '/blog/tags', '/blog/tags/**'],
+          ignorePatterns: [
+            '/blog/archive',
+            '/blog/authors',
+            '/blog/authors/**',
+            '/blog/tags',
+            '/blog/tags/**',
+            '/search',
+          ],
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -163,7 +171,7 @@ const config = {
           {to: '/migrations/overview', label: 'Migrations', position: 'left'},
           {to: '/blog', label: 'Blog', position: 'right'},
           {href: reference, label: 'API', position: 'right'},
-          {href: 'https://github.com/skudra-go/ant-examples', label: 'Examples', position: 'right'},
+          {to: '/examples', label: 'Examples', position: 'right'},
           {type: 'custom-star', position: 'right'},
         ],
       },

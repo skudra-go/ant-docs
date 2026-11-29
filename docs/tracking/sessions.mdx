@@ -1,6 +1,6 @@
 ---
 title: Sessions
-description: One tracking context per unit of work, and what happens when two operations share one.
+description: "A session per request in Go: ant's tracking context for one unit of work, why the shared context doesn't track, and the error when two operations share it."
 ---
 
 A context that tracks changes serves one operation at a time. A session is a context on the same pool with a tracker of its own, so take one per request, per job, or per goroutine. Call `ant.Open` once at startup: the context it returns doesn't track, and is the one to share.

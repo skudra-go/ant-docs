@@ -1,0 +1,118 @@
+---
+title: Example projects
+description: Seven runnable Go projects built on ant, from a one-file SQLite start to a blog API, an audit log, a multi-tenant ledger and two existing databases.
+---
+
+The projects live in [ant-examples](https://github.com/skudra-go/ant-examples), each in its own Go module on an ant release. Each README lists what to try, and the bigger ones write down what didn't fit.
+
+| Project | What it shows | Needs |
+| --- | --- | --- |
+| [hello](#hello) | ant in one file: models, a relation, a typed query, `SaveChanges` | Go |
+| [blog](#blog) | A JSON API started from nothing, with its whole migration history | Docker |
+| [audit](#audit) | Tables split by month, composite keys, retention, a high write rate | Docker |
+| [ledger](#ledger) | Money for several tenants: locks, retries, an outbox, encrypted fields | Docker |
+| [pagila](#pagila) | ant adopted on an existing database, checked by `drift` | PostgreSQL |
+| [listmonk](#listmonk) | A real application's data layer ported, query by query | PostgreSQL, Docker |
+| [azugo](#azugo) | A web service setup, and a playground of awkward business rules | PostgreSQL |
+
+## hello
+
+ant in one file, on SQLite: two models with a relation, a typed query with `Include`, and a change saved through `SaveChanges`. Nothing to clone or install besides Go 1.27:
+
+```bash
+go run github.com/skudra-go/ant-examples/examples/hello@latest
+```
+
+```text
+Created Alice
+Alice is 30 and has 2 posts
+Happy birthday, Alice
+```
+
+It writes `hello.db` in the current folder, so a second run finds Alice and makes her a year older. The [Quick start](/quick-start) explains each step. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/hello)
+
+## blog
+
+A JSON API for a blog, started from nothing: users, posts, comments and tags, with relations, change tracking and soft deletes. Above all it shows migrations. The history was made with the real commands, one model change at a time, from the first table to a rename on a table with data in it, and the README explains the folder layout.
+
+Needs Docker:
+
+```bash
+git clone https://github.com/skudra-go/ant-examples
+cd ant-examples/examples/blog
+docker compose up --build
+```
+
+That starts PostgreSQL, applies the migrations, adds demo data and serves the API on port 8080. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/blog)
+
+## audit
+
+An audit log service. Other systems send it what happened and who it happened to, and it keeps that for as long as the law asks. Tables are split by month and their keys span columns, 20,000 generated events load with `COPY`, and an expired month is dropped whole on a schedule.
+
+Needs Docker. From the same clone:
+
+```bash
+cd ant-examples/examples/audit
+docker compose up --build
+```
+
+The API is on port 8081. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/audit)
+
+## ledger
+
+A double-entry ledger as a multi-tenant API. Transfers lock accounts in key order and are safe to retry with an idempotency key. A check constraint keeps a balance above its floor whatever the Go code does, a trigger makes entries append-only, and an outbox row commits with the money. Each tenant sees only its own books, and IBANs are encrypted.
+
+Needs Docker:
+
+```bash
+cd ant-examples/examples/ledger
+docker compose up --build
+```
+
+The API is on port 8082, with two workers sharing the outbox. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/ledger)
+
+## pagila
+
+ant adopted on a database that already exists. [Pagila](https://github.com/devrimgunduz/pagila) is a DVD rental chain with an enum, a domain, arrays, a `tsvector` kept by a trigger, a table partitioned by month and composite keys. The models were written by hand and checked with `drift` until nothing differed, then `adopt` and `baseline` started the history without touching the data. The queries are checked against plain SQL.
+
+Needs PostgreSQL 12 or later. The Makefile expects the `ant-postgres-1` container that `make db-up` starts in the ant repository; set `PSQL` and `DB` to use another server.
+
+```bash
+cd ant-examples/examples/pagila
+make db      # creates dx_pagila from the upstream schema and data
+make adopt   # baseline 0001, then up applies 0002
+make run     # the queries
+make test    # each query checked against plain SQL
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/pagila)
+
+## listmonk
+
+[listmonk](https://github.com/knadh/listmonk) is a newsletter manager in Go on PostgreSQL, with a dozen enum types, JSONB attributes, arrays and about a hundred hand-written queries. Part of its data layer is ported to ant on the schema its own installer creates, and each ported query is checked against listmonk's original SQL on the same rows. The README lists what stayed raw SQL, and why. None of listmonk's code is copied in.
+
+Needs PostgreSQL and Docker, for listmonk's installer:
+
+```bash
+cd ant-examples/examples/listmonk
+createdb listmonk
+make install DB_USER=listmonk DB_PASSWORD=listmonk DB_NAME=listmonk
+make test    DB_USER=listmonk DB_PASSWORD=listmonk DB_NAME=listmonk
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/listmonk)
+
+## azugo
+
+A web service on the [azugo](https://azugo.io) framework, in two roles. It's a starting configuration for a new service: settings read once, one `ant.Open`, a migrate command, and errors turned into status codes in one place. It's also a playground of business rules, each with a test: a UUID key on every model from one embedded struct, validation errors as a 422, a cursor over a nullable column, a stale edit answered with a 409, and bulk inserts with a conflict clause.
+
+Needs PostgreSQL:
+
+```bash
+cd ant-examples/examples/azugo
+export DATABASE_URL='postgres://user:password@127.0.0.1:5432/playground?sslmode=disable'
+go run ./cmd/migrate up
+TEST_DATABASE_URL="$DATABASE_URL" go test ./...
+```
+
+The README has the server's settings and requests to try. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/azugo)

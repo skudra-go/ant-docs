@@ -5,7 +5,6 @@ description: "Why ant diffs against what it loaded instead of asking which field
 authors: [borderss]
 tags: [go, orm, design]
 image: /img/blog/change-tracking.png
-draft: true
 keywords: [go orm, gorm zero value, gorm updates zero, bun omitzero, change tracking, unit of work, optimistic concurrency, golang]
 ---
 
@@ -156,19 +155,22 @@ From [`tools/compare`](https://github.com/skudra-go/ant/blob/main/tools/compare/
 
 | | ant | ant NoTracking | GORM | Bun | ent | | Plain SQL (baseline) |
 | --- | ---: | ---: | ---: | ---: | ---: | - | ---: |
-| Read 1000 rows, µs | 2,799 | 1,688 | 3,285 | 2,259 | 2,226 | | 1,557 |
-| Read 1000 rows, KiB | 823 | 277 | 392 | 295 | 589 | | 257 |
-| 100 users and 500 posts, µs | 3,039 | 2,091 | 3,034 | 2,198 | 2,194 | | 1,750 |
-| Load, edit, save, µs | 830 | – | 861 | 779 | 1,784 | | 806 |
+| Read 1000 rows, µs | 2,075 | 1,692 | 3,361 | 2,370 | 2,240 | | 1,692 |
+| Read 1000 rows, KiB | 582 | 275 | 392 | 295 | 589 | | 257 |
+| 100 users and 500 posts, µs | 2,238 | 1,774 | 2,731 | 2,030 | 2,031 | | 1,581 |
+| Load, edit, save, µs | 805 | – | 818 | 812 | 1,869 | | 798 |
 
-On a 1000-row read, tracking takes 1.7 times the time and 3 times the memory of `NoTracking`. That's the price of a deep copy per row. With tracking off, ant is 8% over plain `database/sql` on the same read.
+On a 1000-row read, tracking takes 1.2 times the time and twice the memory of `NoTracking`. That's the price of a deep copy per row. With tracking off, ant is level with plain `database/sql` on the same read.
 
-For a request that loads one row, edits it and saves it, which is what most handlers do, the cost disappears into the round trip. ant is 3% over plain SQL there. (ent's number on that row comes from its `UpdateOne` re-reading the row in a transaction, four statements against two, not from slowness.)
+For a request that loads one row, edits it and saves it, which is what most handlers do, the cost disappears into the round trip. ant is 1% over plain SQL there. (ent's number on that row comes from its `UpdateOne` re-reading the row in a transaction, four statements against two, not from slowness.)
 
-So the rule I follow is: tracking on for request handlers, `NoTracking` for anything that reads many rows and doesn't save them, such as exports, reports and list endpoints.
+So the rule I follow is: a session for request handlers that save, and an untracked read for anything that reads many rows and doesn't save them, such as exports, reports and list endpoints. The root doesn't track, and inside a session `NoTracking` turns it off for one query:
 
 ```go
-users, err := db.Users.NoTracking().All(ctx)
+users, err := db.Users.All(ctx) // the root: no snapshots
+
+session := ant.Session(db)
+users, err = session.Users.NoTracking().All(ctx)
 ```
 
 ## When the explicit way is better

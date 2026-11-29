@@ -1,6 +1,6 @@
 ---
 title: Validation
-description: Check entities before they are inserted or updated.
+description: "Validate Go structs before ant inserts or updates them: rules on fields and across fields, reading the error, and returning a 422 that names each field."
 ---
 
 Validation runs before every insert and update, an `Upsert` included. A failure stops the write. It runs with [hooks](/lifecycle/hooks-and-observers), so bulk writes and `ant.WithoutHooks` skip it.

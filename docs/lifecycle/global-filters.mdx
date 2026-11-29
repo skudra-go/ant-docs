@@ -1,6 +1,6 @@
 ---
 title: Global filters
-description: A condition added to every query of a model, built from the call's context.
+description: "Add a condition to every query of a Go model, built from the request's context, for tenants or published rows, and switch it off where you need to."
 ---
 
 A global filter adds a condition to every query of a model. It follows the model into joins, `Include`, `Has`, subqueries and bulk writes. ant builds it when the query runs, so it can read values from the request's context.

@@ -1,6 +1,6 @@
 ---
 title: Generated SQL
-description: What diff writes for each kind of change, which changes it warns about, and how to edit the result.
+description: "What ant's Go migration diff writes for each schema change: warnings on data loss, renames, type changes, backfills, enums and indexes built without locks."
 ---
 
 `diff` writes a starting point, and the file is yours to edit. It orders the statements so PostgreSQL accepts them, warns about anything that can lose data or fail, and leaves a comment when a choice is yours to make. The examples are real output.

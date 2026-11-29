@@ -1,6 +1,7 @@
 ---
-title: Transactions
-description: Closures, nesting, savepoints, isolation levels, and how SaveChanges and rollbacks work together.
+title: "Transactions, savepoints and isolation levels"
+sidebar_label: Transactions
+description: "Transactions in Go with ant: closures that commit or roll back, nesting with savepoints, isolation levels, read-only work, row locks and SaveChanges."
 ---
 
 `db.Tx` runs a function in a transaction. It commits if the function returns `nil`, and rolls back on an error or a panic. `tx` is your own context type, bound to that transaction.

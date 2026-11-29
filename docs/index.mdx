@@ -5,10 +5,11 @@ sidebar_label: Introduction
 hide_title: true
 hide_table_of_contents: true
 pagination_next: quick-start
-description: ant is a typed Go ORM. Models are plain structs, queries are checked by the compiler, and there is no code generation.
+description: ant is a typed Go ORM with plain structs, queries the compiler checks, change tracking and SQL migrations, and no code generation step.
 ---
 
 import Hero, {Routes, Route} from '@site/src/components/Hero';
+import FeatureCard, {FeatureGrid, ProjectCard} from '@site/src/components/FeatureCard';
 
 <Hero />
 
@@ -86,22 +87,178 @@ What the compiler catches in the [query on Why ant](/why-ant#one-query-four-libr
 
 Single-row queries cost about the same in every library. Change tracking makes large reads slower, so the context `Open` returns doesn't track, and `NoTracking` turns it off for a read-only query on a session. [Benchmarks](/reference/benchmarks) has the numbers.
 
-## Features
+## What else it does
 
-<Routes>
-  <Route to="/queries/conditions" title="Typed queries">Conditions, joins, projections, aggregates, subqueries, CTEs and window functions.</Route>
-  <Route to="/models/defining-models" title="Plain structs">Conventions cover the common case. `Configure` covers the rest.</Route>
-  <Route to="/relations/loading" title="Relations">One-to-one, one-to-many and many-to-many, loaded in batches with `Include`. An unloaded relation is `nil`.</Route>
-  <Route to="/tracking/save-changes" title="Change tracking">`SaveChanges` writes only the columns that changed.</Route>
-  <Route to="/writing/upsert-and-merge" title="Writes">Upserts, `MERGE`, bulk writes and a guard against unfiltered updates.</Route>
-  <Route to="/transactions" title="Transactions">Savepoints, isolation levels, retries on deadlocks and serialization failures, and read replicas.</Route>
-  <Route to="/lifecycle/soft-deletes" title="Lifecycle">Soft deletes, timestamps, global filters, hooks, validation and optimistic concurrency.</Route>
-  <Route to="/migrations/overview" title="Migrations">Plain SQL generated from your structs, reviewed before it runs, with drift checks.</Route>
-  <Route to="/queries/raw-sql" title="Raw SQL">Raw queries scan into structs. Raw fragments fit inside typed queries.</Route>
-  <Route to="/tooling/metrics-and-tracing" title="OpenTelemetry and metrics">A span per statement with `contrib/otel`, Prometheus metrics, and logging through `log/slog`.</Route>
-  <Route to="/tooling/antvet" title="antvet">A `go vet` analyzer for field pointers from the wrong model and `Find` keys of the wrong type.</Route>
-  <Route to="/testing" title="Testing">`anttest` gives each test a rolled-back transaction, plus fixtures and factories.</Route>
-</Routes>
+{/*
+```go
+type Order struct {
+	ID    uuid.UUID
+	Total int
+}
+
+var Orders = ant.Fields[Order]()
+
+type Invoice struct {
+	ID       int64
+	TenantID int64
+	Total    int64
+}
+
+var Invoices = ant.Fields[Invoice]()
+
+type tenantKey struct{}
+
+func WithTenant(ctx context.Context, id int64) context.Context {
+	return context.WithValue(ctx, tenantKey{}, id)
+}
+
+type Article struct {
+	ID        int64
+	Published *time.Time
+	Views     int
+}
+
+var Articles = ant.Fields[Article]()
+
+var shared *AppDB
+
+func signUp(tx *AppDB) error {
+	return tx.Users.Insert(ctx, &User{
+		Name:  "Ann",
+		Posts: []Post{{Title: "Hello"}},
+	})
+}
+
+type AppDB struct {
+	ant.Context
+	Users    ant.Table[User]
+	Posts    ant.Table[Post]
+	Invoices ant.Table[Invoice]
+}
+```
+*/}
+
+<FeatureGrid>
+<FeatureCard title="UUID, ULID and snowflake keys" to="/models/keys#generate-the-key-in-go">
+
+Keys made in Go before the insert. UUIDv7 and ULID sort by time, so new rows land at the end of the index.
+
+```go
+func (Order) Configure(b *ant.ModelBuilder[Order]) {
+	ant.GenerateKey(b, &Orders.ID, ids.UUIDv7[uuid.UUID])
+}
+```
+
+</FeatureCard>
+<FeatureCard title="Bring your existing database" to="/migrations/adopting">
+
+Write models for the tables you have. `drift` lists what still differs, then `adopt` and `baseline` start the history without touching the data.
+
+```text
+$ go run ./cmd/migrate drift
+  drop table legacy_log
+  add unique accounts_email_key on accounts
+```
+
+</FeatureCard>
+<FeatureCard title="See the SQL before it runs" to="/tooling/inspecting-queries#dryrun">
+
+`DryRun` runs your code in a transaction, hands back every statement it sent, and rolls it all back.
+
+```go
+statements, err := ant.DryRun(ctx, db, signUp)
+// SAVEPOINT ant_sp_1
+// INSERT INTO "users" (...) RETURNING "id"
+// INSERT INTO "posts" (...) RETURNING "id"
+// RELEASE SAVEPOINT ant_sp_1
+```
+
+</FeatureCard>
+<FeatureCard title="One codebase, many tenants" to="/recipes/multi-tenancy">
+
+Declare the tenant filter once in `Configure`. Every query of the model gets the condition, joins and bulk writes included, and a context with no tenant fails.
+
+```go
+invoices, err := db.Invoices.All(WithTenant(ctx, 7))
+// SELECT ... FROM "invoices"
+// WHERE "invoices"."tenant_id" = $1
+```
+
+</FeatureCard>
+<FeatureCard title="Encrypted and sensitive columns" to="/recipes/encrypted-fields">
+
+`secure.Value` seals a field with AES-256-GCM before it leaves Go and prints as `[encrypted]`. `.Sensitive()` keeps a column out of the logs.
+
+```go
+type Patient struct {
+	ID  int64
+	SSN secure.Value[string] // sealed with AES-256-GCM
+}
+```
+
+</FeatureCard>
+<FeatureCard title="N+1 warnings" to="/tooling/diagnostics">
+
+With diagnostics on and each request wrapped in `ant.Watch`, a query repeated in a loop is logged once, with its SQL and the fix.
+
+```text
+WARN ant: statement ran over 10 times, which looks like N+1: consider Include kind=repeated sql="SELECT ... FROM \"posts\" WHERE \"posts\".\"user_id\" = $1"
+```
+
+</FeatureCard>
+<FeatureCard title="Tests on a real database" to="/testing">
+
+Each test runs in a transaction that rolls back when the test ends, so tests can share one database and clean nothing up.
+
+```go
+db := anttest.Isolate(t, shared) // rolls back at the end
+err := db.Users.Insert(t.Context(), user)
+```
+
+</FeatureCard>
+<FeatureCard title="PostgreSQL features in Go" to="/models/configure#partial-indexes-and-index-methods">
+
+Partial indexes and check constraints sit next to the struct, and migrations write them for you.
+
+```go
+func (Article) Configure(b *ant.ModelBuilder[Article]) {
+	b.Index(&Articles.Published).
+		Where("published IS NOT NULL")
+	b.Check("articles_views_positive", "views >= 0")
+}
+```
+
+</FeatureCard>
+</FeatureGrid>
+
+[Features](/features) lists everything else, with a link to each page.
+
+## In real code
+
+Four of the [example projects](/examples) are much bigger than a demo, and each README writes down what didn't fit.
+
+<FeatureGrid>
+<ProjectCard title="listmonk" to="/examples#listmonk" source="https://github.com/skudra-go/ant-examples/tree/main/examples/listmonk">
+
+Part of the data layer of listmonk, a newsletter manager in Go, ported to ant on the schema its own installer creates. Each ported query is checked against listmonk's SQL on the same rows.
+
+</ProjectCard>
+<ProjectCard title="pagila" to="/examples#pagila" source="https://github.com/skudra-go/ant-examples/tree/main/examples/pagila">
+
+ant adopted on the Pagila sample database. The models were written by hand and checked with `drift`, then `adopt` and `baseline` started the history without touching the data.
+
+</ProjectCard>
+<ProjectCard title="azugo" to="/examples#azugo" source="https://github.com/skudra-go/ant-examples/tree/main/examples/azugo">
+
+A web service on the azugo framework, with a UUID key on every model from one embedded struct, validation errors returned as 422, and cursor paging over a nullable column.
+
+</ProjectCard>
+<ProjectCard title="ledger" to="/examples#ledger" source="https://github.com/skudra-go/ant-examples/tree/main/examples/ledger">
+
+Double-entry bookkeeping for several tenants: transfers that are safe to retry, balances the database enforces, an outbox, and encrypted fields.
+
+</ProjectCard>
+</FeatureGrid>
 
 ## Install
 
@@ -110,7 +267,7 @@ go get github.com/skudra-go/ant
 go get github.com/jackc/pgx/v5/stdlib  # or the driver for your database
 ```
 
-ant needs Go 1.27 or later, because it uses generic methods. It is pre-1.0, so the API can still change; each [release](https://github.com/skudra-go/ant/releases) lists its breaking changes.
+ant needs Go 1.27 or later, because it uses generic methods.
 
 ## Databases
 
@@ -119,7 +276,11 @@ ant needs Go 1.27 or later, because it uses generic methods. It is pre-1.0, so t
 | Queries, writes, relations, tracking, transactions | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Migrations | ✓ |  |  |  |  |
 
-PostgreSQL gets every feature first. [Databases](/reference/databases) lists the gaps and how ant handles them.
+PostgreSQL gets every feature first. On MySQL, MariaDB, SQLite and SQL Server, ant works with the tables you already have, and goose, golang-migrate or your own scripts keep changing the schema. [Databases](/reference/databases) lists the gaps and how ant handles them.
+
+## When ant is the wrong choice
+
+If you'd rather write every query in SQL yourself, sqlc fits better. If you want every mistake caught at build time, with nothing left to fail at run time, and code generation doesn't bother you, look at ent. If you need the ORM to migrate a MySQL or SQL Server schema, ant can't do that yet. [Why ant](/why-ant#limits) lists the rest of its limits.
 
 ## Feedback
 
@@ -128,9 +289,8 @@ ant is pre-1.0, and the API is still open to change. If something reads awkwardl
 ## Next
 
 <Routes>
-  <Route to="/quick-start" title="Quick start">A program that saves and queries a user.</Route>
-  <Route to="/concepts" title="Concepts">Models, probes, the context, errors and loading.</Route>
+  <Route to="/quick-start" title="Quick start">A program that saves and queries a user, on SQLite or PostgreSQL.</Route>
+  <Route to="/choose-your-path" title="Choose your path">Where to start for a new project, an existing database, or money.</Route>
   <Route to="/why-ant" title="Why ant">What ant fixes, what it costs, and its limits.</Route>
-  <Route to="/guides/migrating-from-gorm" title="Guides">Migrating from GORM, choosing a Go ORM, and type-safe SQL in Go.</Route>
-  <Route to="/blog" title="Blog">How ant works inside, and what changed in each release.</Route>
+  <Route to="/guides/migrating-from-gorm" title="Guides">Moving from GORM, comparing Go ORMs, migrations, and UUID keys.</Route>
 </Routes>

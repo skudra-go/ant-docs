@@ -1,0 +1,70 @@
+---
+title: Choose your path
+description: Where to start with ant, the Go ORM, for a first try, a new project, data kept for a set time, money, an existing database or your own migration tool.
+---
+
+Find the situation closest to yours. Each one points to an example project that does the same thing, and to the pages you'll need first.
+
+## Trying ant for the first time
+
+Run [hello](/examples#hello), one file on SQLite that needs only Go:
+
+```bash
+go run github.com/skudra-go/ant-examples/examples/hello@latest
+```
+
+It saves a user with two posts, loads them back and saves a changed age. The [Quick start](/quick-start) goes through the same program and the SQL each step sends, and [Concepts](/concepts) explains the ideas behind it.
+
+## Starting a new project
+
+Read the [blog](/examples#blog) example, a JSON API with users, posts, comments and tags. Its README explains the folder layout and why it is laid out that way. The migration history was made with the real commands, one model change at a time, from the first table to a rename on a table that already has data.
+
+Start on PostgreSQL if you can, since migrations run only there so far. Then read:
+
+- [Migrations overview](/migrations/overview): `diff` writes SQL from your structs, and `up` applies it.
+- [Sessions](/tracking/sessions): one per request, so `SaveChanges` knows what that request loaded.
+- [Testing](/testing): each test in a transaction that rolls back.
+
+## Keeping a lot of data for a set time
+
+Logs, events and records that a law says to keep for so many months and then delete. The [audit](/examples#audit) example splits its tables by month, uses keys that span columns, loads 20,000 events with `COPY`, and drops a whole month once it expires instead of deleting rows one by one.
+
+- [Partitioned tables](/recipes/partitioned-tables)
+- [Composite keys](/models/keys#composite-keys)
+- [Bulk writes](/writing/bulk), with `COPY` on PostgreSQL
+
+## Handling money
+
+Or anything else that must never be wrong. The [ledger](/examples#ledger) example shows which rules belong in the database, which belong in Go, and how to test both. Transfers lock accounts in key order so two of them can't deadlock, a check constraint refuses an overdraft whatever the Go code does, and the outbox row commits in the same transaction as the money.
+
+- [Transactions](/transactions) and [retries](/transactions/retries)
+- [Optimistic concurrency](/lifecycle/optimistic-concurrency)
+- [When a commit fails](/recipes/commit-failures)
+
+## Bringing a database you already run
+
+ant doesn't generate structs from a database. A `text` column could be a `string`, a pointer, a named type or an enum, and a foreign key doesn't say which relations you want, so a person or an AI assistant makes those calls better than a generator. ant checks the result instead: dump the schema, write the models, and run `drift` until nothing differs. Then `adopt` and `baseline` start the migration history without touching your data.
+
+- [Using a Go ORM with an existing database](/guides/existing-database) walks through it, from the dump to the first new migration.
+- [Adopting a database](/migrations/adopting) is the reference, with a prompt to give your assistant.
+- [pagila](/examples#pagila) does it on a well-known sample database, and [listmonk](/examples#listmonk) on a real application's schema. Both list what didn't fit.
+
+On MySQL, MariaDB, SQLite and SQL Server there's no history to adopt. Write structs that match your tables and query them.
+
+## Keeping your migration tool
+
+`diff` and `check` need no database, and `diff` writes plain SQL in a common layout. golang-migrate runs the `.up.sql` files as they are, so ant can write the SQL while your tool keeps running it. `script --plain` joins every file into one, for any other tool. [Database migrations in Go](/guides/migrations-in-go) compares the tools and shows where ant fits with each.
+
+On the other four databases ant has no migrations, so your tool keeps the schema and ant only reads and writes.
+
+## Building a web service
+
+[azugo](/examples#azugo) is both a starting configuration for a new service and a playground of business rules. Every model gets a UUID key from one embedded struct, validation errors go back as a 422 that names each failing field, a cursor pages over a nullable column, and a stale edit gets a 409.
+
+- [Write from a request](/writing/from-a-request)
+- [Return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client)
+- [UUID primary keys in Go](/guides/uuid-primary-keys)
+
+## Moving from GORM
+
+[Migrating from GORM](/guides/migrating-from-gorm) pairs each GORM call with ant's, and shows how to move one model at a time while both libraries share a connection pool.

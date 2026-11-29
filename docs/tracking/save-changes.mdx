@@ -1,6 +1,7 @@
 ---
-title: SaveChanges
-description: Change what you loaded, and SaveChanges writes only the differences, in one transaction.
+title: "Change tracking with SaveChanges"
+sidebar_label: SaveChanges
+description: "Change tracking in Go: edit what you loaded, and SaveChanges writes only the columns that differ, in one transaction, and reports conflicts."
 ---
 
 A [session](/tracking/sessions) snapshots each entity it loads. `SaveChanges` compares every tracked entity with its snapshot and writes the differences: one `UPDATE` per changed entity, with only the changed columns, plus any inserts and deletes.

@@ -1,6 +1,7 @@
 ---
-title: Diagnostics
-description: Warnings about N+1 patterns, slow requests, and row explosions.
+title: "N+1 detection and query diagnostics"
+sidebar_label: Diagnostics
+description: "Find N+1 queries in a Go app: ant warns when a statement repeats in one request, a request spends too long in the database, or a join multiplies rows."
 ---
 
 Diagnostics warn about patterns no single query shows: a statement repeated in a loop, a request that spends too long in the database, a join that multiplies rows. They count per scope, usually one web request, and add a small cost per statement.
@@ -43,5 +44,36 @@ func middleware(next http.Handler) http.Handler {
 | `repeated` | One statement ran more than `RepeatLimit` times in a scope |
 | `budget` | Statements together took longer than `Budget`, which a slow-query log misses when each one is fast |
 | `cartesian` | A query joined two to-many relations. This reports with or without a scope |
+
+## Find an N+1 query
+
+A loop that loads each user's posts sends the same statement once for every user:
+
+```go
+ctx := ant.Watch(ctx)
+
+users, err := db.Users.All(ctx)
+// SELECT ... FROM "users"
+
+for _, u := range users {
+	// spot-next-line
+	posts, err := db.Posts.Where(ant.Eq(&Posts.UserID, u.ID)).All(ctx)
+	// SELECT ... FROM "posts" WHERE "posts"."user_id" = $1, once per user
+}
+```
+
+With 12 users and `RepeatLimit: 10`, the default `Alert` logs one warning for the scope:
+
+```text
+WARN ant: statement ran over 10 times, which looks like N+1: consider Include kind=repeated sql="SELECT ... FROM \"posts\" WHERE \"posts\".\"user_id\" = $1"
+```
+
+`Include` loads the posts of every user in one statement:
+
+```go
+users, err := db.Users.Include(&Users.Posts).All(ctx)
+// SELECT ... FROM "users"
+// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, ...)
+```
 
 <Tests path="developer_tooling/diagnostics_test.go" />

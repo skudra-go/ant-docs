@@ -1,0 +1,180 @@
+---
+title: "UUID primary keys in Go: v7, ULID and snowflake IDs"
+sidebar_label: UUID primary keys
+description: "UUID primary keys in Go: why UUIDv7, ULID and snowflake IDs keep a PostgreSQL index smaller than random UUIDs, measured, and how to generate each one."
+---
+
+An integer from the database is the smallest key and the simplest. A key made in Go is known before the insert, so a service can return it, put it in a message or write related rows without waiting for the database, and it doesn't tell anyone how many rows a table has. The question is which kind to make, because a primary key is also an index, and the order keys arrive in decides how well that index packs.
+
+## Random keys and time-ordered keys
+
+A B-tree index keeps its keys sorted. A random UUID, version 4, belongs anywhere in that order, so each insert writes into some page in the middle of the index, and full pages split in half. A UUID version 7 starts with the time, so new keys sort after every older key and are added at the end, where the last page fills before a new one starts.
+
+One million keys loaded into a table that has only its primary key, on PostgreSQL 17:
+
+| Key | Made with | Index size | Leaf pages full |
+| --- | --- | --- | --- |
+| `bigint` | 1, 2, 3, ... | 21 MB | 90% |
+| UUID v4 | `uuid.New` | 38 MB | 72% |
+| UUID v7 | `ids.UUIDv7`, 20 a millisecond | 30 MB | 90% |
+| UUID v7 | `uuid.NewV7`, all at once | 30 MB | 90% |
+| UUID v7 | `ids.UUIDv7`, all at once | 39 MB | 69% |
+
+A UUID takes 16 bytes and a `bigint` 8, which accounts for the step from 21 MB to 30 MB. Random keys add about a quarter on top of that. They also cost on every write, since each insert touches a page anywhere in the index, which has to be read into memory if it isn't there already. Time-ordered inserts keep touching the same last few pages.
+
+The last row is the exception. `ids.UUIDv7` orders keys by the millisecond, and keys made within the same millisecond are in random order among themselves. Made one at a time, at the pace of a service, that makes no difference. Keys made in a tight loop, for a large `InsertMany` or an import, land in random order near the end of the index, and a million of them fill it no better than v4 keys do. [Keep order within a millisecond](#keep-order-within-a-millisecond) covers that case.
+
+## Which key to use
+
+- `int64`, filled by the database: the smallest, and the default when nothing needs the key before the insert.
+- `uuid.UUID`, version 7: a native `uuid` column of 16 bytes, made in Go.
+- A ULID `string`: 26 characters that sort by time as text, read well in a URL and need no UUID type. It is a `text` column.
+- A snowflake `int64`: time-ordered and 8 bytes, made in Go. Each process needs a node number of its own.
+
+## Generate a UUIDv7 key
+
+`ant.GenerateKey` fills a zero key before the insert and keeps one you set. If the insert fails, the key it made is cleared, so a retry makes a new one. It runs on `Insert`, `InsertMany`, `Upsert` and `SaveChanges`.
+
+```go
+type Order struct {
+	ID    uuid.UUID
+	Total int
+}
+
+func (Order) Configure(b *ant.ModelBuilder[Order]) {
+	// spot-next-line
+	ant.GenerateKey(b, &Orders.ID, ids.UUIDv7[uuid.UUID])
+}
+
+var Orders = ant.Fields[Order]()
+
+order := &Order{Total: 5}
+
+err := db.Orders.Insert(ctx, order)
+// INSERT INTO "orders" ("id", "total") VALUES ($1, $2)
+// -- $1 = 01a22363-59d7-7e24-8c8f-2b69cbdcd38b
+```
+
+`uuid.UUID` comes from `github.com/google/uuid`. `ids.UUIDv7[T]` makes the key as any type whose underlying type is `[16]byte`, so another library's UUID type works too. On PostgreSQL the column is `uuid`, and so is every foreign key that refers to it.
+
+### Keep order within a millisecond
+
+google/uuid's `NewV7` puts the fraction of the millisecond after the timestamp, and makes each key greater than the one before it in the process, so keys made in a burst stay in order. It also returns an error, so wrap it to pass it to `GenerateKey`:
+
+```go
+func (Order) Configure(b *ant.ModelBuilder[Order]) {
+	ant.GenerateKey(b, &Orders.ID, func() uuid.UUID {
+		// spot-next-line
+		return uuid.Must(uuid.NewV7())
+	})
+}
+```
+
+## A ULID or a UUID as text
+
+`ids.ULID` fills a `string` key:
+
+```go
+type Ticket struct {
+	ID    string
+	Title string
+}
+
+func (Ticket) Configure(b *ant.ModelBuilder[Ticket]) {
+	// spot-next-line
+	ant.GenerateKey(b, &Tickets.ID, ids.ULID)
+}
+
+var Tickets = ant.Fields[Ticket]()
+
+ticket := &Ticket{Title: "Printer jam"}
+
+err := db.Tickets.Insert(ctx, ticket)
+// INSERT INTO "tickets" ("id", "title") VALUES ($1, $2)
+// -- $1 = 01M8HP6PEWPBWAMJDKXATMXWCV
+```
+
+`ids.UUID` makes the same version 7 UUID as `ids.UUIDv7`, as text such as `01a22363-59e3-7f18-9ce1-e3da1f99c3fe`. A `string` key is a `text` column whatever fills it, 37 bytes a key. To keep a `string` field and store 16 bytes, fill it with `ids.UUID` and give the column the `uuid` type, as [generate the key in Go](/models/keys#generate-the-key-in-go) shows. A ULID is not UUID text, so its column stays `text`.
+
+## Snowflake integers
+
+A snowflake is a 63-bit integer made of the milliseconds since 2024, a node number from 0 to 1023, and a counter. It fits a `bigint` column, sorts by time, and one node makes up to 4096 a millisecond.
+
+```go
+// An error means a node number outside 0 to 1023.
+var flakes, _ = ids.NewSnowflake(1)
+
+type Event struct {
+	ID   int64
+	Name string
+}
+
+func (Event) Configure(b *ant.ModelBuilder[Event]) {
+	// spot-next-line
+	ant.GenerateKey(b, &Events.ID, flakes.Next)
+}
+
+var Events = ant.Fields[Event]()
+
+event := &Event{Name: "signup"}
+
+err := db.Events.Insert(ctx, event)
+// INSERT INTO "events" ("id", "name") VALUES ($1, $2)
+// -- $1 = 385135025269510144
+```
+
+With `GenerateKey`, the column is a plain `bigint`, not one the database fills. Two processes with the same node number can make the same key in the same millisecond, so give each one its own, from configuration or the host name.
+
+## One key for every model
+
+`GenerateKey` goes in each model's `Configure`. Models that embed a base struct can share a `BeforeInsert` hook instead, which ant runs before it checks the key:
+
+```go
+type Model struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// spot-start
+func (m *Model) BeforeInsert(ctx context.Context) error {
+	if m.ID == uuid.Nil {
+		m.ID = ids.UUIDv7[uuid.UUID]()
+	}
+
+	return nil
+}
+// spot-end
+
+type Vendor struct {
+	Model
+	Name string
+}
+
+err := db.Vendors.Insert(ctx, &Vendor{Name: "Acme"})
+// INSERT INTO "vendors" ("id", "created_at", "updated_at", "name") VALUES ($1, $2, $3, $4)
+```
+
+`InsertMany` runs no hooks, so it refuses these rows with `ant.ErrZeroKey` until each has its `ID` set. A database default such as `ant:"default=gen_random_uuid()"` is the third way. `gen_random_uuid()` makes version 4 keys, and PostgreSQL 18 adds `uuidv7()`. [A UUID key on every model](/models/keys#a-uuid-key-on-every-model) compares the three, including which writes each one covers.
+
+## On MySQL, SQLite and SQL Server
+
+ant sends a `uuid.UUID` as its text, so outside PostgreSQL the column has to take text: `char(36)` on MySQL and SQL Server, `text` on SQLite, `uuid` or `char(36)` on MariaDB. SQL Server's `uniqueidentifier` reads back in a different byte order. [UUID columns outside PostgreSQL](/models/keys#uuid-columns-outside-postgresql) has the details.
+
+{/*
+```go
+type KeysDB struct {
+	ant.Context
+	Orders  ant.Table[Order]
+	Tickets ant.Table[Ticket]
+	Events  ant.Table[Event]
+	Vendors ant.Table[Vendor]
+}
+```
+*/}
+
+## Next
+
+- [Primary keys](/models/keys): composite keys, keys from another column, and sequences.
+- [Hooks and observers](/lifecycle/hooks-and-observers): what runs before and after each write.
+- [Bulk writes](/writing/bulk): `InsertMany` and `COPY` for many rows at once.

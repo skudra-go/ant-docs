@@ -300,21 +300,23 @@ Also, this approach narrows the window for potential race conditions, since chan
 
 ## What it costs
 
+<i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>Updated on 28 November 2026 with the numbers from the benchmarks page, which a rerun on v0.6.0 matched in memory and allocations. The first version of this post had older ones, from before the allocation work.</i>
+
 From [`tools/compare`](https://github.com/skudra-go/ant/blob/main/tools/compare/results.txt), time per operation in microseconds, median of 10 runs:
 
 | | ant | ant NoTracking | GORM | Bun | ent | | Plain SQL (baseline) |
 | --- | ---: | ---: | ---: | ---: | ---: | - | ---: |
-| Read 1000 rows | 2,799 | 1,688 | 3,285 | 2,259 | 2,226 | | 1,557 |
-| Find one by key | 406 | 389 | 416 | 372 | 383 | | 365 |
-| Load, edit, save | 830 | – | 861 | 779 | 1,784 | | 806 |
+| Read 1000 rows | 2,075 | 1,692 | 3,361 | 2,370 | 2,240 | | 1,692 |
+| Find one by key | 442 | 397 | 405 | 384 | 398 | | 398 |
+| Load, edit, save | 805 | – | 818 | 812 | 1,869 | | 798 |
 
 Ran on my Ryzen 5 3600 with Go 1.27.3 and PostgreSQL 17.11 in Docker on WSL2, with `synchronous_commit=off`; see more at [benchmarks page](/reference/benchmarks). My machine wasn't idle during these runs, so treat it with a grain of salt. I'll rerun them in a more controlled environment some day.
 
-With tracking on, reading 1000 rows takes 1.7 times as long as with `NoTracking` and uses three times the memory (823 KiB against 277 KiB). With tracking off, ant is 8% slower than plain `database/sql` on that read.
+With tracking on, reading 1000 rows takes 1.2 times as long as with `NoTracking` and uses twice the memory (582 KiB against 275 KiB). With tracking off, ant reads as fast as plain `database/sql`, and with less memory than GORM, Bun or ent.
 
-Single-row work lands within a few percent of everything else. So essentially, accounting for round-trip time, these single row results might as well be printed out and used as toilet paper.
+Single-row work lands within about ten percent of everything else, and load-edit-save within one percent of plain SQL. So essentially, accounting for round-trip time, these single row results might as well be printed out and used as toilet paper.
 
-Allocations are where ant is weakest: 118 to find one row, against 41 for Bun and 36 for plain SQL, and only ent allocates more on some small queries. That needs work..
+Allocations are where ant is still behind Bun: 67 to find one row, or 52 without tracking, against 41 for Bun and 36 for plain SQL. GORM takes 89 and ent 126. It was 118 when I first wrote this, so it's getting there.
 
 The ent figure on edit: its `UpdateOne` re-reads the row inside a transaction, so that benchmark sends four statements where the others send two.
 

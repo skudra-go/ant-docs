@@ -71,6 +71,7 @@ var imports = []string{
 	`"testing"`,
 	`"time"`,
 	`"github.com/google/uuid"`,
+	`"github.com/shopspring/decimal"`,
 	`"github.com/skudra-go/ant"`,
 	`"github.com/skudra-go/ant/anttest"`,
 	`"github.com/skudra-go/ant/contrib/otel"`,

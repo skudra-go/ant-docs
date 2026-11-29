@@ -1,6 +1,6 @@
 ---
 title: Entity states
-description: Mark entities as new, saved, changed or removed, and inspect what the tracker knows.
+description: "Mark Go entities as new, saved, changed or removed for the next SaveChanges, track rows you already know, stop tracking, and see what the tracker holds."
 ---
 
 `SaveChanges` writes each tracked entity according to its state. ant sets the state on load, insert and edit. Set it yourself for a struct that didn't come from a query.

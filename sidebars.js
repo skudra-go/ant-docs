@@ -18,13 +18,19 @@ const sidebars = {
     group('Get started'),
     page('index', 'home'),
     page('quick-start', 'bolt'),
+    page('choose-your-path', 'signpost'),
     page('concepts', 'bulb'),
     page('why-ant', 'layers'),
+    page('features', 'grid'),
     section('Guides', 'compass', [
       'guides/migrating-from-gorm',
       'guides/ant-vs-gorm-ent-sqlc',
       'guides/type-safe-sql-in-go',
+      'guides/migrations-in-go',
+      'guides/uuid-primary-keys',
+      'guides/existing-database',
     ]),
+    page('examples', 'folder'),
 
     group('Build'),
     section('Models', 'box', [

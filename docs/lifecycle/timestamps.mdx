@@ -1,6 +1,6 @@
 ---
 title: Timestamps
-description: CreatedAt and UpdatedAt are set by ant on any model that has them.
+description: "CreatedAt and UpdatedAt on Go models, set by ant on insert and update: what moves them, setting a time yourself, a fixed clock in tests, and Unix seconds."
 ---
 
 ant fills fields named `CreatedAt` and `UpdatedAt` on every write, whether they come from `ant.Base` or are declared on the model.

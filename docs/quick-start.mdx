@@ -13,6 +13,20 @@ SQLite needs nothing but Go. PostgreSQL needs Docker, and it's the one to build 
 
 ## Set up
 
+To see the finished program run first, with nothing to set up but Go:
+
+```bash
+go run github.com/skudra-go/ant-examples/examples/hello@latest
+```
+
+```text
+Created Alice
+Alice is 30 and has 2 posts
+Happy birthday, Alice
+```
+
+To write it yourself:
+
 <Tabs groupId="database" queryString>
 <TabItem value="sqlite" label="SQLite" default>
 
@@ -442,9 +456,6 @@ docker rm -f hello-db
 
 ## Next
 
-- [Concepts](/concepts): the ideas behind the program above.
-- [Migrations](/migrations/overview): replace `EnsureCreated` with SQL files you review.
-- [Example projects](https://github.com/skudra-go/ant-examples): this program, a blog API, an audit service and a ledger.
-- [AI assistants](/tooling/ai-assistants): give Claude, Codex, Cursor or Copilot the docs, so they write ant and not GORM.
+[Choose your path](/choose-your-path) suggests what to read next for what you're building: a new service, an existing database, data kept for a set time, or a move from GORM. To have Claude, Codex, Cursor or Copilot write ant and not GORM, give them [the docs](/tooling/ai-assistants).
 
 <StarBox text="It worked? Star ant on GitHub, or open an issue if it didn't." next={{to: 'https://github.com/skudra-go/ant/issues/new/choose', label: 'Open an issue'}} />

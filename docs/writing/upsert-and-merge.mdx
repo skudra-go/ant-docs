@@ -1,6 +1,7 @@
 ---
-title: Upsert and merge
-description: Insert or update on a conflict with Upsert, and MERGE for what an upsert cannot do.
+title: "Upsert (ON CONFLICT) and MERGE"
+sidebar_label: Upsert and merge
+description: "Upsert in Go with ON CONFLICT: choose what changes, skip existing rows, keys on several columns, many rows, MySQL and MariaDB, and MERGE for the rest."
 ---
 
 `Upsert` inserts a row, or applies your conflict instructions when a unique constraint finds it already there. `Merge` covers what an upsert can't, such as deleting rows in the same statement.

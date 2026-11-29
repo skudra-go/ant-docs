@@ -1,6 +1,7 @@
 ---
-title: Configuration
-description: The migrate.Config fields, with their defaults, and how to replace storage, file names and the SQL text.
+title: "Migration configuration"
+sidebar_label: Configuration
+description: "The migrate.Config fields for ant's Go migrations, with their defaults: read migrations from elsewhere, name files your way, and change the SQL written."
 ---
 
 Pass `migrate.Config` to `migrate.Main` for the command line tool, or to `migrate.Up` to apply migrations from your own code. Every field has a default, so `migrate.Config{}` works.
