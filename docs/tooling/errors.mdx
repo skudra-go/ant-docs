@@ -42,8 +42,11 @@ if errors.Is(err, ant.ErrNotFound) {
 | `ant.ErrNotFound` | `First`, `Single`, `Find` or `Reload` found no row |
 | `ant.ErrMultipleRows` | `Single` found more than one |
 | `ant.ErrUnknownColumn` | A result column has no field, under [`WithStrict`](#strict-scanning) |
-| `ant.ErrCursor` | A page cursor this query cannot use |
+| `ant.ErrCursor` | A cursor this query cannot use, including an invalid one supplied by a client |
+| `ant.ErrPaging` | A page number, page size or chunk size below 1, or a negative limit or offset. A client can cause this by sending invalid paging arguments |
+| `ant.ErrThenWithoutOrder` | `ThenBy` or `ThenByDesc` on a query with no preceding ordering |
 | `ant.ErrIncludeInEach` | `Each` with `Include`, which would need a second query while rows stream. Use `All`, or `Chunk` |
+| `ant.ErrQueryInEach` | A statement inside `Each` on a transaction or a context from `UseConn`, when the database cannot run another statement on the streaming connection |
 | `ant.ErrIncludeInSubquery` | A subquery with `Include` |
 | `ant.ErrNoColumns` | A query whose selection leaves no columns |
 
@@ -95,6 +98,7 @@ The message names the field, and `errors.Is` matches the sentinel. [`antvet`](/t
 | `ant.ErrNoTracking` | `SaveChanges`, `Add`, `Attach`, `MarkModified`, `Remove` or `TrackGraph` on a context that doesn't track, such as the one `Open` returns. Use a [session](/tracking/sessions) |
 | `ant.ErrNotTracked` | An operation on an entity the context does not track |
 | `ant.ErrNotInTx` | `Commit`, `Rollback` or a savepoint outside a transaction |
+| `ant.ErrNestedIsolation` | `ant.Isolation` on a nested `Tx`. Set isolation on the outer transaction |
 | `ant.ErrTxDone` | The transaction already ended |
 | `ant.ErrTxType` | A `Tx` closure whose parameter is not this context's type |
 

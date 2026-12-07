@@ -92,7 +92,7 @@ Without an ordering, the database picks which rows `Offset` skips. A negative `L
 
 ## Numbered pages
 
-`Page` returns the rows plus totals. Pages count from 1. A page past the end has empty `Items` and the right `Total`. A page or size below 1 is an error.
+`Page` returns the rows plus totals. Pages count from 1. A page past the end has empty `Items` and the right `Total`. A page number or size below 1 returns an error that matches `ant.ErrPaging` with `errors.Is`.
 
 ```go
 page, err := db.Users.OrderBy(&Users.Name).Page(ctx, 2, 10)
@@ -109,6 +109,14 @@ fmt.Println(page.HasNext()) // is there another?
 ```
 
 Order the query, or pages may overlap. The count ignores the ordering. Counting and skipping rows gets slow on large tables; use a cursor there.
+
+When the inputs come from a request, cap the size before calling `Page`. ant does not set an upper limit for you. This cap keeps valid pages to at most 100 rows without hiding an invalid page number or size below 1:
+
+```go
+func loadUserPage(ctx context.Context, db *AppDB, number, size int) (*ant.Page[User], error) {
+	return db.Users.OrderBy(&Users.ID).Page(ctx, number, min(size, 100))
+}
+```
 
 ### Send a page as JSON {#page-json}
 
