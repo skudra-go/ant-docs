@@ -99,6 +99,8 @@ func (Audit) SavingChanges(ctx context.Context, changes []ant.Change) error {
 
 Events are callbacks on the unit of work as a whole. They cannot stop anything. A nil callback is skipped. `Tracked` and `StateChanged` must not call back into the context.
 
+Inside a transaction, `Saved` means the changes were written, not committed. It runs again on each `Attempts` retry, and the work can still roll back afterwards. For a side effect that must happen only once the data is stored, such as publishing a message or clearing a cache, use an [`Observer`](/lifecycle/hooks-and-observers#observers) or run it after `Tx` returns.
+
 ```go
 db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
 	// spot-start
