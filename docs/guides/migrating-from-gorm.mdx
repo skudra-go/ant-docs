@@ -24,6 +24,8 @@ ant and GORM both sit on `database/sql`, so they can share one pool, and one str
 | `Model(&user).Updates(User{...})` | `SaveChanges(ctx)`, or `Where(...).Update(ctx, ant.Set(...))` | Zero values are written |
 | `Delete(&user)` | `ant.Remove(ctx, session, user)`, then `SaveChanges(ctx)` | Runs delete hooks |
 | `Delete(&User{}, id)` | `DeleteByID(ctx, id)` | No hooks. A missing row is `ant.ErrNotFound` |
+| `Model(&task).Association("Tags").Delete(&tag)` | `ant.Unlink(ctx, db, task, &Tasks.Tags, tag)` | Removes the link, not the tag row |
+| `Model(&task).Association("Tags").Replace(tags)` | `ant.SyncLinks(ctx, db, task, &Tasks.Tags, tags...)` | Makes the links match the supplied tags |
 | `Transaction(func(tx *gorm.DB) error {...})` | `Tx(ctx, func(tx *AppDB) error {...})` | |
 | `BeforeCreate(tx *gorm.DB) error` | `BeforeInsert(ctx context.Context) error` | [Hooks get a context, not a transaction](#hooks) |
 | `gorm.ErrRecordNotFound` | `ant.ErrNotFound` | |
@@ -127,7 +129,7 @@ ant has no auto-migrate. `migrate diff` writes the change as a SQL file, which y
 
 ### Smaller differences
 
-- Associations: there is no `Association("Posts").Append`. Append to a loaded `user.Posts` and call `SaveChanges`; see [changing relations](/tracking/changing-relations).
+- Associations: there is no `Association("Posts").Append`. Append to a loaded `user.Posts` and call `SaveChanges`; see [changing relations](/tracking/changing-relations). For many-to-many relations, [change the links](/relations/many-to-many#change-the-links) rather than calling `ant.Remove`, which deletes the related row.
 - `Delete` of a row that isn't there is not an error in GORM. `DeleteByID` returns `ant.ErrNotFound`.
 - ant needs Go 1.27 or later, for generic methods.
 
