@@ -243,6 +243,8 @@ var db *AppDB
 
 `Chunk` reads a large result in groups, holding one in memory at a time. `Include` works per group, and returning an error stops it. A size below 1 is an error.
 
+Use [`ChunkByKey`](#changing-rows-while-you-read) instead if the callback changes or deletes rows so they no longer match the query. For example, if a batch job reads rows with a `state` of `due` and sets each one to `expired`, `Chunk` can skip rows that are still due.
+
 ```go
 err := db.Users.OrderBy(&Users.Name).Chunk(ctx, 500, func(users []*User) error {
 	return send(users)
@@ -264,7 +266,7 @@ On a tracking context, `Chunk` releases the tracker before it calls your functio
 
 ### Changing rows while you read
 
-`Chunk` pages by offset, so deleting rows in the callback makes it skip others. `ChunkByKey` keeps its place by key, in key order, so the callback can change or delete what it reads.
+`Chunk` pages by offset. If the callback deletes a row or changes a filtered column so the row no longer matches, the remaining rows shift before `Chunk` applies the next offset. `ChunkByKey` keeps its place by the last key it read instead.
 
 ```go
 err := db.Users.Where(ant.Gt(&Users.Age, 100)).ChunkByKey(ctx, 500, func(users []*User) error {
@@ -288,7 +290,7 @@ err := db.Users.Where(ant.Gt(&Users.Age, 100)).ChunkByKey(ctx, 500, func(users [
 | --- | --- |
 | Page numbers in a small table | `Page` |
 | An infinite scroll or a public API | `After` |
-| To process everything in batches | `Chunk`, or `ChunkByKey` if you change rows |
+| To process everything in batches | `Chunk`, or `ChunkByKey` if the callback removes rows from the result |
 | To stream without batches | [`Each`](/queries/reading-rows#each) |
 
 <Tests path="performance" />
