@@ -51,7 +51,7 @@ err := ant.Session(db).Tx(ctx, func(tx *AppDB) error {
 
 `Count`, `Exists`, `Page`'s total and the aggregates such as `SumOf` run without the lock, which PostgreSQL refuses on an aggregate, so one locked query can be counted and read. With `IncludeJoined`, the lock is `FOR UPDATE OF` the query's own table, so the joined parent stays unlocked; MariaDB has no `OF`, and locks both.
 
-SQLite has no row locks. In a writable transaction on a DSN with `_txlock=immediate`, the transaction holds the database's write lock from its start, so ant accepts the lock there and leaves it out of the SQL. Elsewhere on SQLite, and on SQL Server, a lock returns `ant.ErrUnsupported`. See [databases](/reference/databases#row-locks).
+SQLite has no row locks. In a writable transaction on a DSN with `_txlock=immediate` or `_txlock=exclusive`, the transaction holds the database's write lock from its start, so ant accepts the lock there and leaves it out of the SQL. Elsewhere on SQLite, and on SQL Server, a lock returns `ant.ErrUnsupported`. See [databases](/reference/databases#row-locks).
 
 ## Claim jobs from a queue
 
@@ -73,7 +73,7 @@ err := ant.Session(db).Tx(ctx, func(tx *AppDB) error {
 
 When no row is free, `First` returns `ant.ErrNotFound`.
 
-Row locks depend on the database. PostgreSQL and MySQL have them all, MariaDB has `ForUpdate` only, and SQLite and SQL Server return `ant.ErrUnsupported`. See [databases](/reference/databases).
+PostgreSQL and MySQL support all four methods. On MariaDB, ant supports `ForUpdate` with `NoWait` or, on InnoDB from 10.6, `SkipLocked`. Ant does not support `ForShare` on MariaDB. See [row locks by database](/reference/databases#row-locks).
 
 ## Add an optimizer hint
 

@@ -19,7 +19,7 @@ ant runs on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. PostgreSQL has ev
 | Concurrency suite (`tests/concurrency`) | Yes | Yes | Yes | Yes | Yes |
 | Upsert | Yes | Yes | Yes | Yes | No |
 | `MERGE` | From 15 | No | No | No | Yes |
-| Row locks | Yes | Yes | `ForUpdate` only | [Held by the transaction](#row-locks) with `_txlock=immediate` | No |
+| Row locks | Yes | Yes | `ForUpdate`, `NoWait`, `SkipLocked` (InnoDB, 10.6+) | [Held by the transaction](#row-locks) with `_txlock=immediate` | No |
 | `FULL JOIN` | Yes | No | No | Yes | Yes |
 | [`Explain`](/tooling/inspecting-queries#explain) | `EXPLAIN` | `EXPLAIN FORMAT=TREE`, from 8.0.16 | `EXPLAIN FORMAT=JSON`, from 10.1.2 | `EXPLAIN QUERY PLAN` | No |
 | Lateral joins | Yes | Yes | No | No | No |
