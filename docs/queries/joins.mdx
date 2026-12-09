@@ -191,6 +191,8 @@ pairs, err := db.Folders.
 // SELECT ... FROM "folders" JOIN "folders" AS "t1" ON "folders"."parent_id" = "t1"."id"
 ```
 
+A field pointer such as `&Folders.Name` refers to the first copy in a self-join, even though the selector receives both rows. A `Where` or `OrderBy` on that field uses the child in this example, not the parent. To find the children of a parent named `root`, look up the parent first and then filter the folders by its ID in `ParentID`.
+
 ## Join a query
 
 `JoinSub` joins the results of a query. Field pointers of the joined model refer to its columns.
