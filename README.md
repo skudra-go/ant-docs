@@ -111,7 +111,10 @@ A sample can be declarations, statements, both in that order, or a whole file. E
 - the shared `User`, `Post`, `AppDB`, `U`, `P`, `ctx`, `db`, and a few others, from `tools/doccheck/cmd/doccheck/prelude.txt`
 - whatever the page declared so far, with a later declaration replacing an earlier one
 - anything declared further down the page, unless the prelude already defines it
-- the usual imports, so samples need not repeat them
+- the usual imports, so samples need not repeat them, and any other import a sample on the same page names
+- `example.com/app/models`, `example.com/app/migrations` and `example.com/app/httpapi`, small stand-ins in `tools/doccheck` for a whole file that imports an application's own packages
+
+A package a sample imports must be in `tools/doccheck/deps/deps.go`, which also holds the routers the web service guide uses: chi, echo, gin and fiber.
 
 A page that declares its own context gets `db` as that type. Setup a reader does not need can go in a fence inside an MDX comment, which is checked but not shown:
 

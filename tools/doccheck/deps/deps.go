@@ -5,10 +5,15 @@ package deps
 import (
 	_ "embed"
 	_ "net/http"
+	_ "net/http/httptest"
 	_ "testing"
 
+	_ "github.com/gin-gonic/gin"
+	_ "github.com/go-chi/chi/v5"
+	_ "github.com/gofiber/fiber/v3"
 	_ "github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "github.com/labstack/echo/v5"
 	_ "github.com/microsoft/go-mssqldb"
 	_ "go.opentelemetry.io/otel/trace"
 	_ "modernc.org/sqlite"
@@ -31,6 +36,7 @@ import (
 	_ "github.com/skudra-go/ant/secure"
 	_ "github.com/skudra-go/ant/validate"
 
+	_ "example.com/app/httpapi"
 	_ "example.com/app/migrations"
 	_ "example.com/app/models"
 )

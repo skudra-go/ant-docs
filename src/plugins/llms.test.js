@@ -108,3 +108,33 @@ test('fails on a component it has no Markdown for', () => {
 test('fails on an unclosed fence', () => {
   assert.throws(() => md(['```go', 'x']), /unclosed/);
 });
+
+test('turns a project tree into named files and their code', () => {
+  const out = md([
+    '<ProjectTree>',
+    '<TreeFile path="cmd/server/main.go" ant note="one ant.Open">',
+    '',
+    '```go',
+    'package main',
+    '```',
+    '',
+    '</TreeFile>',
+    '<TreeFile path="internal/httpapi/session.go" ant href="#a-session-per-request" />',
+    '<TreeFile path="Dockerfile" note="not for ant" />',
+    '</ProjectTree>',
+  ]);
+
+  assert.equal(
+    out,
+    [
+      '`cmd/server/main.go` (ant), one ant.Open:',
+      '',
+      '```go',
+      'package main',
+      '```',
+      '',
+      '- `internal/httpapi/session.go` (ant) ([below](#a-session-per-request))',
+      '- `Dockerfile`: not for ant',
+    ].join('\n'),
+  );
+});

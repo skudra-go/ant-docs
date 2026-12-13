@@ -1,0 +1,742 @@
+---
+title: Wire ant into a web service
+sidebar_label: Web service
+description: Where ant goes in a Go web service, a session per request as middleware for net/http, chi, echo, gin and fiber, transactions, errors mapped to HTTP statuses, migrations and handler tests.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import ProjectTree, {TreeFile} from '@site/src/components/ProjectTree';
+
+Each page of these docs covers one feature. This one puts them together into a JSON API: where the files go, one `ant.Open` for the process, a session per request, transactions, errors as status codes, migrations and tests. The code is on `net/http`, with the same middleware for chi, echo, gin and fiber.
+
+The [starter project](#start-from-the-starter) is this page as a project you can copy, run and change.
+
+## Where ant goes {#project-layout}
+
+The files tagged `ant` are there because of ant. Pick a file to see it.
+
+<ProjectTree title="app/">
+<TreeFile path="cmd/server/main.go" ant note="one ant.Open, closed on shutdown">
+
+```go
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/dialect/postgres"
+
+	"example.com/app/httpapi"
+	"example.com/app/models"
+)
+
+func main() {
+	// Ends on Ctrl+C, and on the SIGTERM that docker stop and Kubernetes send.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// spot-start
+	db, err := ant.Open[models.AppDB](ctx, postgres.Dialect, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	defer db.Close()
+	// spot-end
+
+	server := &http.Server{
+		Addr:              ":8080",
+		Handler:           httpapi.New(db),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	go func() {
+		if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+
+	<-ctx.Done()
+
+	// Finish the requests in flight, then close the pool on the way out.
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := server.Shutdown(shutdown); err != nil {
+		log.Print(err)
+	}
+}
+```
+
+</TreeFile>
+<TreeFile path="cmd/migrate/main.go" ant note="ant's migrate CLI, on your models">
+
+```go
+package main
+
+import (
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/skudra-go/ant/dialect/postgres"
+	"github.com/skudra-go/ant/migrate"
+
+	"example.com/app/migrations"
+	"example.com/app/models"
+)
+
+func main() {
+	migrate.Main[models.AppDB](postgres.Dialect, migrate.Config{Embedded: migrations.Files})
+}
+```
+
+</TreeFile>
+<TreeFile path="models/models.go" ant note="the tables, the DB type, the probes">
+
+```go
+package models
+
+import (
+	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/validate"
+)
+
+type AppDB struct {
+	ant.Context
+	Users ant.Table[User]
+	Posts ant.Table[Post]
+}
+
+type User struct {
+	ant.Base        // id, createdAt, updatedAt
+	Name     string `json:"name"`
+	Email    string `json:"email" ant:"unique"`
+	Posts    []Post `json:"posts,omitempty"`
+}
+
+func (User) Configure(b *ant.ModelBuilder[User]) {
+	b.Validate(&Users.Name, validate.Required[string]())
+	b.Validate(&Users.Email, validate.Email)
+}
+
+type Post struct {
+	ant.Base
+	UserID    int64  `json:"userId"`
+	Title     string `json:"title"`
+	Published bool   `json:"published"`
+	User      *User  `json:"user,omitempty"`
+}
+
+var (
+	Users = ant.Fields[User]()
+	Posts = ant.Fields[Post]()
+)
+```
+
+</TreeFile>
+<TreeFile path="httpapi/server.go" note="routes and the health check" href="#a-session-per-request" />
+<TreeFile path="httpapi/session.go" ant note="a session per request" href="#a-session-per-request" />
+<TreeFile path="httpapi/errors.go" ant note="errors as statuses" href="#errors-as-statuses" />
+<TreeFile path="httpapi/users.go" note="handlers" href="#read-the-body-into-an-input-struct" />
+<TreeFile path="httpapi/httpapi_test.go" ant note="a test per handler" href="#test-the-handlers" />
+<TreeFile path="migrations/migrations.go" ant note="embeds versions/ in both binaries">
+
+```go
+package migrations
+
+import "embed"
+
+//go:embed all:versions
+var Files embed.FS
+```
+
+</TreeFile>
+<TreeFile path="migrations/versions/0001_init.up.sql" ant note="written by migrate diff" href="#migrations-beside-the-server" />
+<TreeFile path="Dockerfile" />
+<TreeFile path="docker-compose.yml" />
+<TreeFile path="go.mod" />
+</ProjectTree>
+
+- The models and the `AppDB` type sit in one package, which the server, the migrate program and the tests all import. In a larger service, a package per feature can hold its own models; `AppDB` then lists tables from each, and the probes stay beside their structs.
+- `ant.Open` runs once, in `main`, and the result is passed to the handlers. There is no global.
+- The [starter](#start-from-the-starter) puts `models` and `httpapi` under `internal/`, so no other module can import them; the imports then read `example.com/myapp/internal/models`.
+- The migrate program is a `cmd` of its own, so `go run ./cmd/migrate diff` works without the server, and the migrations are embedded so the deployed binary needs no files beside it.
+
+## Open once {#open-once}
+
+`ant.Open` returns a pool and a context that does not track changes, so every request can share it. Open it at startup and close it after the server has finished its last request, as `main.go` above does. Passing `ant.WithTracking(false)` changes nothing: that is the default.
+
+A health check pings the pool, with a deadline of its own so a stuck database answers 503 instead of hanging the probe:
+
+```go
+func health(db *models.AppDB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		// spot-next-line
+		if err := db.DB().PingContext(ctx); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+
+			return
+		}
+
+		w.Write([]byte(`{"status":"ok"}`))
+	}
+}
+```
+
+## A session per request {#a-session-per-request}
+
+A [session](/tracking/sessions) tracks what it loads, so a handler can change a struct and call `SaveChanges`. It serves one operation at a time, so give each request its own, in middleware:
+
+```go
+type sessionKey struct{}
+
+// WithSession puts a session for this request in its context.
+func WithSession(db *models.AppDB) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// spot-next-line
+			ctx := context.WithValue(r.Context(), sessionKey{}, ant.Session(db))
+
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// Session returns the request's session.
+func Session(ctx context.Context) *models.AppDB {
+	session, ok := ctx.Value(sessionKey{}).(*models.AppDB)
+	if !ok {
+		panic("the request did not pass through WithSession")
+	}
+
+	return session
+}
+```
+
+```go
+func New(db *models.AppDB) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", health(db))
+
+	api := http.NewServeMux()
+	api.HandleFunc("POST /users", createUser)
+	api.HandleFunc("GET /users", listUsers)
+	api.HandleFunc("PATCH /posts/{id}", updatePost)
+
+	// spot-next-line
+	mux.Handle("/", WithSession(db)(api))
+
+	return mux
+}
+```
+
+A handler loads through the session and saves through it:
+
+```go
+func updatePost(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Error(w, "id is not a number", http.StatusBadRequest)
+
+		return
+	}
+
+	var in struct {
+		Title     *string `json:"title"`
+		Published *bool   `json:"published"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+
+		return
+	}
+
+	// spot-next-line
+	post, err := Session(ctx).Posts.Find(ctx, id)
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	if in.Title != nil {
+		post.Title = *in.Title
+	}
+
+	if in.Published != nil {
+		post.Published = *in.Published
+	}
+
+	// spot-next-line
+	if err := Session(ctx).SaveChanges(ctx); err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	json.NewEncoder(w).Encode(post)
+}
+```
+
+```sql
+SELECT ... FROM "posts" WHERE "posts"."id" = $1 LIMIT $2
+UPDATE "posts" SET "published" = $1, "updated_at" = $2 WHERE "posts"."id" = $3
+```
+
+A session costs a small struct and no connection: it takes one from the pool for each statement, as the root does. It needs no closing; closing it would close the shared pool. A service that only reads and inserts can use the root `db` and skip the session.
+
+The same middleware in other routers:
+
+<Tabs groupId="router" queryString>
+<TabItem value="chi" label="chi" default>
+
+chi takes `func(http.Handler) http.Handler`, so `WithSession` plugs in as it is, and chi 5 fills `r.PathValue`, so the handlers above run unchanged.
+
+```go
+import "github.com/go-chi/chi/v5"
+
+func chiRoutes(db *models.AppDB) http.Handler {
+	r := chi.NewRouter()
+	r.Get("/healthz", health(db))
+
+	r.Group(func(r chi.Router) {
+		// spot-next-line
+		r.Use(WithSession(db))
+		r.Post("/users", createUser)
+		r.Patch("/posts/{id}", updatePost)
+	})
+
+	return r
+}
+```
+
+</TabItem>
+<TabItem value="echo" label="echo">
+
+`echo.WrapMiddleware` takes the same middleware. Handlers return errors, and `HTTPErrorHandler` is the one place that answers them; echo's own errors, such as an unknown route, keep echo's answer.
+
+```go
+import "github.com/labstack/echo/v5"
+
+func echoRoutes(db *models.AppDB) *echo.Echo {
+	e := echo.New()
+
+	// spot-next-line
+	e.Use(echo.WrapMiddleware(WithSession(db)))
+
+	e.HTTPErrorHandler = func(c *echo.Context, err error) {
+		if echo.StatusCode(err) != 0 {
+			echo.DefaultHTTPErrorHandler(false)(c, err)
+
+			return
+		}
+
+		// spot-next-line
+		status, body := errorResponse(err)
+		c.JSON(status, body)
+	}
+
+	e.GET("/users/:id", func(c *echo.Context) error {
+		id, err := echo.PathParam[int64](c, "id")
+		if err != nil {
+			return err
+		}
+
+		ctx := c.Request().Context()
+
+		user, err := Session(ctx).Users.Find(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		return c.JSON(http.StatusOK, user)
+	})
+
+	return e
+}
+```
+
+</TabItem>
+<TabItem value="gin" label="gin">
+
+gin's middleware is a handler that calls `c.Next()`. Put the session in `c.Request`'s context, so code below the handler, which takes a `context.Context`, finds it too. gin has no hook for a returned error, so a handler answers with `errorResponse` itself.
+
+```go
+import "github.com/gin-gonic/gin"
+
+func ginRoutes(db *models.AppDB) *gin.Engine {
+	router := gin.New()
+
+	router.Use(func(c *gin.Context) {
+		// spot-next-line
+		ctx := context.WithValue(c.Request.Context(), sessionKey{}, ant.Session(db))
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	})
+
+	router.GET("/users/:id", func(c *gin.Context) {
+		id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "id is not a number"})
+
+			return
+		}
+
+		ctx := c.Request.Context()
+
+		user, err := Session(ctx).Users.Find(ctx, id)
+		if err != nil {
+			// spot-next-line
+			c.JSON(errorResponse(err))
+
+			return
+		}
+
+		c.JSON(http.StatusOK, user)
+	})
+
+	return router
+}
+```
+
+</TabItem>
+<TabItem value="fiber" label="fiber">
+
+fiber is built on fasthttp, not `net/http`, so its middleware is its own. `c.Context()` is the `context.Context` to pass to ant, and `ErrorHandler` answers the errors handlers return; fiber's own keep its answer.
+
+```go
+import "github.com/gofiber/fiber/v3"
+
+func fiberApp(db *models.AppDB) *fiber.App {
+	app := fiber.New(fiber.Config{
+		ErrorHandler: func(c fiber.Ctx, err error) error {
+			if _, ok := errors.AsType[*fiber.Error](err); ok {
+				return fiber.DefaultErrorHandler(c, err)
+			}
+
+			// spot-next-line
+			status, body := errorResponse(err)
+
+			return c.Status(status).JSON(body)
+		},
+	})
+
+	app.Use(func(c fiber.Ctx) error {
+		// spot-next-line
+		c.SetContext(context.WithValue(c.Context(), sessionKey{}, ant.Session(db)))
+
+		return c.Next()
+	})
+
+	app.Get("/users/:id", func(c fiber.Ctx) error {
+		id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+		if err != nil {
+			return fiber.ErrBadRequest
+		}
+
+		ctx := c.Context()
+
+		user, err := Session(ctx).Users.Find(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		return c.JSON(user)
+	})
+
+	return app
+}
+```
+
+fiber's `c.Context()` starts as `context.Background()`, so a query keeps running after the client hangs up, where `net/http` would cancel it. Stop the app with `app.ShutdownWithContext` in place of `server.Shutdown`.
+
+</TabItem>
+</Tabs>
+
+## Read the body into an input struct
+
+Decode a body into a struct of the fields the client may set, and copy them into the model. Decoded into the model, a body chooses the key, `createdAt` and the relations, and ant writes them as given: see [write from a request](/writing/from-a-request).
+
+```go
+type newUser struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+func createUser(w http.ResponseWriter, r *http.Request) {
+	var in newUser
+
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+
+		return
+	}
+
+	// spot-next-line
+	user := &models.User{Name: in.Name, Email: in.Email}
+
+	if err := Session(r.Context()).Users.Insert(r.Context(), user); err != nil {
+		writeError(w, err) // 422 for a failed rule, 409 for an email already taken
+
+		return
+	}
+
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(user)
+}
+```
+
+"Create unless it exists" is this insert: the unique index on `email` refuses the second one, and `ant.IsUniqueViolation(err)` or the `KindConflict` [below](#errors-as-statuses) says so, without a read first that another request can race.
+
+## Transactions: per operation, not per request {#transactions}
+
+`SaveChanges` runs in a transaction of its own. When one use case makes several writes, wrap them in `Tx`, and code that holds `db`, such as a service built at startup, joins through `ant.InTx`:
+
+```go
+func signup(ctx context.Context, user *models.User) error {
+	// spot-next-line
+	return Session(ctx).Tx(ctx, func(tx *models.AppDB) error {
+		if err := tx.Users.Insert(ctx, user); err != nil {
+			return err
+		}
+
+		if err := tx.Posts.Insert(ctx, &models.Post{UserID: user.ID, Title: "Hello"}); err != nil {
+			return err
+		}
+
+		// spot-next-line
+		return audit.Record(ant.InTx(ctx, tx), "signup") // holds db, runs in tx
+	})
+}
+```
+
+A transaction around the whole request, opened in middleware, looks simpler and costs more:
+
+- It holds a connection from the first byte read to the last byte written, slow clients and calls to other services included, so under load the pool runs out of connections long before the database is busy.
+- The response is written before the middleware commits. A commit that fails, such as on a serialization conflict, has already answered 200, unless the middleware buffers every response.
+- A read-only request takes a transaction it does not need.
+
+Keep transactions around the writes that must succeed together. See [transactions](/transactions).
+
+## Errors as statuses {#errors-as-statuses}
+
+One function turns any error into a status and a body, so handlers and a framework's error hook share it. `ant.KindOf` places every error ant returns, the driver's included; failed [field rules](/lifecycle/validation) become a 422 that names each field.
+
+```go
+func errorResponse(err error) (int, any) {
+	// spot-start
+	if fields := FieldErrors(err); len(fields) > 0 {
+		return http.StatusUnprocessableEntity, map[string]any{"error": "invalid", "fields": fields}
+	}
+	// spot-end
+
+	switch kind := ant.KindOf(err); kind {
+	case ant.KindNotFound:
+		return http.StatusNotFound, map[string]string{"error": "not found"}
+	case ant.KindInvalid: // a page below 1, a cursor the client changed, a value too long
+		return http.StatusBadRequest, map[string]string{"error": "invalid request"}
+	case ant.KindConflict: // a unique or foreign key violation, a stale version
+		return http.StatusConflict, map[string]string{"error": "conflict"}
+	case ant.KindRetry, ant.KindUnavailable: // a deadlock, the database unreachable
+		return http.StatusServiceUnavailable, map[string]string{"error": "try again"}
+	case ant.KindCanceled: // the client hung up; nobody reads this
+		return 499, nil
+	default:
+		// spot-next-line
+		slog.Error("request failed", "kind", kind, "error", ant.SafeErrorText(err), "sql", ant.FailedSQL(err))
+
+		return http.StatusInternalServerError, map[string]string{"error": "internal error"}
+	}
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	status, body := errorResponse(err)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body)
+}
+```
+
+```http
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json
+
+{"error":"invalid","fields":{"email":"must be an email address","name":"is required"}}
+```
+
+`FieldErrors` walks the joined validation errors: it is on the [validation page](/lifecycle/validation#return-validation-errors-to-an-api-client). An error of your own joins in by wrapping a sentinel: `fmt.Errorf("user %d: %w", id, ant.ErrNotFound)` is `KindNotFound`, a 404.
+
+`err.Error()` never goes to the client: a database's message can quote a value, such as the email in MySQL's `Duplicate entry`. `ant.SafeErrorText` logs the error without values. See [errors](/tooling/errors#answer-a-request-by-the-errors-kind).
+
+## Lists: pages and sorting {#lists}
+
+Read the page and the sort from the query string. A page below 1 is `ant.ErrPaging`, which `KindOf` calls invalid, a 400, and the sort goes through a map of the columns a client may name, so no string from the request reaches the SQL. `ant.Page` encodes as `{"items": [...], "total": 42, "number": 1, "size": 20}`.
+
+```go
+var userSorts = map[string]ant.FieldRef{
+	"name":      ant.F(&models.Users.Name),
+	"createdAt": ant.F(&models.Users.CreatedAt),
+}
+
+func listUsers(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	query := r.URL.Query()
+
+	page := 1
+	if text := query.Get("page"); text != "" {
+		page, _ = strconv.Atoi(text) // not a number reads as 0: ErrPaging, a 400
+	}
+
+	// spot-next-line
+	sort, ok := userSorts[cmp.Or(query.Get("sort"), "createdAt")]
+	if !ok {
+		http.Error(w, "unknown sort", http.StatusBadRequest)
+
+		return
+	}
+
+	users, err := Session(ctx).Users.
+		NoTracking().
+		Order(sort.Asc(), ant.F(&models.Users.ID).Asc()). // the key breaks ties
+		Page(ctx, page, 20)
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	json.NewEncoder(w).Encode(users)
+}
+```
+
+```sql
+SELECT COUNT(*) FROM "users"
+SELECT ... FROM "users" ORDER BY "users"."created_at", "users"."id" LIMIT $1 OFFSET $2
+```
+
+`NoTracking` skips the tracker for rows the request only shows. For endless scrolling, `After` takes a cursor in place of a page number, and a cursor the client changed is `ant.ErrCursor`, also a 400. See [ordering and paging](/queries/ordering-and-paging).
+
+## Migrations beside the server {#migrations-beside-the-server}
+
+The migrate program in `cmd/migrate` reads the models, so a change to a struct becomes a SQL file you review:
+
+```bash
+go run ./cmd/migrate diff add_bio   # writes migrations/versions/0002_add_bio.up.sql
+go run ./cmd/migrate up             # connects with DATABASE_URL, as the server does
+```
+
+Run `migrate up` as a deploy step before the new server starts, or call `migrate.Up(ctx, db, migrate.Config{FS: migrations.Files})` in `main` before `ListenAndServe`. Both binaries embed the files. See [deploying](/migrations/deploying).
+
+## Test the handlers {#test-the-handlers}
+
+Open one test database in `TestMain` and build it with the migrations. Each test gives the handlers a context from `anttest.Isolate`, which rolls back when the test ends; the session middleware takes its sessions from that context, so they run in the test's transaction too.
+
+```go
+package httpapi_test
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/anttest"
+	"github.com/skudra-go/ant/dialect/postgres"
+	"github.com/skudra-go/ant/migrate"
+
+	"example.com/app/httpapi"
+	"example.com/app/migrations"
+	"example.com/app/models"
+)
+
+var shared *models.AppDB
+
+func TestMain(m *testing.M) {
+	ctx := context.Background()
+
+	db, err := ant.Open[models.AppDB](ctx, postgres.Dialect, os.Getenv("TEST_DATABASE_URL"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if err := migrate.Up(ctx, db, migrate.Config{FS: migrations.Files}); err != nil {
+		log.Fatal(err)
+	}
+
+	shared = db
+
+	os.Exit(m.Run())
+}
+
+func TestCreateUserTwice(t *testing.T) {
+	// spot-next-line
+	api := httpapi.New(anttest.Isolate(t, shared))
+	body := `{"name": "Ada", "email": "ada@example.com"}`
+
+	for _, want := range []int{http.StatusCreated, http.StatusConflict} {
+		recorder := httptest.NewRecorder()
+		api.ServeHTTP(recorder, httptest.NewRequest("POST", "/users", strings.NewReader(body)))
+
+		if recorder.Code != want {
+			t.Fatalf("want %d, got %d: %s", want, recorder.Code, recorder.Body)
+		}
+	}
+}
+```
+
+Give the tests a database of their own, apart from the one `go run` writes to, so a row you made by hand never fails a test. See [testing](/testing).
+
+## Start from the starter {#start-from-the-starter}
+
+[ant-examples/starter](https://github.com/skudra-go/ant-examples/tree/main/starter) is this page as a project: the layout above, the middleware, the error mapping, a first generated migration, tests, a Dockerfile, a docker-compose file with PostgreSQL and a Makefile. `gonew` copies it under your module path:
+
+```bash
+go run golang.org/x/tools/cmd/gonew@latest github.com/skudra-go/ant-examples/starter example.com/myapp
+cd myapp
+docker compose up -d --wait
+make migrate test run
+```
+
+{/*
+```go
+import (
+	"cmp"
+	"log/slog"
+	"strconv"
+)
+
+type auditLog struct{ db *models.AppDB }
+
+func (a *auditLog) Record(ctx context.Context, what string) error {
+	return a.db.Posts.Insert(ctx, &models.Post{Title: what})
+}
+
+var audit *auditLog
+
+func FieldErrors(err error) map[string]string { return nil }
+```
+*/}

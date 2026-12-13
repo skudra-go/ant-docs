@@ -3,8 +3,8 @@
 //
 // A sample may be a whole file, declarations, statements, or declarations followed
 // by statements. Statements run inside a function, with the page's earlier
-// declarations and a shared prelude in scope, so a sample shows only what it is
-// about. A later declaration replaces an earlier one of the same name, and a page
+// declarations, the imports any sample on the page names, and a shared prelude
+// in scope, so a sample shows only what it is about. A later declaration replaces an earlier one of the same name, and a page
 // that declares its own context gets db as that type. Setup can sit anywhere on a
 // page, because declarations further down are in scope too.
 //
@@ -244,6 +244,14 @@ func (c *checker) page(path string) error {
 		parsed = append(parsed, parse(s))
 	}
 
+	// An import one sample names is in scope for the page's other samples, as
+	// its declarations are, since those declarations may need it.
+	var pageImports []string
+
+	for _, p := range parsed {
+		pageImports = append(pageImports, p.head.imports...)
+	}
+
 	for i, p := range parsed {
 		c.checked++
 
@@ -252,7 +260,7 @@ func (c *checker) page(path string) error {
 		if p.full {
 			problems = append(problems, c.check(p.sample, p.sample.text)...)
 		} else if p.problems == nil {
-			problems = c.check(p.sample, source(p, c.scope(parsed, i)))
+			problems = c.check(p.sample, source(p, c.scope(parsed, i), pageImports))
 		}
 
 		// Spot comments never reach the page, so gofmt should not see them.
@@ -366,13 +374,14 @@ func parse(s sample) part {
 	}
 }
 
-// source writes one sample as a file, with scope in force.
-func source(p part, scope []decl) string {
+// source writes one sample as a file, with scope and the page's imports in
+// force.
+func source(p part, scope []decl, pageImports []string) string {
 	var src strings.Builder
 
 	src.WriteString("package sample\n\nimport (\n")
 
-	for _, path := range merged(p.head.imports) {
+	for _, path := range merged(pageImports) {
 		src.WriteString("\t" + path + "\n")
 	}
 
@@ -551,8 +560,10 @@ func (c *checker) check(s sample, src string) []string {
 		Error: func(err error) {
 			text := err.Error()
 
+			// "imported as chi and not used" when the name is not the path's last
+			// element, as for github.com/go-chi/chi/v5.
 			if strings.Contains(text, "declared and not used") ||
-				strings.Contains(text, "imported and not used") {
+				strings.Contains(text, "imported") && strings.HasSuffix(text, "and not used") {
 				return
 			}
 
