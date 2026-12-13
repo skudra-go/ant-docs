@@ -34,7 +34,7 @@ const widgets = new Set([
 ]);
 
 // Wrappers whose content is kept and whose tags are dropped.
-const wrappers = new Set(['Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode']);
+const wrappers = new Set(['Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode', 'ProjectTree']);
 
 // What a wrapper's opening tag says before its content, when it needs saying.
 const labels = {
@@ -140,9 +140,27 @@ function toMarkdown(source, {link, testsURL}) {
         out.push(`**${attr(line, 'label')}:**`);
       } else if (name === 'CollapsibleCode' && !closing) {
         out.push(`${attr(line, 'title')}:`);
+      } else if (name === 'TreeFile' && !closing) {
+        // A file of a project tree: a heading line for the code inside it, or one
+        // list line for a file the tree only names or links to a section for.
+        const note = attr(line, 'note');
+        const href = attr(line, 'href');
+        const named = `\`${attr(line, 'path')}\`${/\sant(\s|\/?>)/.test(line.replace(/"[^"]*"/g, '""')) ? ' (ant)' : ''}`;
+
+        if (line.trim().endsWith('/>')) {
+          out.push(`- ${named}${note ? `: ${note}` : ''}${href ? ` ([below](${href}))` : ''}`);
+        } else {
+          out.push(`${named}${note ? `, ${note}` : ''}:`);
+        }
       } else if (labels[name] && !closing) {
         out.push(labels[name]);
-      } else if (!widgets.has(name) && !wrappers.has(name) && !labels[name] && name !== 'TabItem') {
+      } else if (
+        !widgets.has(name) &&
+        !wrappers.has(name) &&
+        !labels[name] &&
+        name !== 'TabItem' &&
+        name !== 'TreeFile'
+      ) {
         throw new Error(`llms: no Markdown form for <${name}>; add it to src/plugins/llms.js`);
       }
 
