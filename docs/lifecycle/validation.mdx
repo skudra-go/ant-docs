@@ -102,9 +102,7 @@ err := db.Signups.Insert(ctx, &Signup{Email: "not-an-email", Age: 999})
 // ant: Signup.age: must be from 0 to 150
 
 // spot-start
-var invalid *ant.ValidationError
-
-if errors.As(err, &invalid) {
+if invalid, ok := errors.AsType[*ant.ValidationError](err); ok {
 	fmt.Println(invalid.Model, invalid.Field, invalid.Err) // Signup name is required
 }
 // spot-end
@@ -112,7 +110,7 @@ if errors.As(err, &invalid) {
 errors.Is(err, validate.ErrRequired) // true
 ```
 
-`errors.As` finds the first failure. The error is joined even when only one rule fails, so a type assertion such as `err.(*ant.ValidationError)` never matches: use `errors.As`. To read every failure, walk the error tree. This helper collects them by field, through the join and through any `fmt.Errorf("...: %w", err)` your own code adds:
+`errors.AsType` finds the first failure. The error is joined even when only one rule fails, so a type assertion such as `err.(*ant.ValidationError)` never matches: use `errors.AsType`. To read every failure, walk the error tree. This helper collects them by field, through the join and through any `fmt.Errorf("...: %w", err)` your own code adds:
 
 ```go
 // FieldErrors returns the message of each failed field rule in err, by field name.

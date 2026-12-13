@@ -105,9 +105,7 @@ The message names the field, and `errors.Is` matches the sentinel. [`antvet`](/t
 ```go
 _, err := db.Pages.Upsert(ctx, stale, ant.OnConflict(&Pages.Slug))
 
-var conflict *ant.ConcurrencyError
-
-if errors.As(err, &conflict) {
+if conflict, ok := errors.AsType[*ant.ConcurrencyError](err); ok {
 	fmt.Println(conflict.Model, conflict.Key)
 }
 ```
@@ -161,9 +159,7 @@ Naming a version field in any of those is refused too, since ant moves it on by 
 err := db.Users.Insert(ctx, user)
 
 // spot-start
-var invalid *ant.ValidationError
-
-if errors.As(err, &invalid) { // the first failure
+if invalid, ok := errors.AsType[*ant.ValidationError](err); ok { // the first failure
 	fmt.Println(invalid.Field, invalid.Err)
 }
 // spot-end
@@ -171,7 +167,7 @@ if errors.As(err, &invalid) { // the first failure
 _, ok := err.(*ant.ValidationError) // false, even for one failure
 ```
 
-A type assertion never matches, so use `errors.As`. To answer an API client with every field, walk the joined error: see [return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client).
+A type assertion never matches, so use `errors.AsType`. To answer an API client with every field, walk the joined error: see [return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client).
 
 ## Answer a request by the error's kind
 
