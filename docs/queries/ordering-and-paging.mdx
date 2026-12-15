@@ -110,6 +110,14 @@ fmt.Println(page.HasNext()) // is there another?
 
 Order the query, or pages may overlap. The count ignores the ordering. Counting and skipping rows gets slow on large tables; use a cursor there.
 
+When the inputs come from a request, cap the size before calling `Page`. ant does not set an upper limit for you. This cap keeps valid pages to at most 100 rows without hiding an invalid page number or size below 1:
+
+```go
+func loadUserPage(ctx context.Context, db *AppDB, number, size int) (*ant.Page[User], error) {
+	return db.Users.OrderBy(&Users.ID).Page(ctx, number, min(size, 100))
+}
+```
+
 ### Send a page as JSON {#page-json}
 
 `ant.Page` encodes with camelCase keys, as `ant.Base` does, so a handler can write it as it is. `Pages()` and `HasNext()` are methods, so they aren't in the JSON:
