@@ -2206,6 +2206,11 @@ html[data-theme='dark'] .catch__mark path {
   vertical-align: middle;
 }
 
+.catch__na {
+  color: var(--ifm-color-emphasis-600);
+  font-size: 0.8em;
+}
+
 .verdict__legend .catch__mark {
   width: 1rem;
   height: 1rem;

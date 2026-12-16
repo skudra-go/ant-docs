@@ -3,31 +3,52 @@ import React from 'react';
 // CatchTable shows where each library catches a mistake in the query that Why ant
 // compares, as icons, with the detail in each cell's tooltip. Every cell was
 // checked by compiling the mistake, or for sqlc by running sqlc generate 1.30 on it.
-const libraries = ['ant', 'GORM', 'Bun', 'ent', 'sqlc'];
+// The ant + antvet column shows what antvet adds to plain ant.
+const libraries = ['ant', 'ant + antvet', 'GORM', 'Bun', 'ent', 'sqlc'];
 
 const yes = {mark: 'yes', title: 'Compile error: your editor and go build flag it'};
 const no = {mark: 'no', title: 'Not caught: it compiles and fails at runtime'};
 const sqlc = {mark: 'tool', title: 'Caught by sqlc generate, before the build'};
+const antvet = {mark: 'tool', title: 'Reported by antvet (go vet), before the tests run'};
+const na = {mark: 'na', title: 'Does not apply: there is no such step in this library'};
 
 const rows = [
-  {mistake: 'Misspelled column', cells: [yes, no, no, yes, sqlc]},
+  {mistake: 'Misspelled column', cells: [yes, yes, no, no, yes, sqlc]},
   {
     mistake: (
       <>
         <code>"18"</code> for an <code>int</code>
       </>
     ),
-    cells: [yes, no, no, yes, yes],
+    cells: [yes, yes, no, no, yes, yes],
   },
-  {mistake: 'Misspelled relation', cells: [yes, no, no, yes, sqlc]},
+  {mistake: 'Misspelled relation', cells: [yes, yes, no, no, yes, sqlc]},
   {
     mistake: 'Column of another model',
     full: true,
-    cells: [{mark: 'tool', title: 'Caught by antvet. ant refuses it before sending the query'}, no, no, yes, sqlc],
+    cells: [
+      {mark: 'no', title: 'Not caught by the compiler: ant refuses it with ErrWrongModel before sending the query'},
+      antvet,
+      no,
+      no,
+      yes,
+      sqlc,
+    ],
+  },
+  {
+    mistake: 'Pointer that is not a probe field',
+    full: true,
+    cells: [{mark: 'no', title: 'Not caught by the compiler: ant returns ErrNotProbe when the query runs'}, antvet, na, na, na, na],
+  },
+  {
+    mistake: 'Wrong type of key in Find',
+    full: true,
+    cells: [{mark: 'no', title: 'Not caught by the compiler: Find returns ErrKeyType when it runs'}, antvet, no, no, yes, yes],
   },
   {
     mistake: 'No code generation step',
     cells: [
+      {mark: 'yes', title: 'Nothing to generate'},
       {mark: 'yes', title: 'Nothing to generate'},
       {mark: 'yes', title: 'Nothing to generate'},
       {mark: 'yes', title: 'Nothing to generate'},
@@ -43,6 +64,10 @@ function Mark({mark}) {
     no: <path d="M8.5 8.5l7 7M15.5 8.5l-7 7" />,
     tool: <path d="M12 7.5v5.5M12 16.4v.1" />,
   };
+
+  if (mark === 'na') {
+    return <span className="catch__na" aria-hidden="true">n/a</span>;
+  }
 
   if (mark === 'none') {
     return <span className="catch__dash" aria-hidden="true" />;
@@ -70,7 +95,7 @@ export default function CatchTable({short = false}) {
           <tr>
             <th>Mistake</th>
             {libraries.map((name) => (
-              <th key={name} className={name === 'ant' ? 'verdict__ant' : undefined}>
+              <th key={name} className={name.startsWith('ant') ? 'verdict__ant' : undefined}>
                 {name}
               </th>
             ))}
@@ -101,6 +126,9 @@ export default function CatchTable({short = false}) {
         </span>
         <span>
           <Mark mark="no" /> Compiles and fails at runtime
+        </span>
+        <span>
+          <Mark mark="na" /> Does not apply
         </span>
         <span>
           <Mark mark="none" /> Needs <code>go generate</code> or <code>sqlc generate</code>
