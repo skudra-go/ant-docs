@@ -965,6 +965,17 @@ button[class*='announcementBarClose_']:hover {
   gap: 0.6rem;
 }
 
+.hero-ant__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.hero-ant__badges img {
+  display: block;
+}
+
 .hero-ant__status a {
   color: inherit;
   text-decoration: underline;

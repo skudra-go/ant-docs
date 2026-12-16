@@ -27,6 +27,14 @@ ant needs Go 1.27 or later, because its API uses generic methods. Each release s
 
 ant runs on the `pgx` driver through `database/sql`. `pgxext` needs pgx. See [databases](/reference/databases) for what each database lacks.
 
+## How ant is tested
+
+[![Coverage](https://codecov.io/gh/skudra-go/ant/graph/badge.svg)](https://codecov.io/gh/skudra-go/ant)
+
+![Sunburst graph of ant's test coverage: the module's packages as rings, each slice coloured by how much of its code the tests run](https://codecov.io/gh/skudra-go/ant/graphs/sunburst.svg)
+
+CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over the whole module so the root package counts though its tests live in `tests/`, and it measures the nested modules (antvet, antfmt and contrib/otel) separately. The matrix in `tests/matrix` checks a grid of source, condition, order, paging and terminal against a Go oracle, about 40,000 checks per database, with SQL snapshots per dialect, and the conformance tests run on all five databases through `testdb.ForEach`. A covered line is not a checked behaviour, and the MySQL, MariaDB and SQL Server runs happen in CI but are not in the number.
+
 ## Breaking changes so far
 
 The latest release is v0.8.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0 and v0.7.0.
