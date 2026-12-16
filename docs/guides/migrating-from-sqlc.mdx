@@ -1,0 +1,273 @@
+---
+title: Migrating from sqlc to ant
+sidebar_label: Migrating from sqlc
+description: How to migrate from sqlc to ant, the typed Go ORM, query by query, with models, queries, raw SQL, writes, transactions and migrations, and how to move one model at a time while both share a connection pool.
+# sqlc's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+sqlc generates Go methods from the SQL you write; ant builds queries from Go values and field pointers, so a simple lookup is a method chain, not a file. Both sit on `database/sql` (sqlc can also use pgx), so they can share one pool, and you can move one model and its queries at a time. The sqlc code on this page follows its documentation for 1.30.
+
+## The calls side by side
+
+| sqlc 1.30 | ant | Note |
+| --- | --- | --- |
+| `-- name: GetUser :one` | `Find(ctx, id)` or `Where(...).Single(ctx)` | A missing row is `ant.ErrNotFound`, where sqlc returns `sql.ErrNoRows` |
+| `-- name: ListUsers :many` | `Where(...).All(ctx)` | No rows is an empty slice in both |
+| `-- name: CreateUser :one` with `RETURNING *` | `Insert(ctx, user)` | Fills `ID`, `CreatedAt` and `UpdatedAt` |
+| `-- name: UpdateUser :exec` | `Where(...).Update(ctx, ant.Set(...))`, or `SaveChanges(ctx)` | [Writes](#writes) |
+| `-- name: DeleteUser :exec` | `DeleteByID(ctx, id)` | A missing row is `ant.ErrNotFound` |
+| `-- name: CountUsers :one` | `Count(ctx)` | |
+| A query that is better as SQL | `ant.Raw[T](db, sql, args...)` or `ant.RawFile` | [Queries](#queries) |
+| `queries.WithTx(tx)` | `Tx(ctx, func(tx *AppDB) error {...})`, or `ant.UseTx` | [Transactions](#transactions) |
+| `schema.sql` or goose and golang-migrate files | The same files, or `migrate diff` and `migrate up` | [Migrations](#migrations) |
+
+## Models
+
+sqlc writes a struct per table into `db/models.go`, from the schema it reads. In ant the struct is the model, and you write it. Start by copying the generated one and adding what sqlc doesn't know.
+
+<Tabs>
+<TabItem value="sqlc" label="sqlc 1.30">
+
+```go no-check title="db/models.go (generated)"
+type User struct {
+	ID        int64              `json:"id"`
+	Name      string             `json:"name"`
+	Email     string             `json:"email"`
+	Age       int32              `json:"age"`
+	Bio       pgtype.Text        `json:"bio"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+type User struct {
+	ant.Base
+	Name  string
+	Email string `ant:"unique"`
+	Age   int
+	Bio   *string
+	Posts []Post
+}
+
+type Post struct {
+	ant.Base
+	UserID    int64
+	Title     string
+	Published bool
+	User      *User
+}
+
+type AppDB struct {
+	ant.Context
+	Users ant.Table[User]
+	Posts ant.Table[Post]
+}
+
+var Users = ant.Fields[User]()
+
+var Posts = ant.Fields[Post]()
+```
+
+</TabItem>
+</Tabs>
+
+`ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`, so drop those three fields. A nullable column is a pointer, such as `*string`, where sqlc writes `pgtype.Text` or `sql.NullString` (or a pointer, with `emit_pointers_for_null_types`). By default `User` is the table `users` and `UserID` is the column `user_id`; an `ant:"column=..."` tag or `Configure` covers other names. sqlc writes a row struct per query that selects some columns; `ant.Raw` scans into any struct whose field names match the columns.
+
+## Queries
+
+A sqlc query is SQL in a file, and the generated method takes one parameter per `$n`.
+
+<Tabs>
+<TabItem value="sqlc" label="sqlc 1.30">
+
+```sql title="query.sql"
+-- name: ListAdults :many
+SELECT * FROM users
+WHERE age > $1
+ORDER BY name;
+```
+
+```go no-check
+users, err := queries.ListAdults(ctx, 18)
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+users, err := db.Users.
+	Where(ant.Gt(&Users.Age, 18)).
+	OrderBy(&Users.Name).
+	All(ctx)
+// SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name"
+```
+
+</TabItem>
+</Tabs>
+
+Joins, aggregates and window functions have typed forms too; see [joins](/queries/joins) and [aggregates](/queries/aggregates-and-grouping). Where SQL reads better, keep it. [`ant.Raw`](/queries/raw-sql) scans a statement into a model, any struct or a single value, with `?` placeholders on every database:
+
+```go
+adults, err := ant.Raw[User](db, `SELECT * FROM users WHERE age > ?`, 18).All(ctx)
+// SELECT * FROM users WHERE age > $1
+
+total, err := ant.Raw[int](db, `SELECT count(*) FROM users`).First(ctx)
+// SELECT count(*) FROM users
+```
+
+To keep your `.sql` files as they are, `ant.RawFile` loads one from any `fs.FS`, such as a `go:embed` directory.
+
+{/*
+```go
+var queries fs.FS
+```
+*/}
+
+```go
+adults, err := ant.RawFile[User](db, queries, "query/adults.sql", 18).All(ctx)
+```
+
+## Writes
+
+sqlc's `UpdateUser` writes exactly the columns in your SQL, and the parameters struct carries every value, so a zero is written as a zero. ant has two ways to say the same.
+
+<Tabs>
+<TabItem value="sqlc" label="sqlc 1.30">
+
+```sql title="query.sql"
+-- name: UpdateUserAge :exec
+UPDATE users SET age = $2, updated_at = now() WHERE id = $1;
+```
+
+```go no-check
+err := queries.UpdateUserAge(ctx, db.UpdateUserAgeParams{ID: id, Age: 0})
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+session := ant.Session(db) // one per request
+
+u, err := session.Users.Find(ctx, id)
+// SELECT ... FROM "users" WHERE "users"."id" = $1
+
+u.Age = 0
+err = session.SaveChanges(ctx)
+// UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+
+n, err := db.Users.Where(ant.Eq(&Users.ID, id)).Update(ctx, ant.Set(&Users.Age, 0))
+// UPDATE "users" SET "age" = $1 ... WHERE "users"."id" = $2
+```
+
+</TabItem>
+</Tabs>
+
+`ant.Set` is the closest to sqlc: it writes the columns you name, zeros included. `SaveChanges` saves what its own [session](/tracking/sessions) loaded or inserted, compares each row with the copy it kept and writes only the columns that changed, again with zeros. It sends nothing when nothing changed. A struct built by hand, such as a request body, isn't tracked; use `ant.Set`, or [`ant.MarkModified`](/tracking/entity-states#write-every-column) to write every column.
+
+## Transactions
+
+sqlc's `WithTx` makes a `Queries` that runs on a transaction you began yourself.
+
+<Tabs>
+<TabItem value="sqlc" label="sqlc 1.30">
+
+```go no-check
+tx, err := conn.Begin(ctx)
+if err != nil {
+	return err
+}
+defer tx.Rollback(ctx)
+
+qtx := queries.WithTx(tx)
+
+if _, err := qtx.CreateUser(ctx, params); err != nil {
+	return err
+}
+
+return tx.Commit(ctx)
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+err := db.Tx(ctx, func(tx *AppDB) error {
+	return tx.Users.Insert(ctx, &User{Name: "Bob", Email: "bob@example.com"})
+})
+```
+
+</TabItem>
+</Tabs>
+
+ant commits when the function returns `nil` and rolls back on an error or a panic. Inside the function, use `tx`, not `db`.
+
+While a flow still calls sqlc, start the transaction once and bind ant to it with [`ant.UseTx`](/transactions/connections#join-a-transaction-started-elsewhere). It takes a `*sql.Tx`, so it fits sqlc on `database/sql`:
+
+{/*
+```go
+var sqlTx *sql.Tx
+```
+*/}
+
+```go
+// qtx := queries.WithTx(sqlTx)
+bound, err := ant.UseTx(db, sqlTx)
+
+err = bound.Users.Insert(ctx, &User{Name: "Bob", Email: "bob@example.com"})
+```
+
+Both write on one connection, so a rollback undoes both. ant can't see how the transaction ends, so read [what that means](/transactions/connections#join-a-transaction-started-elsewhere) for its tracker.
+
+## Migrations
+
+sqlc doesn't run migrations: it reads the files of goose, golang-migrate or another tool as its schema. ant has no first-migration step for an existing database. It adopts the schema: write the models, compare them with `migrate drift` until nothing is left, then record a baseline. [Adopting a database](/migrations/adopting) has the steps.
+
+You can keep goose or golang-migrate and sqlc's schema path as they are, and use ant only to query. To switch, `migrate diff` writes a change as a SQL file you review and `migrate up` applies it. Keep one tool in charge of the schema: two tools changing it will disagree. [Migrations](/migrations/overview#next-to-gorm-ent-and-sqlc) compares the approaches.
+
+## What doesn't map one to one
+
+sqlc does some things better, and ant doesn't do a few of them at all.
+
+- Every query is checked against the schema when you generate: columns, types, joins, aggregates and CTEs in any SQL you write. ant checks field pointers at compile time and column types by Go type, and it doesn't parse your raw SQL, so a wrong column in an `ant.Raw` string fails at run time. [`antvet`](/tooling/antvet) can check some raw `SELECT`s.
+- Full SQL power. A query that uses database features, such as `LATERAL` joins, recursive CTEs or a function with its own syntax, is SQL in sqlc and `ant.Raw` or `ant.FromRaw` in ant, with less checking.
+- No run-time reflection. Generated code scans with plain `Scan` calls and you can read it. ant reads struct fields with reflection and caches the plan.
+- Your SQL is the code review. A project that is mostly hand-tuned SQL fits sqlc better, and using both is fine: sqlc for those queries, ant for the rest. See [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc).
+- ant needs Go 1.27 or later, for generic methods.
+
+## Move one model at a time
+
+### Share the pool
+
+sqlc's `db.New` takes anything with `ExecContext`, `QueryContext` and `QueryRowContext`, so a `*sql.DB` works for both libraries, and `ant.Wrap` puts an ant context on it:
+
+{/*
+```go
+var sqlDB *sql.DB
+```
+*/}
+
+```go
+// queries := db.New(sqlDB)
+db, err := ant.Wrap[AppDB](postgres.Dialect, sqlDB)
+```
+
+If sqlc generated for pgx (`sql_package: "pgx/v5"`), `db.New` takes a `*pgxpool.Pool`, and `ant.Wrap` needs a `*sql.DB`. Open one on the same pool with `stdlib.OpenDBFromPool(pool)` from `github.com/jackc/pgx/v5/stdlib`, and pass that to `ant.Wrap`. Close the pool once.
+
+### Use the same tables
+
+Both libraries read the same rows, so a model you move keeps its table. Add a struct and a probe for it, as in [Models](#models), and rewrite one query at a time with the table above. Leave a query on sqlc until ant's version is as clear as its SQL.
+
+## Next
+
+- [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc): when each one fits.
+- [Adopting a database](/migrations/adopting): the schema step in full.
+- [Concepts](/concepts): probes, contexts and tracking.
