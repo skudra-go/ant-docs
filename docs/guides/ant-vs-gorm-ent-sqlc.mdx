@@ -18,7 +18,7 @@ These are solid ways to talk to a SQL database from Go. They differ in when a mi
 | Change tracking | `SaveChanges` writes the changed columns | None: `Save` writes every column, and `Updates` with a struct skips zero values | None: setters on an update builder | None: one statement per shape of update | None: `Update` writes every column unless you name them | None | None |
 | Relations | `Include` and `Load`, and `Link` and `Unlink` for many-to-many | `Preload`, `Joins` and associations | Edges, eager loading and graph traversal | None: you write the joins | `Relation` loading, including many-to-many | None | Joins in the builder. Bob's optional ORM adds relations |
 | Databases | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, for queries, writes and migrations. [PostgreSQL has the most features](/reference/databases) | Many, through drivers | PostgreSQL, MySQL, MariaDB, SQLite | PostgreSQL, MySQL, SQLite | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server | Any `database/sql` driver | Jet: PostgreSQL, MySQL, MariaDB, SQLite |
-| Maturity and stability | Pre-1.0: v0.8.0, first released 2026-11-02 | The most mature, with the largest ecosystem | 0.x | 1.x | 1.x | 1.x | See each project's releases |
+| Maturity and stability | Pre-1.0: v0.8.0, first released 2026-11-02; core API frozen until v2 from v0.9.0 ([details](/reference/compatibility#before-10)) | The most mature, with the largest ecosystem | 0.x | 1.x | 1.x | 1.x | See each project's releases |
 | Speed | [Measured](/reference/benchmarks) | Measured | Measured | Plain `database/sql` stands in | Measured | Not measured | Not measured |
 
 Speed is measured in [benchmarks](/reference/benchmarks), and [Benchmarking Go ORMs](/blog/benchmarking-go-orms) explains how. Jet, Bob and sqlx aren't in them.
