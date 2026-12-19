@@ -1,0 +1,166 @@
+---
+slug: testing-an-orm-on-five-databases
+title: "Testing an ORM on five databases: PostgreSQL, MySQL, MariaDB, SQLite and SQL Server"
+description: "How I test a Go ORM against PostgreSQL, MySQL, MariaDB, SQLite and SQL Server: a query matrix with an oracle, SQL snapshots, conformance tests, coverage, and the bugs they found."
+authors: [borderss]
+tags: [go, orm, design]
+keywords: [testing a go orm, go orm testing, golang orm tests, test orm on multiple databases, postgresql mysql mariadb sqlite sql server, sql snapshot tests, orm conformance tests, go test coverage codecov]
+draft: true
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+An ORM that says it supports five databases is making five promises. Most of the time you only find out which one is broken when you run the code on the database you didn't try.
+
+I try not to find out that way. ant runs on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server, and the tests run on all five. This post is about how they are built, what they caught, and what they can't tell you.
+
+{/* truncate */}
+
+{/* TODO(Alberts): why five databases and not just PostgreSQL, in your words */}
+
+## The problem with "works on my database"
+
+The same Go call has to produce different SQL on each database. Quoting differs. Placeholders differ. Paging is `LIMIT` on four of them and `OFFSET ... FETCH` on SQL Server. Some databases refuse things the others accept.
+
+Unit tests that compare SQL strings only prove that the string is what I expected when I wrote it. They don't prove the database accepts it, or that it returns the right rows. So ant has three kinds of tests that run against real servers, plus coverage to show what none of them touch.
+
+## The matrix
+
+`tests/matrix` is a grid. Each cell combines a source (a table, a union, a CTE and so on), a condition, an order, a paging choice (none, limit, offset, both) and a terminal (read, update, delete and others). Every cell runs against the database, and a Go oracle works out what the result should be from the same data. The test compares the two.
+
+The grid comes to 72,519 checks per database: 8,448 combinations of source, condition, order and paging, each run through the terminals that apply to it. On SQLite on my machine the whole grid takes about 22 seconds.
+
+The test names are the grid coordinates. `table / age>18 and score set / age, id / limit 4 offset 2 update` is one cell: a table, two conditions, ordered by age and id, limit 4 offset 2, run as an update. Writes matter here. A paged update has to pick its rows first, and that is where databases disagree most.
+
+The same cell, as the SQL each database gets. These come from the snapshot files, copied as they are:
+
+<Tabs groupId="database" queryString>
+<TabItem value="postgres" label="PostgreSQL">
+
+```sql
+UPDATE "mx_authors" SET "marked" = $1 WHERE "mx_authors"."id" IN (SELECT "mx_authors"."id" FROM "mx_authors" WHERE ("mx_authors"."age" > $2 AND "mx_authors"."score" IS NOT NULL) ORDER BY "mx_authors"."age", "mx_authors"."id" LIMIT $3 OFFSET $4)
+-- args: [true, 18, 4, 2]
+```
+
+</TabItem>
+<TabItem value="mysql" label="MySQL">
+
+```sql
+UPDATE `mx_authors` SET `marked` = ? WHERE `mx_authors`.`id` IN (SELECT * FROM (SELECT `mx_authors`.`id` FROM `mx_authors` WHERE (`mx_authors`.`age` > ? AND `mx_authors`.`score` IS NOT NULL) ORDER BY `mx_authors`.`age`, `mx_authors`.`id` LIMIT ? OFFSET ?) AS limited)
+-- args: [true, 18, 4, 2]
+```
+
+</TabItem>
+<TabItem value="mariadb" label="MariaDB">
+
+```sql
+UPDATE `mx_authors` SET `marked` = ? WHERE `mx_authors`.`id` IN (SELECT * FROM (SELECT `mx_authors`.`id` FROM `mx_authors` WHERE (`mx_authors`.`age` > ? AND `mx_authors`.`score` IS NOT NULL) ORDER BY `mx_authors`.`age`, `mx_authors`.`id` LIMIT ? OFFSET ?) AS limited)
+-- args: [true, 18, 4, 2]
+```
+
+</TabItem>
+<TabItem value="sqlite" label="SQLite">
+
+```sql
+UPDATE "mx_authors" SET "marked" = ? WHERE "mx_authors"."id" IN (SELECT "mx_authors"."id" FROM "mx_authors" WHERE ("mx_authors"."age" > ? AND "mx_authors"."score" IS NOT NULL) ORDER BY "mx_authors"."age", "mx_authors"."id" LIMIT ? OFFSET ?)
+-- args: [true, 18, 4, 2]
+```
+
+</TabItem>
+<TabItem value="sqlserver" label="SQL Server">
+
+```sql
+UPDATE [mx_authors] SET [marked] = @p1 WHERE [mx_authors].[id] IN (SELECT [mx_authors].[id] FROM [mx_authors] WHERE ([mx_authors].[age] > @p2 AND [mx_authors].[score] IS NOT NULL) ORDER BY [mx_authors].[age], [mx_authors].[id] OFFSET @p3 ROWS FETCH NEXT @p4 ROWS ONLY)
+-- args: [true, 18, 2, 4]
+```
+
+</TabItem>
+</Tabs>
+
+Three differences in one statement. MySQL and MariaDB wrap the inner query in `SELECT * FROM (...) AS limited`, because they won't take a `LIMIT` inside an `IN` subquery. SQL Server pages with `OFFSET ... FETCH NEXT`, and binds the offset before the limit. The quoting and the placeholders change on every line.
+
+### Snapshots
+
+The SQL of every cell is also written to `tests/matrix/testdata/<database>.sql`, one file per dialect. A test compares what ant generates with the file. If a change alters any SQL, the diff shows up in review, line by line, for each database. When the change is meant, `-update` rewrites the files. Each of the four larger files has 4,884 lines. SQL Server's has 4,612.
+
+I like this because a refactor that is supposed to change nothing can prove it. If the snapshots don't move, the SQL didn't change.
+
+### The `known` list
+
+When the matrix finds a bug I can't fix in the same change, there is a `known` list in `matrix_test.go`. An entry names the cells, the error the issue gives, and the issue. The cell is skipped with that issue in the message, so the run stays green while the bug waits.
+
+Two rules keep the list honest. Any other failure in a listed cell still fails the test. And if an entry matches cells but none of them fails as it says, the bug is fixed, and the test fails until I delete the entry. The list is empty today. It has to stay that way: a skipped test that nobody revisits is how a suite gets quietly worse.
+
+## Conformance and features
+
+The matrix covers reads and writes by shape. The rest of ant (relations, change tracking, transactions, migrations, value types) is covered by `tests/conformance`, with a folder per area, and by `tests/features`, which doubles as the examples people read.
+
+Both use `testdb.ForEach`. It runs a test once for each database named in `ANT_TEST_DATABASES`, and skips when the variable is empty, so a plain `go test` needs no database. Each test gets an isolated place to work:
+
+- PostgreSQL: a schema of its own.
+- MySQL, MariaDB and SQL Server: a database of its own.
+- SQLite: a temporary file.
+
+All of them are dropped when the test ends, and the name is random. That is what lets top-level tests run in parallel against one server. A test that changes something the whole process shares (environment variables, slog's default logger, naming conventions, advisory locks) calls `testdb.Serial` first and runs before the parallel ones.
+
+One more rule I like: a database named in `ANT_TEST_DATABASES` that can't be reached fails the test. It doesn't skip. A green run means the database ran.
+
+`tests/features` runs whole only on PostgreSQL, because its tables are written in PostgreSQL's DDL; the other four run its migrations section. The conformance suite is the one that has run on every database from the start.
+
+## What these tests caught
+
+All of these are in ant's repository. Most were found by the matrix of [#21](https://github.com/skudra-go/ant/issues/21) or by probes written to break one dialect.
+
+- [#22](https://github.com/skudra-go/ant/issues/22): a bulk `Update` or `Delete` with `Offset` and no `Limit` failed on MySQL and MariaDB with error 1235, "LIMIT & IN/ALL/ANY/SOME subquery". The derived table you saw above is the kind of fix that follows.
+- Commit `11e8588`, "wrap write subqueries that read their own table on mysql" (PR #20): MySQL won't let a write subquery read the table it is writing. ant now wraps it in a derived table.
+- [#46](https://github.com/skudra-go/ant/issues/46): every recursive query failed on SQL Server. ant wrote `WITH RECURSIVE`, and T-SQL has no `RECURSIVE` keyword. It also needs `UNION ALL` where ant used `UNION` to stop cycles.
+- [#23](https://github.com/skudra-go/ant/issues/23): `Count` and `Exists` on a CTE source refused on SQL Server, which allows `WITH` only at the start of a statement.
+- [#378](https://github.com/skudra-go/ant/issues/378): `Truncate` on SQLite failed with `near "TRUNCATE": syntax error`.
+- [#372](https://github.com/skudra-go/ant/issues/372): `InsertMany` on SQLite failed for a model with a default column when one row left it zero, because SQLite has no `DEFAULT` in a `VALUES` list.
+- [#459](https://github.com/skudra-go/ant/issues/459): on SQL Server a negative `int8` was stored as another number. `-5` came back as `251`, with no error, because the driver sends `int8` as an unsigned `tinyint`.
+- [#373](https://github.com/skudra-go/ant/issues/373): a `uuid.UUID` read from a SQL Server `uniqueidentifier` came back byte-swapped, so saving it failed with a false conflict.
+
+Look at what they have in common. None of them is exotic SQL. Truncate, bulk insert, an offset on a write, a negative number. They are ordinary calls on a database nobody tried. The last two are the ones I find most useful to know about: no error, wrong data.
+
+{/* TODO(Alberts): which of these surprised you, and which database you find hardest to support */}
+
+## Coverage
+
+Coverage is reported to Codecov from the PostgreSQL and SQLite CI runs.
+
+[![Coverage](https://codecov.io/gh/skudra-go/ant/graph/badge.svg)](https://codecov.io/gh/skudra-go/ant)
+
+ant's root package is tested from `tests/`, not from its own folder, so a plain `go test -cover` would show it as nearly empty. The Makefile passes `-coverpkg=github.com/skudra-go/ant/...` so each test run counts the whole module. `make cover` runs the PostgreSQL and SQLite suites, merges the profiles (taking the higher count where both cover a block), and prints the total and each package's share.
+
+On 2026-12-19 `make cover` reported 83.2% of statements, and 89.4% for the root package. The two dialects those runs never connect to are the lowest, SQL Server at 38% and MySQL at 46%: their code runs in their own CI jobs, which don't upload coverage. After them come `secure` (79%), `anttest` (85%) and the SQLite dialect (85%).
+
+What the number doesn't tell you:
+
+- A covered line is not a checked behaviour. Coverage says the code ran. It says nothing about whether anything asserted on the result.
+- The matrix is the part that checks results, because its oracle computes what the rows should be. Coverage can't see that difference.
+- MySQL, MariaDB and SQL Server runs are not in the number. Code that only runs on those dialects shows up as uncovered even when the matrix exercises it.
+
+I use the number to find code that no test reaches. I don't use it to say the code is right.
+
+## Where it falls short
+
+- The database versions are the ones in the test setup: PostgreSQL 13 to 18, MySQL 8.4, MariaDB 11.8, SQL Server 2022, and the modernc SQLite driver 1.64, as `docs/databases.md` lists. Other versions may differ.
+- The servers run in Docker, on a CI runner or on my machine. That says little about a managed service, a cluster, or a server with unusual settings.
+- ant has no Oracle dialect, so there is nothing to test there.
+- The conformance suite is smaller than the PostgreSQL feature suite. `docs/databases.md` says to expect rough edges off PostgreSQL that nobody has hit yet.
+- The race detector runs in CI on PostgreSQL, not on the other four.
+- Tests run in parallel against one server, each in its own schema or database. That keeps them apart, but it can't remove the risk that a test depends on timing. Tests that touch shared server state have to be marked serial by hand, and I could miss one.
+- The matrix finds what its grid asks. A shape it doesn't generate isn't tested, and the bugs above that came from probes show that such shapes exist.
+
+## Try ant
+
+If you want to see the tests, they are in the repository: `tests/matrix`, `tests/conformance` and `tests/features`. Start with the [quick start](/quick-start), then look at [ant on GitHub](https://github.com/skudra-go/ant) and [ant-examples](https://github.com/skudra-go/ant-examples). The [databases page](/databases) lists what each database supports.
+
+## What I'd like to hear
+
+- Which database do you run in production, and which one do you test on? Is there a gap between them?
+- What would you want a test suite for a database library to prove that this one doesn't?
+- Have you hit a bug on one of the five that ant should have caught?
+
+Tell me in [Issues](https://github.com/skudra-go/ant/issues) or [Discussions](https://github.com/skudra-go/ant/discussions).
