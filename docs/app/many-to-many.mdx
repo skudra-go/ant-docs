@@ -1,0 +1,183 @@
+---
+title: Tags, favorites and follows
+description: Many-to-many relations in a Go web service with ant, using Link, Unlink, SyncLinks, FirstOrCreate and CountRelated for tags, favorites and follows.
+sidebar_label: Tags, favorites and follows
+---
+
+An article has many tags, a user favorites many articles, and a user follows many users. Each is a many-to-many relation through a join table, and each endpoint that changes one should be one call that is safe to repeat. The reference for the relation is [many-to-many](/relations/many-to-many); this page is where its calls go in a handler.
+
+{/*
+```go
+type Tag struct {
+	ID   int64
+	Name string `ant:"unique"`
+}
+
+type Article struct {
+	ant.Base
+	AuthorID    int64
+	Title       string
+	Tags        []Tag
+	FavoritedBy []Member
+	Favorites   int64 `ant:"computed"`
+}
+
+type Member struct {
+	ant.Base
+	Username  string `ant:"unique"`
+	Following []Member
+}
+
+type BlogDB struct {
+	ant.Context
+	Articles ant.Table[Article]
+	Tags     ant.Table[Tag]
+	Members  ant.Table[Member]
+}
+
+var (
+	Articles = ant.Fields[Article]()
+	Tags     = ant.Fields[Tag]()
+	Members  = ant.Fields[Member]()
+)
+
+var (
+	blog    *BlogDB
+	article *Article
+	viewer  *Member
+	author  *Member
+)
+
+func memberBySlug(r *http.Request) (*Member, error) { return nil, nil }
+```
+*/}
+
+## Declare the join tables
+
+Conduit has three. Tags and favorites hang off `Article`, and follows hang off the user. The follows table has a user at both ends, so `PivotColumns` says which column is the follower.
+
+```go
+func (Article) Configure(b *ant.ModelBuilder[Article]) {
+	b.ManyToMany(&Articles.Tags).Through("article_tags")
+
+	b.ManyToMany(&Articles.FavoritedBy).
+		Through("favorites").
+		PivotColumns("article_id", "user_id")
+}
+
+func (Member) Configure(b *ant.ModelBuilder[Member]) {
+	b.ManyToMany(&Members.Following).
+		Through("follows").
+		PivotColumns("follower_id", "followed_id")
+}
+```
+
+`Tag` has no `ant.Base`, only an `ID` and a unique `Name`. A model needs nothing more than a key. The migration tool writes the three join tables from these declarations, see [migrations on deploy](/app/migrations-on-deploy).
+
+## Follow and unfollow
+
+`ant.Link` and `ant.Unlink` write the join table and nothing else. They load nothing, and both ends need their keys.
+
+```go
+func follow(w http.ResponseWriter, r *http.Request) {
+	target, err := memberBySlug(r)
+	if err != nil {
+		http.Error(w, "no such profile", http.StatusNotFound)
+
+		return
+	}
+
+	// spot-next-line
+	err = ant.Link(r.Context(), blog, viewer, &Members.Following, target)
+	if err != nil {
+		http.Error(w, "could not follow", http.StatusInternalServerError)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+```
+
+```sql
+INSERT INTO "follows" ("follower_id", "followed_id") VALUES ($1, $2) ON CONFLICT DO NOTHING
+```
+
+Following twice is not an error: the insert ignores a link that exists, so a client that retries a timed-out request gets the same answer. `ant.Unlink` is the same the other way. Unfollowing someone you never followed deletes no row and returns `nil`. The endpoint does not need a read first, which also removes the window where two requests both see "not following".
+
+Conduit's favorite and unfavorite endpoints share one handler that takes `ant.Link` or `ant.Unlink` as a parameter, since the two have the same signature.
+
+## Replace an article's tags
+
+An update that sends a tag list means "the tags are exactly these". `ant.SyncLinks` does that: it deletes the links not in the list and adds the missing ones.
+
+```go
+func setTags(ctx context.Context, tx *BlogDB, names []string) error {
+	tags, err := findOrCreateTags(ctx, tx, names)
+	if err != nil {
+		return err
+	}
+
+	// spot-next-line
+	return ant.SyncLinks(ctx, tx, article, &Articles.Tags, tags...)
+}
+```
+
+```sql
+DELETE FROM "article_tags" WHERE "article_id" = $1 AND NOT ("tag_id" IN ($2, $3))
+INSERT INTO "article_tags" ("article_id", "tag_id") VALUES ($1, $2), ($3, $4) ON CONFLICT DO NOTHING
+```
+
+An empty list removes every tag. Conduit tells an absent `tagList` (leave the tags alone) from an empty one (remove them) when it decodes the body, and calls `SyncLinks` only when the field is present, an empty list included. Wrap the call and the article's own save in one [transaction](/transactions), so a failed save does not leave the new tags behind.
+
+## Create tags that race
+
+Two requests that tag their articles `go` at the same moment both find no `go` tag. `FirstOrCreate` on a unique column settles it: one insert wins, the other gets the winner's row.
+
+```go
+func findOrCreateTags(ctx context.Context, db *BlogDB, names []string) ([]*Tag, error) {
+	tags := make([]*Tag, 0, len(names))
+
+	for _, name := range names {
+		// spot-next-line
+		tag, _, err := db.Tags.FirstOrCreate(ctx, &Tag{Name: name}, ant.Eq(&Tags.Name, name))
+		if err != nil {
+			return nil, err
+		}
+
+		tags = append(tags, tag)
+	}
+
+	return tags, nil
+}
+```
+
+This only holds because `Name` is unique. Without the constraint nothing stops the second insert, and `FirstOrCreate` would create a duplicate. Inside a transaction the losing insert runs in a savepoint, so the transaction stays usable. Names are cleaned before this, trimmed and de-duplicated, since two spellings of one tag are two rows.
+
+## Count favorites
+
+Showing a favorites count must not load every user who favorited. `ant.CountRelated` counts in the same statement as the article, into a computed field.
+
+```go
+func withFavorites(db *BlogDB, viewerID int64) ([]*Article, error) {
+	return db.Articles.
+		NoTracking().
+		// spot-start
+		With(&Articles.Favorites, ant.CountRelated(&Articles.FavoritedBy)).
+		// spot-end
+		Include(&Articles.Tags).
+		All(ctx)
+}
+```
+
+A second `With` with a condition, `ant.CountRelated(&Articles.FavoritedBy, ant.Eq(&Members.ID, viewerID))`, gives the viewer's own row as 0 or 1, which is how conduit fills `favorited`. Filtering the other way, "articles tagged x" or "favorited by y", is `ant.Has(&Articles.Tags, ant.Eq(&Tags.Name, "x"))`, a condition on the relation and not a join, so an article matches once.
+
+## Edge cases
+
+- Linking yourself: `Link` does not know a follow of yourself is wrong. Conduit checks the two IDs first and answers 422.
+- A missing target: both ends must already have their keys, so look the target up first and answer 404 when it is not there.
+- A tracked loaded relation: do not load `Following` on a tracked user and then call `SaveChanges`. A loaded slice is the truth to `SaveChanges`. Conduit reads it through a `NoTracking` query.
+
+## See it in conduit
+
+[`internal/models/article.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/models/article.go), [`internal/models/user.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/models/user.go), [`internal/httpapi/profiles.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/profiles.go), [`internal/httpapi/articles.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/articles.go) and [`internal/httpapi/queries.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/queries.go).

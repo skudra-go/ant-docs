@@ -1,0 +1,53 @@
+---
+title: Project structure
+description: How to lay out a Go web service that uses ant, with the models, the database type and the handlers in separate packages.
+---
+
+A service needs a place for the structs, a place that opens the database once, and handlers that use it. Conduit keeps these apart so that the server, the migration tool and the tests share one definition of the database.
+
+```text
+cmd/server        open the database, migrate, serve
+cmd/migrate       ant's migration tool for this module
+internal/models   structs, probes, the database type
+internal/database ant.Open with this app's options
+internal/httpapi  router, middleware, handlers, errors
+migrations        the SQL files and the schema snapshot
+```
+
+## models
+
+The package holds the structs, the database type that embeds `ant.Context` with one `ant.Table` per model, and one probe per model. It knows nothing about HTTP. `cmd/migrate` imports it to diff the schema, which is why it must not import handlers.
+
+```go
+type AppDB struct {
+	ant.Context
+
+	Users ant.Table[User]
+	Posts ant.Table[Post]
+}
+
+// spot-start
+var (
+	Users = ant.Fields[User]()
+	Posts = ant.Fields[Post]()
+)
+// spot-end
+```
+
+Put the probes next to the structs and call them `Users`, `Articles` and so on, so a query reads `&models.Articles.Slug`. A misspelled field does not compile. Settings the struct can't say (keys, indexes, a join table) go in each model's `Configure` method, in the file of that model.
+
+## database
+
+`ant.Open[models.DB]` runs once per process, with the options this application wants (an interceptor for the statement log, for example). The server, the restore command and the tests all call the same `database.Open`, so they see the same database the same way. It also holds `Migrate`, which applies the embedded migrations. See [migrations](/migrations/overview).
+
+## httpapi
+
+The router, the middleware and one file of handlers per part of the API. Handlers call ant directly: a repository layer would only rename what `db.Users.Where(...)` already says. What several endpoints share gets a name (conduit has `articleQuery`, `following` and `findOrCreateTags`), and nothing else does.
+
+A handler takes the request's session from the context, not a package variable and not the shared database. [A session per request](/app/session-per-request) shows how.
+
+## cmd
+
+`cmd/server` reads the configuration, calls `database.Open` and `database.Migrate`, builds `httpapi.New` and serves. Keep `main` short enough that a test can build the same handler.
+
+See it in conduit: [internal/models/models.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/models/models.go), [internal/database/database.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/database/database.go), [internal/httpapi/server.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/server.go), [cmd/server/main.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/cmd/server/main.go)

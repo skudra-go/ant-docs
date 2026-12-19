@@ -1,0 +1,129 @@
+---
+title: ETag and If-Match
+description: Optimistic concurrency over HTTP in a Go service with ant, sending a row's version as an ETag and checking If-Match, with ant.ErrConcurrency as 409 or 412.
+sidebar_label: ETag and If-Match
+---
+
+Two people edit the same article. The second save overwrites the first, and nobody is told. ant's [version field](/lifecycle/optimistic-concurrency) makes the second save fail. Over HTTP the client has to say which version it saw, and the standard way is an `ETag` header on every read and an `If-Match` header on every write.
+
+{/*
+```go
+type Article struct {
+	ant.Base
+	AuthorID int64
+	Slug     string `ant:"unique"`
+	Title    string
+	Version  int64 `ant:"version"`
+}
+
+type BlogDB struct {
+	ant.Context
+	Articles ant.Table[Article]
+}
+
+var Articles = ant.Fields[Article]()
+
+var session *BlogDB
+
+func writeArticle(w http.ResponseWriter, a *Article) {}
+```
+*/}
+
+## Send the version as an ETag
+
+The version is a number that goes up with every write, which is what an ETag needs. Set it on every response that returns the article.
+
+```go
+func respond(w http.ResponseWriter, article *Article) {
+	// spot-next-line
+	w.Header().Set("ETag", strconv.Quote(strconv.FormatInt(article.Version, 10)))
+
+	writeArticle(w, article)
+}
+```
+
+A strong ETag is a quoted string, so the header reads `ETag: "3"`. Send it on the create response too, so a client can edit what it just made without a read.
+
+## Check it on update
+
+The handler loads the row through the request's session, copies the client's changes onto it, and sets `Version` to the one in `If-Match` before saving.
+
+```go
+func update(w http.ResponseWriter, r *http.Request) {
+	article, err := session.Articles.
+		Where(ant.Eq(&Articles.Slug, r.PathValue("slug"))).
+		Single(r.Context())
+	if err != nil {
+		http.Error(w, "no such article", http.StatusNotFound)
+
+		return
+	}
+
+	article.Title = r.FormValue("title")
+
+	version, err := ifMatch(r)
+	if err != nil {
+		http.Error(w, "If-Match is not a version", http.StatusBadRequest)
+
+		return
+	}
+
+	if version != nil {
+		// spot-next-line
+		article.Version = *version
+	}
+
+	err = session.SaveChanges(r.Context())
+
+	switch {
+	case errors.Is(err, ant.ErrConcurrency):
+		http.Error(w, "the article changed since you read it", http.StatusPreconditionFailed)
+	case err != nil:
+		http.Error(w, "could not save", http.StatusInternalServerError)
+	default:
+		respond(w, article)
+	}
+}
+
+func ifMatch(r *http.Request) (*int64, error) {
+	header := strings.TrimPrefix(strings.TrimSpace(r.Header.Get("If-Match")), "W/")
+	if header == "" {
+		return nil, nil
+	}
+
+	version, err := strconv.ParseInt(strings.Trim(header, `"`), 10, 64)
+	if err != nil {
+		return nil, err
+	}
+
+	return &version, nil
+}
+```
+
+```sql
+UPDATE "articles" SET "title" = $1, "version" = $2, "updated_at" = $3
+WHERE "articles"."id" = $4 AND "articles"."version" = $5
+-- $2 = 4, $5 = 3: the client's version, not the one just loaded
+```
+
+### Why setting Version works
+
+ant puts the loaded entity's `Version` in the `WHERE` of the update, and writes the version plus one. Loading the row copies the stored version in; assigning to the field before `SaveChanges` replaces it with the client's. If the row is still at that version the update matches. If someone saved in between, the stored version is higher, no row matches, and `SaveChanges` returns `ant.ErrConcurrency` and writes nothing. Without the assignment ant checks the version it just read, which only catches a write between the read and the save inside one request.
+
+## Choose the status
+
+`If-Match` that does not match is `412 Precondition Failed` by the HTTP standard, and that is the one the code above sends. Conduit answers `409 Conflict` instead, because the RealWorld spec's error shape is built around it and 409 is what API clients of that spec expect. Pick one and use it for every endpoint. The error itself is the same either way: `errors.Is(err, ant.ErrConcurrency)`, and `errors.As` to a `*ant.ConcurrencyError` gives the model and key for a log line.
+
+Do not retry a conflict by looping: the same stale version fails again. [Retries](/transactions/retries) are for deadlocks and serialization failures, and `ErrConcurrency` is not one.
+
+## Edge cases
+
+- Missing `If-Match`: the standard lets a server require it (`428 Precondition Required`). Conduit accepts the update and checks the version it loaded, so a blind write still loses to a save that lands in between. Require the header if a lost update is worse than a stricter API.
+- Malformed `If-Match`: a value that is not a number cannot name a version, so refuse it before touching the database. This page answers 400, conduit 422 with its error body. `*` and a list of tags are valid HTTP but mean nothing here; refuse them the same way.
+- Delete with a stale version: `ant.Remove` followed by `SaveChanges` checks the version too, so set `article.Version` before the delete as in an update. If the row changed, or is already deleted, no row matches and `ErrConcurrency` comes back. Conduit's delete does not read `If-Match` and maps the error to 404, which is what a row deleted by someone else looks like to this caller.
+- Other writers: a bulk `Update` moves the version on but does not check it, so an edit made through one invalidates every ETag out there, as it should.
+- A hidden row: a row hidden by a [global filter](/lifecycle/global-filters), such as a soft-deleted article, gives `ErrConcurrency` too.
+
+## See it in conduit
+
+[`internal/httpapi/queries.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/queries.go) sets the `ETag`, [`internal/httpapi/articles.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/articles.go) has `updateArticle` and `ifMatch`, and [`internal/models/article.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/models/article.go) declares the `Version` field.

@@ -1,0 +1,277 @@
+---
+slug: moving-a-gorm-service-to-ant
+title: "Moving a small GORM service to ant, one model at a time"
+description: "A step-by-step guide to migrate from GORM to ant, a Go ORM, on a small JSON service: share one database/sql pool, move queries and writes, and see what happens to zero values (age 0) on the way."
+authors: [borderss]
+tags: [tutorial, go, orm]
+keywords: [migrate from gorm, gorm to ant, go orm, golang orm, gorm alternative, gorm zero values, gorm updates zero value, gorm struct updates skips zero, move from gorm]
+draft: true
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+You have a Go service on GORM, it works, and you want to try a different ORM without a rewrite week. This tutorial does it on a small real service: two routes, SQLite, one model moved at a time while GORM and ant share the same connection pool. Then I'll show the one behaviour the move changed, which was in the GORM version all along.
+
+{/* TODO(Alberts): why you moved a service yourself, if you did, in two sentences */}
+
+The code is in [ant-examples/gorm-to-ant](https://github.com/skudra-go/ant-examples/tree/main/examples/gorm-to-ant). `before/` is GORM 1.25, `after/` is ant v0.8.0, and each has its own tests. You need Go 1.27 and nothing else: both use a pure-Go SQLite driver.
+
+{/* truncate */}
+
+## 1. Run the service you have
+
+The service answers two routes. `GET /users/{id}/posts?limit=&offset=` lists a user's posts, newest first. `PATCH /users/{id}` changes `name` and `age` from a JSON body. Both fields are pointers in the request struct, so `"age": 0` means "set it to 0" and a missing `age` means "leave it".
+
+```sh
+git clone https://github.com/skudra-go/ant-examples
+cd ant-examples/examples/gorm-to-ant/before
+go test ./...
+```
+
+```text
+ok  	github.com/skudra-go/ant-examples/examples/gorm-to-ant/before	1.152s
+```
+
+The models are plain structs, the tables come from `AutoMigrate`:
+
+```go no-check
+type User struct {
+	ID        int64
+	Name      string
+	Age       int
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+db, err := gorm.Open(sqlite.Open("app.db"), &gorm.Config{})
+if err := db.AutoMigrate(&User{}, &Post{}); err != nil {
+	log.Fatal(err)
+}
+```
+
+## 2. Share one pool
+
+You don't have to move everything in one commit. `ant.Wrap` puts ant on a `*sql.DB` somebody else opened, and GORM can run on the same pool with `gorm.Open(&sqlite.Dialector{Conn: pool}, ...)`. One set of connections, one pool, both libraries.
+
+```go no-check
+pool, err := sql.Open("sqlite", dsn("app.db"))
+if err != nil {
+	log.Fatal(err)
+}
+
+db, err := ant.Wrap[AppDB](sqlite.Dialect, pool)
+if err != nil {
+	log.Fatal(err)
+}
+```
+
+`AppDB` is the type that lists the tables ant knows about. This fence uses the example's own types, so the doc checker can't compile it alone.
+
+```go no-check
+type AppDB struct {
+	ant.Context
+	Users ant.Table[User]
+	Posts ant.Table[Post]
+}
+```
+
+[`after/bridge_test.go`](https://github.com/skudra-go/ant-examples/blob/main/examples/gorm-to-ant/after/bridge_test.go) is the halfway state. GORM inserts a user, ant reads it and updates its age, GORM reads the result:
+
+```sh
+cd ../after
+go test -run TestGORMAndAntShareOnePool -v ./...
+```
+
+```text
+=== RUN   TestGORMAndAntShareOnePool
+--- PASS: TestGORMAndAntShareOnePool (0.16s)
+PASS
+ok  	github.com/skudra-go/ant-examples/examples/gorm-to-ant/after	0.164s
+```
+
+<i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(the driver is `github.com/glebarez/go-sqlite`, the one GORM's SQLite driver already brings. Both register the name "sqlite", so a module can't import both drivers. Once GORM is gone you can swap in `modernc.org/sqlite`.)</i>
+
+## 3. Move the model
+
+The ant model embeds `ant.Base`, which carries `ID`, `CreatedAt` and `UpdatedAt`, so those three fields leave your struct:
+
+```go no-check
+type User struct {
+	ant.Base // ID, CreatedAt, UpdatedAt
+	Name     string
+	Age      int
+}
+
+var Users = ant.Fields[User]()
+```
+
+`Users` is a set of field pointers, and ant uses them as column names. There's no `AutoMigrate` in this example: the `after/` folder keeps a block of plain `CREATE TABLE IF NOT EXISTS` SQL and runs it once, because this example doesn't use ant's migration tool on SQLite. Your existing tables stay as they are.
+
+## 4. Move the reads
+
+Each GORM query has a line-for-line ant version. Here is the posts list, the filter, the order and the page:
+
+<Tabs>
+<TabItem value="gorm" label="GORM 1.25">
+
+```go no-check
+err = db.
+	Where("user_id = ?", id).
+	Order("created_at DESC, id DESC").
+	Limit(limit).
+	Offset(offset).
+	Find(&posts).Error
+```
+
+</TabItem>
+<TabItem value="ant" label="ant v0.8.0">
+
+```go
+posts, err := db.Posts.
+	Where(ant.Eq(&Posts.UserID, id)).
+	OrderByDesc(&Posts.CreatedAt).
+	ThenByDesc(&Posts.ID).
+	Limit(10).
+	Offset(0).
+	All(ctx)
+```
+
+</TabItem>
+</Tabs>
+
+Two other pairs: `db.First(&user, id)` becomes `db.Users.Find(ctx, id)`, and `errors.Is(err, gorm.ErrRecordNotFound)` becomes `errors.Is(err, ant.ErrNotFound)`. The context is an argument of every ant terminal call instead of `db.WithContext(ctx)`.
+
+Column names are field pointers, so `ant.Eq(&Posts.UserID, "7")` doesn't compile when `UserID` is an `int64`. A typo in `"user_id"` would only fail at run time in GORM.
+
+Run the `after/` tests. The list, paging and 404 tests are the same ones the GORM folder has:
+
+```sh
+go test ./...
+```
+
+## 5. Move the write
+
+This is the handler's update. In GORM the request becomes a struct, and `Updates` writes it:
+
+<Tabs>
+<TabItem value="gorm" label="GORM 1.25">
+
+```go no-check
+changes := User{}
+
+if in.Name != nil {
+	changes.Name = *in.Name
+}
+
+if in.Age != nil {
+	changes.Age = *in.Age
+}
+
+// Updates with a struct skips its zero fields: "age": 0 never reaches the database.
+err := db.Model(&user).Updates(changes).Error
+```
+
+</TabItem>
+<TabItem value="ant" label="ant v0.8.0">
+
+```go
+session := ant.Session(db)
+
+user, err := session.Users.Find(ctx, id)
+if err != nil {
+	return err
+}
+
+user.Age = 0
+
+err = session.SaveChanges(ctx)
+```
+
+</TabItem>
+</Tabs>
+
+In ant you load the row through a session, change the field, and `SaveChanges` writes the columns that differ from what was loaded. Reads don't need a session. A write does, and it has to be the same session that loaded the entity. The example creates one per request.
+
+## 6. What the move changed
+
+`PATCH /users/1` with `{"age": 0}` on the GORM version answers 200 and the age stays what it was. GORM skips zero fields of a struct passed to `Updates`, and it can't tell "set to 0" from "not given". Nothing fails and nothing is logged. A test in `before/` pins it, and it's there to document the behaviour, not to recommend it:
+
+```go no-check
+func TestPatchAgeZeroIsSkippedByGORM(t *testing.T) {
+	h, db := newTestServer(t)
+	ada := seedUser(t, db, "Ada", 30, 0)
+
+	rec := do(h, "PATCH", fmt.Sprintf("/users/%d", ada.ID), `{"age":0}`)
+	// ... status 200, then:
+	if stored.Age != 30 {
+		t.Errorf("age is %d: GORM was expected to skip the zero and keep 30", stored.Age)
+	}
+}
+```
+
+The same request on `after/` asserts the opposite, in `TestPatchAgeZeroIsWrittenByAnt`: the stored age is 0 and the name is still Ada. Both tests only claim what they check, which is the response status and the stored row.
+
+The SQL each one sends for that request, on SQLite:
+
+<Tabs>
+<TabItem value="gorm" label="GORM 1.25">
+
+```sql
+UPDATE `users` SET `updated_at`=? WHERE `id` = ?
+```
+
+</TabItem>
+<TabItem value="ant" label="ant v0.8.0">
+
+```sql
+UPDATE "users" SET "age" = ?, "updated_at" = ? WHERE "users"."id" = ?
+```
+
+</TabItem>
+</Tabs>
+
+GORM's statement has no `age` in it, and its `updated_at` comes from the model having an `UpdatedAt` field. With a name in the body it would also write `name`. ant compares the loaded struct with its fields at `SaveChanges`, so a field that became 0 is a change, and `ant.Base` stamps `updated_at`.
+
+GORM has its own way around it, and the second `before/` test shows it: update with a map (or `Select`) and the 0 is written.
+
+```go no-check
+db.Model(&ada).Updates(map[string]any{"age": 0})
+```
+
+The map costs you the struct's types. That's the trade, not a flaw in either library.
+
+One thing to check before you ship: if clients of your service have been sending `"age": 0` and getting a silent no-op, the move changes what they see.
+
+## What got worse
+
+I'd rather you read this before you decide than find it in week two.
+
+- **The code is longer.** `wc -l *.go` counts `main.go` at 179 lines in `before/` and 221 in `after/`, and the tests at 193 against 252. Including the shared `http.go` the folders total 431 and 532 lines. Part of it is the SQL for the tables, part is the session handling.
+- **Sessions are explicit.** A write goes through `ant.Session(db)`, one per request, and the same session that loaded the entity must save it. GORM's `db` is safe to share and has no such rule to forget. `antvet` reports a save through the wrong context.
+- **No `AutoMigrate`.** `before/` creates its tables from the structs in one call. `after/` carries a block of SQL.
+- **Fewer conveniences.** No `Preload("Posts")` by name, no `gorm:"..."` tags (ant refuses them and says what to write instead), and hooks are methods with a different shape. A GORM habit usually has an ant equivalent, but you look it up.
+- **An unfamiliar API.** Field pointers and `ant.Eq` read oddly the first day if you know `Where("x = ?", v)`. Every query ends in a terminal call that takes `ctx`.
+- **A newer ecosystem.** Fewer drivers, plugins and Stack Overflow answers than GORM has, and ant needs Go 1.27.
+
+{/* TODO(Alberts): your own take on whether it was worth it for this service, or leave out */}
+
+## What you built
+
+- A GORM service running its tests, and the same service on ant with the same routes and JSON.
+- ant and GORM on one `*sql.DB`, proven by a test, so the move can go model by model.
+- Both versions' zero-value behaviour pinned by tests, and the SQL each sends.
+- A list of what got worse, with line counts from the example.
+
+For the full mapping of GORM calls, hooks, soft deletes and transactions, see [Migrating from GORM](/guides/migrating-from-gorm). To start a project from scratch, see the [quick start](/quick-start).
+
+## Try ant
+
+The example is at [ant-examples/gorm-to-ant](https://github.com/skudra-go/ant-examples/tree/main/examples/gorm-to-ant), and ant is on [GitHub](https://github.com/skudra-go/ant).
+
+## What I'd like to hear
+
+- Which GORM feature did you reach for that I didn't cover (Preload, hooks, associations)?
+- Did a client of yours depend on the zero-value skip?
+
+Tell me in [Issues](https://github.com/skudra-go/ant/issues) or [Discussions](https://github.com/skudra-go/ant/discussions).

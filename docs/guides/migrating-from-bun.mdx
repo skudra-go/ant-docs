@@ -34,7 +34,7 @@ Bun's builder reads like the SQL it sends, so a query you can write in SQL is on
 | `.OmitZero()` | Not needed | Zero values are written |
 | `NewDelete().Model(&u).WherePK().Exec(ctx)` | `DeleteByID(ctx, id)` | No hooks |
 | `RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {...})` | `Tx(ctx, func(tx *AppDB) error {...})` | [Transactions](#transactions) |
-| `migrate.NewMigrator` | `migrate diff`, then `migrate up` | [Migrations](#migrations) |
+| `bun/migrate.NewMigrator` | `migrate diff`, then `migrate up` | [Migrations](#migrations) |
 
 ## Models
 
