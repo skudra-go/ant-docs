@@ -1,0 +1,131 @@
+---
+title: The current user
+description: Put the signed-in user in the request context from auth middleware, scope queries to them, and use global filters for owner or tenant scoping in Go.
+---
+
+Most handlers need to know who is asking, and most queries should only see what that person may see. The auth middleware loads the user once and puts it in the request context. Handlers read it from there.
+
+## Auth middleware
+
+```go
+type userKey struct{}
+
+// userOf returns the signed-in user, or nil for an anonymous request.
+func userOf(r *http.Request) *User {
+	user, _ := r.Context().Value(userKey{}).(*User)
+
+	return user
+}
+
+func authenticate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, ok := userIDFromToken(r)
+		if !ok {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+
+		// spot-start
+		user, err := dbOf(r).Users.Find(r.Context(), id)
+		if errors.Is(err, ant.ErrNotFound) {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+
+			return
+		}
+		// spot-end
+
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), userKey{}, user)
+
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+```
+
+{/*
+```go
+func userIDFromToken(r *http.Request) (int64, bool) { return 0, false }
+
+type sessionKey struct{}
+
+func dbOf(r *http.Request) *AppDB { return r.Context().Value(sessionKey{}).(*AppDB) }
+```
+*/}
+
+The user is loaded through the request's [session](/app/session-per-request), so it is tracked. `PUT /api/user` becomes: assign to the struct from `userOf(r)`, call `SaveChanges`, and only the changed columns are written. A token that names a user who no longer exists is a 401, not a 404 or 500. Conduit also lets some routes through without a token (`optional`), and still refuses a token that is invalid.
+
+## Scope queries to the user
+
+The simple way is a condition in each query. The owner's ID comes from the context, never from the body or the URL.
+
+```go
+func myPosts(w http.ResponseWriter, r *http.Request) {
+	me := userOf(r)
+
+	// spot-start
+	posts, err := db.Posts.
+		NoTracking().
+		Where(ant.Eq(&Posts.UserID, me.ID)).
+		All(r.Context())
+		// spot-end
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+
+		return
+	}
+
+	json.NewEncoder(w).Encode(posts)
+}
+```
+
+For an update or delete of one row, put the owner in the condition too, so another user's ID in the path matches nothing:
+
+```go
+n, err := db.Posts.
+	Where(
+		ant.Eq(&Posts.ID, id),
+		ant.Eq(&Posts.UserID, user.ID),
+	).
+	Delete(ctx)
+```
+
+If `n` is 0 answer 404, not 403, unless the caller may know the row exists. Conduit does the other thing where the spec asks for it: it loads the article, compares the author with the signed-in user, and answers 403.
+
+## Global filters for tenants and owners
+
+Writing the condition in every query works until someone forgets one. In a multi-tenant app, declare it once as a [global filter](/lifecycle/global-filters) that reads the tenant from the context, and every query, join, `Include` and write of the model gets it. Put the tenant in the context in the same middleware that loads the user.
+
+```go
+type Note struct {
+	ID       int64
+	TenantID int64
+	Text     string
+}
+
+type tenantKey struct{}
+
+func (Note) Configure(b *ant.ModelBuilder[Note]) {
+	// spot-start
+	b.Filter("tenant", func(ctx context.Context) ant.Cond {
+		tenant, ok := ctx.Value(tenantKey{}).(int64)
+		if !ok {
+			return ant.FailedCond(errors.New("no tenant in context"))
+		}
+
+		return ant.Eq(&Notes.TenantID, tenant)
+	})
+	// spot-end
+}
+
+var Notes = ant.Fields[Note]()
+```
+
+A request without a tenant fails instead of showing every tenant's rows. [Multi-tenancy](/recipes/multi-tenancy) covers the rest: inserts, background work with no request, and `IgnoreFilters` for an admin. Conduit uses a global filter for soft deletes, not for tenants, since its articles belong to authors, not to tenants.
+
+See it in conduit: [internal/httpapi/auth.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/auth.go), [internal/httpapi/middleware.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/middleware.go), [internal/models/article.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/models/article.go)

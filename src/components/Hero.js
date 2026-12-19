@@ -60,10 +60,10 @@ export default function Hero() {
       <p className="hero-ant__status">
         <Link to={reference}>{release}</Link> · pre-1.0 · Go 1.27+
       </p>
-      <h1 className="hero-ant__title">A typed ORM for Go.</h1>
+      <h1 className="hero-ant__title">Compile-time checked columns without code generation.</h1>
       <p className="hero-ant__lede">
-        Plain structs, queries the compiler checks, and no code generation. Built on
-        database/sql, for PostgreSQL, MySQL, MariaDB, SQLite and SQL Server.
+        Type-safe queries like ent and sqlc, with plain Go structs and no code generation.
+        Built on database/sql, for PostgreSQL, MySQL, MariaDB, SQLite and SQL Server.
       </p>
       <Install />
       <div className="hero-ant__actions">
@@ -78,6 +78,11 @@ export default function Hero() {
           Example projects
         </Link>
       </div>
+      <p className="hero-ant__badges">
+        <a href="https://codecov.io/gh/skudra-go/ant">
+          <img src="https://codecov.io/gh/skudra-go/ant/graph/badge.svg" alt="Coverage" />
+        </a>
+      </p>
     </header>
   );
 }

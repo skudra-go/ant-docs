@@ -1,0 +1,187 @@
+---
+title: Background jobs
+description: Run work outside a request in a Go service with ant, with its own session, a deadline, retries, keyset batches and SKIP LOCKED to claim rows.
+sidebar_label: Background jobs
+---
+
+A nightly cleanup, a queue worker and a mail sender all run outside a request. They have no request context and no request session, and they can run for minutes. This page covers what changes: where the session comes from, how a long job avoids one huge transaction, and how several workers share a table.
+
+{/*
+```go
+type Job struct {
+	ant.Base
+	Kind  string
+	Done  bool
+	Error *string
+}
+
+type WorkDB struct {
+	ant.Context
+	Users ant.Table[User]
+	Jobs  ant.Table[Job]
+}
+
+var Jobs = ant.Fields[Job]()
+
+var work *WorkDB
+
+func sendWelcome(ctx context.Context, u *User) error { return nil }
+
+func process(ctx context.Context, j *Job) error { return nil }
+```
+*/}
+
+conduit has no background jobs, so none of this code is in it. The server side it builds on is, see the last line.
+
+## Open a session of the job's own
+
+`ant.Open` returns one context for the whole process, and it does not track changes. A request takes `ant.Session(db)` from it. A job does the same, once per run or once per batch, and never keeps a request's session: a session serves one operation at a time and holds what it loaded, so a job that reached into a finished request's would race with nothing and read stale rows.
+
+```go
+func archiveOld(ctx context.Context, db *WorkDB) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+
+	// spot-next-line
+	session := ant.Session(db)
+
+	old, err := session.Users.Where(ant.Lt(&Users.CreatedAt, time.Now().AddDate(-1, 0, 0))).All(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, u := range old {
+		u.Bio = nil
+	}
+
+	return session.SaveChanges(ctx)
+}
+```
+
+Give every run a deadline. The context reaches the driver, so a query that hangs is cancelled when the time runs out, and cancelling the context rolls an open [transaction](/transactions) back.
+
+## Stop with the server
+
+Derive the job's context from the one `signal.NotifyContext` gives the server, so a SIGTERM stops both. Conduit's `cmd/server/main.go` creates that context, then shuts the HTTP server down when it ends. A worker loop watches the same context.
+
+```go
+func runWorker(ctx context.Context, db *WorkDB) error {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			err := archiveOld(ctx, db)
+			if err != nil && ctx.Err() == nil {
+				log.Println("archive:", err)
+			}
+		}
+	}
+}
+```
+
+A run in progress sees the cancel as an error from the next ant call, rolls back, and returns. Make the work safe to start again, because a job killed halfway will be.
+
+## Retry a lost collision
+
+Jobs meet more deadlocks and serialization failures than requests do, since they touch many rows. Run the unit of work in a `Tx` with `ant.Attempts`, and see [retries](/transactions/retries) for what is retried and how the tracker is reset.
+
+```go
+func markAll(ctx context.Context, db *WorkDB, ids []int64) error {
+	// spot-next-line
+	return db.Tx(ctx, func(tx *WorkDB) error {
+		_, err := tx.Jobs.Where(ant.In(&Jobs.ID, ids...)).Update(ctx, ant.Set(&Jobs.Done, true))
+
+		return err
+	}, ant.Attempts(3))
+}
+```
+
+The function can run more than once, so it must not send mail or call another service inside the closure. Do that after `Tx` returns.
+
+## Process rows in batches
+
+One transaction over a million rows holds its locks and its snapshot for the whole run. Read a page, process it, commit, and read the next. `After` pages by a cursor, so a page deep in the table costs the same as the first, and rows added meanwhile do not shift it.
+
+```go
+func welcomeAll(ctx context.Context, db *WorkDB) error {
+	query := db.Users.NoTracking().OrderBy(&Users.ID)
+	cursor := ""
+
+	for {
+		// spot-next-line
+		page, err := query.After(ctx, cursor, 500)
+		if err != nil {
+			return err
+		}
+
+		for _, u := range page.Items {
+			err := sendWelcome(ctx, u)
+			if err != nil {
+				return err
+			}
+		}
+
+		if page.Next == "" {
+			return nil
+		}
+
+		cursor = page.Next
+	}
+}
+```
+
+```sql
+SELECT ... FROM "users" WHERE (("users"."id" > $1)) ORDER BY "users"."id" LIMIT $2
+```
+
+Each page is its own statement and its own short read, and a crash loses at most the page in hand. Keep the cursor if the job should resume where it stopped. If a page also writes, put the writes of one page in one `Tx`. `Chunk` and `ChunkByKey` do the paging for you when you do not need to keep the cursor, see [ordering and paging](/queries/ordering-and-paging#chunks).
+
+## Claim a row
+
+Several workers on one table must not take the same row. Lock the next free row in a transaction and skip rows another worker holds:
+
+```go
+func claim(ctx context.Context, db *WorkDB) error {
+	return ant.Session(db).Tx(ctx, func(tx *WorkDB) error {
+		// spot-next-line
+		job, err := tx.Jobs.Where(ant.Eq(&Jobs.Done, false)).OrderBy(&Jobs.ID).ForUpdate().SkipLocked().First(ctx)
+		if err != nil {
+			return err
+		}
+
+		err = process(ctx, job)
+		if err != nil {
+			return err
+		}
+
+		job.Done = true
+
+		return tx.SaveChanges(ctx)
+	})
+}
+```
+
+```sql
+SELECT ... FROM "jobs" WHERE "jobs"."done" = $1 ORDER BY "jobs"."id" LIMIT $2 FOR UPDATE SKIP LOCKED
+```
+
+`First` returns `ant.ErrNotFound` when no row is free, which a loop treats as "sleep", not as a failure:
+
+```go
+err := claim(ctx, work)
+if errors.Is(err, ant.ErrNotFound) {
+	time.Sleep(time.Second)
+}
+```
+
+If `process` fails the transaction rolls back and the row is free again, so another worker, or the next pass, picks it up. The lock lasts as long as the transaction, so a job that takes minutes holds its connection and its row for minutes. For long work, set a status column (`running`, with a start time) in a short claim transaction, do the work outside any transaction, and write the result in a second one; a sweeper resets rows that have been `running` too long.
+
+`ForUpdate`, `NoWait` and `SkipLocked` work on PostgreSQL, MySQL, and MariaDB (InnoDB, 10.6 and later). SQL Server returns `ant.ErrUnsupported`. SQLite has no row locks and accepts the lock only in a transaction on a `_txlock=immediate` DSN, where one writer runs at a time. Details in [locks and hints](/queries/locks-and-hints).
+
+## See it in conduit
+
+conduit has no jobs. [`cmd/server/main.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/cmd/server/main.go) is the closest file: it opens the database once, ties the process to a signal context, and shuts down when it ends.

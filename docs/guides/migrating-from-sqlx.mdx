@@ -1,0 +1,253 @@
+---
+title: Migrating from sqlx to ant
+sidebar_label: Migrating from sqlx
+description: How to migrate from sqlx and plain database/sql to an ORM, ant, call by call, with models, queries, writes, transactions and migrations, and how to move one query at a time on a shared connection pool.
+# sqlx's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+You keep `database/sql` and your SQL where it is the best tool, and ant adds typed columns, relations and change tracking on the same pool. `sqlx.DB` wraps a `*sql.DB`, so both can use one pool and you can move one query at a time. The sqlx code on this page follows its documentation for 1.4.
+
+## The calls side by side
+
+| database/sql | sqlx 1.4 | ant | Note |
+| --- | --- | --- | --- |
+| `QueryRowContext(...).Scan(&a, &b)` | `db.GetContext(ctx, &u, "SELECT ... WHERE id = $1", id)` | `db.Users.Find(ctx, id)` | A missing row is `ant.ErrNotFound`, as `sql.ErrNoRows` is in both |
+| `QueryContext`, then a `Scan` loop | `db.SelectContext(ctx, &users, query, args...)` | `ant.Raw[User](db, query, args...).All(ctx)` | [Queries](#queries) |
+| `ExecContext(ctx, "UPDATE ...", ...)` | `db.ExecContext(...)` | `Where(...).Update(ctx, ant.Set(...))` | Returns the rows changed |
+| | `db.NamedExecContext(ctx, query, user)` | `Insert(ctx, user)`, or `ant.Raw` with `sql.Named` | [Writes](#writes) |
+| | `sqlx.In(query, ids)` then `db.Rebind` | `Where(ant.In(&Users.ID, ids...))` | [`In`](#what-doesnt-map-one-to-one) |
+| `BeginTx`, `Commit`, `Rollback` | `db.BeginTxx(ctx, nil)` | `Tx(ctx, func(tx *AppDB) error {...})` | [Transactions](#transactions) |
+| `sql.ErrNoRows` | `sql.ErrNoRows` | `ant.ErrNotFound` | `errors.Is` works on both |
+| `golang-migrate` or `goose` files | the same | `migrate diff`, then `migrate up` | [Migrations](#migrations) |
+
+## Models
+
+sqlx maps columns to fields with `db` tags. ant's default column name is the snake case of the field, so most of those tags can go:
+
+<Tabs>
+<TabItem value="sqlx" label="sqlx 1.4">
+
+```go no-check
+type User struct {
+	ID        int64     `db:"id"`
+	Name      string    `db:"name"`
+	Email     string    `db:"email"`
+	CreatedAt time.Time `db:"created_at"`
+	Nickname  *string   `db:"nick"`
+}
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+type Account struct {
+	ant.Base
+	Name     string
+	Email    string  `ant:"unique"`
+	Nickname *string `ant:"column=nick"`
+}
+```
+
+</TabItem>
+</Tabs>
+
+`ant.Base` brings `ID`, `CreatedAt` and `UpdatedAt`, and the table is `accounts`. A column whose name isn't the snake case of the field gets `column=name`, as `nick` does here. A nullable column is a pointer or an `sql.Null[T]`, as in `database/sql`. An `Account` is a model once it has a `Table[Account]` field in your context; see [models](/models/defining-models).
+
+## Queries
+
+Both of these list users older than 18, in name order:
+
+<Tabs>
+<TabItem value="sqlx" label="sqlx 1.4">
+
+```go no-check
+var users []User
+
+err := db.SelectContext(ctx, &users,
+	`SELECT id, name, email, age FROM users WHERE age > $1 ORDER BY name`, 18)
+```
+
+</TabItem>
+<TabItem value="sql" label="database/sql">
+
+```go no-check
+rows, err := db.QueryContext(ctx,
+	`SELECT id, name, email, age FROM users WHERE age > $1 ORDER BY name`, 18)
+if err != nil {
+	return err
+}
+defer rows.Close()
+
+for rows.Next() {
+	var u User
+
+	if err := rows.Scan(&u.ID, &u.Name, &u.Email, &u.Age); err != nil {
+		return err
+	}
+
+	users = append(users, u)
+}
+
+return rows.Err()
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+users, err := db.Users.
+	Where(ant.Gt(&Users.Age, 18)).
+	OrderBy(&Users.Name).
+	All(ctx)
+// SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name"
+```
+
+</TabItem>
+</Tabs>
+
+Keep a query as SQL where that is clearer, such as a report with window functions. `ant.Raw` replaces `SelectContext` one to one: it takes `?` placeholders on every database and fills a struct by column name.
+
+```go
+type Summary struct {
+	Name  string
+	Posts int
+}
+
+rows, err := ant.Raw[Summary](db,
+	`SELECT u.name, count(p.id) AS posts
+	 FROM users u LEFT JOIN posts p ON p.user_id = u.id
+	 WHERE u.age > ? GROUP BY u.name`, 18).All(ctx)
+// SELECT u.name, count(p.id) AS posts FROM users u LEFT JOIN posts p ON p.user_id = u.id WHERE u.age > $1 GROUP BY u.name
+```
+
+Columns with no field are ignored, and `ant.WithStrict` makes them an error. `ant.RawFile` loads the statement from an embedded `.sql` file; see [raw SQL](/queries/raw-sql). What the typed query adds is that a renamed field fails at compile time, where a string fails on the first request, and that `Include` loads a relation in one query where sqlx needs a second `SelectContext` and a loop to join them.
+
+## Writes
+
+An `UPDATE` you wrote names its columns, so sqlx and `database/sql` have no zero-value trap: the statement says what changes. ant offers two ways to say it:
+
+<Tabs>
+<TabItem value="sqlx" label="sqlx 1.4">
+
+```go no-check
+_, err := db.NamedExecContext(ctx,
+	`UPDATE users SET name = :name, age = :age WHERE id = :id`, user)
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+func rename(ctx context.Context, db *AppDB, id int64) error {
+	session := ant.Session(db) // one per request
+
+	loaded, err := session.Users.Find(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	loaded.Age = 0
+
+	// UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "id" = $3
+	if err := session.SaveChanges(ctx); err != nil {
+		return err
+	}
+
+	_, err = db.Users.
+		Where(ant.Eq(&Users.ID, id)).
+		Update(ctx, ant.Set(&Users.Name, "Ada"))
+	// UPDATE "users" SET "name" = $1 WHERE "users"."id" = $2
+
+	return err
+}
+```
+
+</TabItem>
+</Tabs>
+
+`SaveChanges` compares each loaded entity with the copy it kept and writes the columns that differ, including a change to zero. It saves what the session loaded or inserted, so give each request its own. `ant.Set` is the explicit form, and writes exactly the columns it names. Inserts are `Insert(ctx, user)`, which fills `ID`, `CreatedAt` and `UpdatedAt` from the row.
+
+## Transactions
+
+<Tabs>
+<TabItem value="sqlx" label="sqlx 1.4">
+
+```go no-check
+tx, err := db.BeginTxx(ctx, nil)
+if err != nil {
+	return err
+}
+defer tx.Rollback()
+
+if _, err := tx.ExecContext(ctx, `INSERT INTO users (name) VALUES ($1)`, "Bob"); err != nil {
+	return err
+}
+
+return tx.Commit()
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+err := db.Tx(ctx, func(tx *AppDB) error {
+	return tx.Users.Insert(ctx, &User{Name: "Bob", Email: "bob@example.com"})
+})
+```
+
+</TabItem>
+</Tabs>
+
+`Tx` commits when the function returns `nil` and rolls back on an error or a panic, so there is no `defer tx.Rollback()` to forget. Inside the function use `tx`, not `db`.
+
+To run ant inside a `*sql.Tx` you already have, bind a context to it with `ant.UseTx`. `sqlx.Tx` embeds one:
+
+```go
+// sqlxTx is a *sqlx.Tx: its embedded sqlxTx.Tx is the *sql.Tx.
+func insideTx(ctx context.Context, db *AppDB, sqlTx *sql.Tx) error {
+	bound, err := ant.UseTx(db, sqlTx)
+	if err != nil {
+		return err
+	}
+
+	return bound.Users.Insert(ctx, &User{Name: "Eve", Email: "eve@example.com"})
+}
+```
+
+Your code ends the transaction; ant only runs in it. [Joining a transaction started elsewhere](/transactions/connections#join-a-transaction-started-elsewhere) covers what that means for the tracker.
+
+## Migrations
+
+golang-migrate and goose files are plain SQL, and ant doesn't ask you to give them up. Keep your tool and write models that match the schema, or let ant's migrations take over later: [adopting a database](/migrations/adopting) dumps the schema, checks your models against it with `migrate drift` until nothing is left, and records a baseline. `migrate diff` then writes each change as a SQL file you review, on all five databases. Two tools changing one schema will disagree, so hand it over once.
+
+## What doesn't map one to one
+
+- `sqlx.In` expands a slice into placeholders and `db.Rebind` rewrites `?` for the database. `ant.In(&Users.ID, ids...)` does both, and `ant.Raw` expands a slice for `IN (?)` too. An empty list matches no rows in both.
+- Named queries, `:name` bound from a struct, have no typed counterpart. Use conditions, or `ant.Raw` with `sql.Named` and `@name` placeholders.
+- sqlx reads straight into any struct, and `ant.Raw` does too. Its results are never tracked for `SaveChanges`; load the model with a typed query for that.
+- ant hides no SQL, but it writes it for you. `ToSQLContext` and `Explain` on a query show the statement. With sqlx or `database/sql`, every statement is in your code, nothing runs that you didn't write, and a small service with a handful of queries has less to learn that way. ant pays off as models, relations and update logic grow.
+- ant needs Go 1.27 or later, for generic methods.
+
+## Move one query at a time
+
+`sqlx.DB` embeds the `*sql.DB`, so `ant.Wrap` takes `sqlxDB.DB`:
+
+```go
+// sqlxDB is a *sqlx.DB: its embedded sqlxDB.DB is the *sql.DB.
+func wrap(sqlDB *sql.DB) (*AppDB, error) {
+	return ant.Wrap[AppDB](postgres.Dialect, sqlDB)
+}
+```
+
+Both libraries use the same connections, so a row one writes is the next row the other reads. Rewrite one call site, ship, and repeat; start with the `SelectContext` calls, which become `ant.Raw` unchanged. Close the pool once, through either library: ant's `Close` closes it too.
+
+## Next
+
+- [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc): when each one fits.
+- [Raw SQL](/queries/raw-sql): placeholders, named arguments and files.
+- [Concepts](/concepts): probes, contexts and tracking.

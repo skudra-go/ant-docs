@@ -5,6 +5,7 @@ package deps
 import (
 	_ "embed"
 	_ "net/http"
+	_ "net/http/httptest"
 	_ "testing"
 
 	_ "github.com/google/uuid"
