@@ -205,6 +205,20 @@ The context lets ant tell a hook that runs inside an operation from another goro
 
 `go build ./...` finds every call to change.
 
+## Before 1.0
+
+From v0.9.0, the core query API changes only by addition, in every 0.x and 1.x release. A break waits for v2. A core name that is being replaced keeps working with a `// Deprecated:` comment that points to its successor, until the next major release. A test in ant fails if any line of the core list disappears.
+
+Everything else can still change in 0.x, and the release notes say so. Internal packages, the exact SQL, the text of error messages, and the `dialect` and `qb` packages are outside the promise, as they are from 1.0. The [decision](https://github.com/skudra-go/ant/blob/main/docs/decisions/230-the-core-query-api-changes-only-by-addition.md) has the reasons. The core is the 93 declarations in [`core.txt`](https://github.com/skudra-go/ant/blob/main/tests/api/testdata/core.txt):
+
+- `Open`, `Wrap`, `Session`, `Begin` and `Fields`.
+- The `Table[T]` and `Query[T]` starters, the chain methods and the terminals.
+- The conditions, from `Eq` to `HasOne`.
+- Ordering and paging, with `Page` and `After`.
+- `Include`, `IncludeOne` and `Load`.
+- `SaveChanges`, `Commit`, `Rollback` and `Close`.
+- The types `Cond`, `Context`, `Handle`, `Option`, `Page`, `CursorPage`, `Query`, `Sort` and `Table`, and `ErrNotFound`.
+
 ## From 1.0
 
 ant will follow semantic versioning: patch releases fix bugs, minor releases add to the API and change nothing that exists, and major releases can break things, with notes on how to move.
