@@ -133,7 +133,7 @@ Coverage is reported to Codecov from the PostgreSQL and SQLite CI runs.
 
 ant's root package is tested from `tests/`, not from its own folder, so a plain `go test -cover` would show it as nearly empty. The Makefile passes `-coverpkg=github.com/skudra-go/ant/...` so each test run counts the whole module. `make cover` runs the PostgreSQL and SQLite suites, merges the profiles (taking the higher count where both cover a block), and prints the total and each package's share.
 
-On 2026-12-19 `make cover` reported 83.2% of statements, and 89.4% for the root package. The two dialects those runs never connect to are the lowest, SQL Server at 38% and MySQL at 46%: their code runs in their own CI jobs, which don't upload coverage. After them come `secure` (79%), `anttest` (85%) and the SQLite dialect (85%).
+On 2026-12-19 `make cover` reported 83.3% of statements, and 89.5% for the root package. The two dialects those runs never connect to are the lowest, SQL Server at 38% and MySQL at 46%: their code runs in their own CI jobs, which don't upload coverage. After them come `secure` (79%), `anttest` (85%) and the SQLite dialect (85%).
 
 What the number doesn't tell you:
 
