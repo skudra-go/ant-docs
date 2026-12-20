@@ -146,6 +146,8 @@ They're errors you would get for any struct field. gopls sees them while you typ
 
 Basically ant leverages the compiler and gopls to catch mistakes early!
 
+<TryIt demo="compile">Break the query yourself</TryIt>
+
 ## How `&Users.Age` becomes a column
 
 `ant.Fields[User]()` returns a "probe", that is just an empty `*User` that exists only so that its fields have addresses. `&Users.Age` is a pointer to that probe's `Age` offset... So how is this helpful..?
@@ -388,6 +390,8 @@ This is the setup I’ve always wanted, and the flexibility is why I never manag
 ## Try ant
 
 The [Quick start](/quick-start) runs a complete program on SQLite with no server.
+
+<TryIt demo="tracking">Turn edits on and off and see what SaveChanges sends</TryIt>
 
 [Why ant](/why-ant) has the longer comparison with GORM, Bun, ent, sqlc, xorm and pop. The code is on [GitHub](https://github.com/skudra-go/ant), and [ant-examples](https://github.com/skudra-go/ant-examples) has complete programs.
 

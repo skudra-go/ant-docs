@@ -21,15 +21,17 @@ const path = require('path');
 
 // Widgets with no Markdown form. Each page says in prose what they show.
 const widgets = new Set([
+  'AntDemo',
   'BenchTable',
   'CatchTable',
   'FieldTrace',
   'Hero',
   'LostUpdate',
-  'MigrationFlow',
   'QueryLog',
   'SaveDemo',
+  'Showcase',
   'StarBox',
+  'TryIt',
   'TwoPaths',
 ]);
 

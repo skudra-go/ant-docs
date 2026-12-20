@@ -3,6 +3,8 @@ title: Embedded structs and mixins
 description: "Share fields between Go models with embedded structs, group columns under a prefix, and reuse indexes, checks and filters across models with mixins."
 ---
 
+Put the fields that many models share in one struct, and embed it.
+
 ## Share fields with an embedded struct
 
 An anonymous embedded struct adds its fields to the model's columns. `ant.Base` works this way.

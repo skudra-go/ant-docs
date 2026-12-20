@@ -4,6 +4,8 @@ sidebar_label: Troubleshooting
 description: "What each error from ant's Go migration commands means and how to fix it: failed migrations, changed or missing files, drift you meant, refused renames."
 ---
 
+What to do when a migration fails, the history and the files disagree, or `check` complains.
+
 ## A migration failed
 
 On PostgreSQL, SQLite and SQL Server it ran in a transaction, so none of it stuck, and later migrations didn't run. The error names the line and the statement that failed, even when the database sends no position. Fix the file and run `up` again. [Fill a new column from existing data](/migrations/generated-sql#fill-a-new-column-from-existing-data) shows this case and its fix.

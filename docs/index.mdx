@@ -9,43 +9,22 @@ description: ant is a typed Go ORM with compile-time checked columns without cod
 ---
 
 import Hero, {Routes, Route} from '@site/src/components/Hero';
+import Showcase from '@site/src/components/Showcase';
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
 import FeatureCard, {FeatureGrid, ProjectCard} from '@site/src/components/FeatureCard';
 
 <Hero />
 
-## Overview
+## See it work
 
-Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query. Other mistakes are caught when the program starts, in your tests or when a migration is written: [Mistakes ant catches](/mistakes-ant-catches) lists each one.
+Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query. Change the query below, edit a user, add a field, or turn Include off.
 
-Coming from GORM, ent, sqlc, Bun or sqlx: [GORM](/guides/migrating-from-gorm), [ent](/guides/migrating-from-ent), [sqlc](/guides/migrating-from-sqlc), [Bun](/guides/migrating-from-bun), [sqlx](/guides/migrating-from-sqlx). To choose between them, read [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc).
+<AntDemo />
 
-## Try it first, no project needed
+<CollapsibleCode title="The code as text" note="models and main.go, to copy">
 
-Run the hello example straight from its module. It saves a user with two posts on SQLite, reads them back and updates one column.
-
-```bash
-go run github.com/skudra-go/ant-examples/examples/hello@latest
-```
-
-```text
-Created Alice
-Alice is 30 and has 2 posts
-Happy birthday, Alice
-
-Next: the quick start at https://skudra.net/quick-start
-Start a project from this example:
-  go run golang.org/x/tools/cmd/gonew@latest github.com/skudra-go/ant-examples/examples/hello example.com/myapp
-  cd myapp
-  go run .
-```
-
-It needs Go 1.27 or later. The first run takes about 30 seconds, mostly compiling the SQLite driver. Later runs take under a second.
-
-## How it looks
-
-<CollapsibleCode title="models.go" note="User, Post, AppDB">
-
-```go
+```go title="models.go"
 type User struct {
 	ant.Base // ID, CreatedAt, UpdatedAt
 	Name     string
@@ -65,8 +44,6 @@ type AppDB struct {
 	Posts ant.Table[Post]
 }
 ```
-
-</CollapsibleCode>
 
 ```go title="main.go"
 var Users = ant.Fields[User]() // the probe: &Users.Age names the age column
@@ -89,27 +66,85 @@ err = session.SaveChanges(ctx)
 // spot-end
 ```
 
-```text title="go build, with &Users.Agee"
-Users.Agee undefined (type *User has no field or method Agee)
+</CollapsibleCode>
+
+<Showcase />
+
+## Where are you coming from?
+
+<Routes>
+  <Route to="/guides/migrating-from-gorm" title="From GORM">Each call next to ant's, and how to move one model at a time.</Route>
+  <Route to="/guides/migrating-from-bun" title="From Bun">The same query in both, what change tracking adds, and what to keep.</Route>
+  <Route to="/guides/migrating-from-sqlc" title="From sqlc or raw SQL">Keep the SQL you have, use your own migration tool, and what you give up.</Route>
+  <Route to="/quick-start" title="Build something now">A program on SQLite in a few minutes. Needs only Go, no Docker.</Route>
+</Routes>
+
+## Next to GORM, Bun, ent and sqlc {#next-to-gorm-bun-and-ent}
+
+Users over 18 with their posts, sorted by name. What is underlined in red is a string that nothing checks until the query runs.
+
+<Tabs className="tabs--code">
+<TabItem value="ant" label="ant" default>
+
+```go marks title="ant"
+users, err := db.Users.
+	Include(⟦+:&Users.Posts⟧).
+	Where(ant.Gt(⟦+:&Users.Age⟧, 18)).
+	OrderBy(⟦+:&Users.Name⟧).
+	Limit(10).
+	All(ctx)
 ```
 
-## See it
+</TabItem>
+<TabItem value="gorm" label="GORM">
 
-<video
-  className="showcase"
-  src={require('@site/src/media/ant-showcase.mp4').default}
-  controls
-  muted
-  playsInline
-  preload="metadata"
-  aria-label="ant in an editor: completion, compile errors, the SQL it runs, and SaveChanges"
-/>
+```go marks no-check title="GORM 1.31"
+var users []User
 
-## Next to GORM, Bun and ent
+err := db.WithContext(ctx).
+	Preload(⟦-:"Posts"⟧).
+	Where(⟦-:"age > ?"⟧, 18).
+	Order(⟦-:"name"⟧).
+	Limit(10).
+	Find(&users).
+	Error
+```
 
-What the compiler catches in the [query on Why ant](/why-ant#one-query-four-libraries).
+</TabItem>
+<TabItem value="bun" label="Bun">
+
+```go marks no-check title="Bun 1.3"
+var users []User
+
+err := db.NewSelect().
+	Model(&users).
+	Relation(⟦-:"Posts"⟧).
+	Where(⟦-:"age > ?"⟧, 18).
+	Order(⟦-:"name"⟧).
+	Limit(10).
+	Scan(ctx)
+```
+
+</TabItem>
+<TabItem value="ent" label="ent">
+
+```go marks no-check title="ent 0.14"
+users, err := client.User.Query().
+	⟦+:WithPosts()⟧.
+	Where(⟦+:user.AgeGT(18)⟧).
+	Order(⟦+:user.ByName()⟧).
+	Limit(10).
+	All(ctx)
+```
+
+</TabItem>
+</Tabs>
+
+When each library hears about a mistake in that query:
 
 <CatchTable short />
+
+Some mistakes compile in ant too, such as a column of another model. [Mistakes ant catches](/mistakes-ant-catches) lists them, with the step that finds each. [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc) says when another library is the better pick.
 
 Single-row queries cost about the same in every library. Change tracking makes large reads slower, so the context `Open` returns doesn't track, and `NoTracking` turns it off for a read-only query on a session. [Benchmarks](/reference/benchmarks) has the numbers.
 
@@ -241,7 +276,7 @@ type Patient struct {
 </FeatureCard>
 <FeatureCard title="N+1 queries fail your tests" to="/tooling/diagnostics">
 
-A test on `anttest.Isolate` fails when one read runs more than 10 times, with its SQL and the fix. The running app can log the same warning.
+`anttest.Isolate` gives each test a transaction on a real database that rolls back at the end. The test fails when one read runs more than 10 times, with its SQL and the fix.
 
 ```text
 --- FAIL: TestPostsPerUser
@@ -250,23 +285,18 @@ A test on `anttest.Isolate` fails when one read runs more than 10 times, with it
 ```
 
 </FeatureCard>
-<FeatureCard title="Tests on a real database" to="/testing">
-
-Each test runs in a transaction that rolls back when the test ends, so tests can share one database and clean nothing up.
-
-```go
-db := anttest.Isolate(t, shared) // rolls back at the end
-err := db.Users.Insert(t.Context(), user)
-```
-
-</FeatureCard>
 <FeatureCard title="Typed JSON columns" to="/queries/json">
 
 A field pointer reaches inside a document, so the compiler checks the path. It works on all five databases.
 
 ```go
-inRiga := ant.Eq(&Customers.Settings.V.Address.City, "Riga")
-customers, err := db.Customers.Where(inRiga).All(ctx)
+inRiga := ant.Eq(
+	&Customers.Settings.V.Address.City,
+	"Riga",
+)
+customers, err := db.Customers.
+	Where(inRiga).
+	All(ctx)
 ```
 
 </FeatureCard>
@@ -338,7 +368,6 @@ The core query API, the 134 names most code uses, [only grows from v0.9.0](/refe
 
 <Routes>
   <Route to="/quick-start" title="Quick start">A program that saves and queries a user, on any of the five databases.</Route>
-  <Route to="/choose-your-path" title="Choose your path">Where to start for a new project, an existing database, or money.</Route>
+  <Route to="/choose-your-path" title="Choose your path">Where to start for a new project, an existing database, several databases, or money.</Route>
   <Route to="/why-ant" title="Why ant">What ant fixes, what it costs, and its limits.</Route>
-  <Route to="/guides/migrating-from-gorm" title="Guides">Moving from GORM, comparing Go ORMs, migrations, and UUID keys.</Route>
 </Routes>

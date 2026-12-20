@@ -4,10 +4,13 @@ import Tests from '@site/src/components/Tests';
 import CatchTable from '@site/src/components/CatchTable';
 import BenchTable from '@site/src/components/BenchTable';
 import CollapsibleCode from '@site/src/components/CollapsibleCode';
+import AntDemo from '@site/src/components/AntDemo';
+import TryIt from '@site/src/components/TryIt';
 
 export default {
   ...MDXComponents,
   Ant,
+  AntDemo,
   Compare,
   Lib,
   Others,
@@ -16,4 +19,5 @@ export default {
   CatchTable,
   BenchTable,
   CollapsibleCode,
+  TryIt,
 };

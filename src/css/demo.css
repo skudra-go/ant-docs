@@ -1,0 +1,766 @@
+/* The playground on the home page (src/components/AntDemo), and TryIt, which links to
+   it. The frame and the results follow the colour mode; code sits on the dark stage,
+   like every other code block. Nothing has a fixed height: the widget grows with its
+   content, and only code scrolls, sideways. */
+
+.demo {
+  --demo-good: #15803d;
+  --demo-good-tint: rgb(21 128 61 / 9%);
+  --demo-bad: var(--ant-rose);
+  --demo-bad-tint: rgb(201 51 92 / 8%);
+  --demo-warn: #b45309;
+
+  border: 1px solid var(--ant-line);
+  border-radius: 12px;
+  container-type: inline-size;
+  margin: 1.4rem 0 2rem;
+  position: relative;
+}
+
+html[data-theme='dark'] .demo {
+  --demo-good: #7fe0a8;
+  --demo-good-tint: rgb(127 224 168 / 9%);
+  --demo-bad-tint: rgb(255 125 156 / 9%);
+  --demo-warn: #f0b429;
+}
+
+:where(.demo) button {
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.demo button:focus-visible,
+.demo [tabindex='0']:focus-visible,
+.demo input:focus-visible {
+  outline: 2px solid var(--ant-accent);
+  outline-offset: 1px;
+}
+
+.demo .demo__scroll:focus-visible {
+  outline-color: var(--ant-spot);
+  outline-offset: -2px;
+}
+
+/* Title bar and tabs */
+
+.demo__bar {
+  align-items: center;
+  background: var(--ant-raised);
+  border-bottom: 1px solid var(--ant-line);
+  border-radius: 12px 12px 0 0;
+  display: flex;
+  min-height: 2.9rem;
+}
+
+.demo__dots {
+  background: radial-gradient(circle, var(--ant-ink-faint) 4.5px, transparent 5px) 0 50% / 16px 12px repeat-x;
+  flex: none;
+  height: 12px;
+  margin: 0 0.5rem 0 1rem;
+  opacity: 0.4;
+  width: 48px;
+}
+
+.demo__title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.5rem 0.6rem;
+}
+
+.demo__tabs {
+  align-self: stretch;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.demo__tabs button {
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ant-ink-soft);
+  font-size: 0.9rem;
+  font-weight: 550;
+  padding: 0 0.9rem;
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 5rem);
+  white-space: nowrap;
+}
+
+.demo__tabs button:hover {
+  color: var(--ant-ink);
+}
+
+.demo__tabs button[aria-selected='true'] {
+  background: var(--ant-paper);
+  border-bottom-color: var(--ant-accent);
+  color: var(--ant-ink);
+}
+
+/* The panel: what to click, the controls, then code beside what it does */
+
+.demo__panel {
+  padding: 0.9rem 1rem 1rem;
+}
+
+.markdown .demo__lead {
+  color: var(--ant-heading);
+  font-weight: 650;
+  margin: 0 0 0.7rem;
+}
+
+.demo__controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.85rem;
+}
+
+.demo__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.demo__presets > button,
+.demo__toggle,
+.demo__check,
+.demo__switch {
+  align-items: center;
+  background: var(--ant-paper);
+  border: 1px solid var(--ant-line);
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 0.82rem;
+  gap: 0.4rem;
+  line-height: 1.3;
+  padding: 0.28rem 0.75rem;
+}
+
+.demo__presets > button:hover,
+.demo__toggle:hover,
+.demo__check:hover,
+.demo__switch:hover {
+  border-color: var(--ant-accent);
+}
+
+.demo__presets > button[aria-pressed='true'],
+.demo__toggle[aria-pressed='true'],
+.demo__check:has(input:checked),
+.demo__switch[aria-checked='true'] {
+  background: var(--ant-lavender-soft);
+  border-color: var(--ant-accent);
+}
+
+.demo__controls code {
+  background: transparent;
+  border: 0;
+  font-size: 0.8rem;
+  padding: 0;
+}
+
+.demo__tick {
+  border: 1.5px solid var(--ant-ink-faint);
+  border-radius: 4px;
+  flex: none;
+  height: 0.85rem;
+  position: relative;
+  width: 0.85rem;
+}
+
+.demo__toggle[aria-pressed='true'] .demo__tick {
+  background: var(--ant-accent);
+  border-color: var(--ant-accent);
+}
+
+.demo__toggle[aria-pressed='true'] .demo__tick::after {
+  border: solid var(--ant-paper);
+  border-width: 0 2px 2px 0;
+  content: '';
+  height: 0.45rem;
+  left: 0.22rem;
+  position: absolute;
+  top: 0.06rem;
+  transform: rotate(45deg);
+  width: 0.22rem;
+}
+
+.demo__check {
+  cursor: pointer;
+}
+
+.demo__check input {
+  accent-color: var(--ant-accent);
+  margin: 0;
+}
+
+.demo__knob {
+  background: var(--ant-line);
+  border-radius: 999px;
+  flex: none;
+  height: 1rem;
+  position: relative;
+  transition: background 120ms;
+  width: 1.8rem;
+}
+
+.demo__knob::after {
+  background: var(--ant-paper);
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  content: '';
+  height: 0.75rem;
+  left: 0.13rem;
+  position: absolute;
+  top: 0.13rem;
+  transition: transform 120ms;
+  width: 0.75rem;
+}
+
+.demo__switch[aria-checked='true'] .demo__knob {
+  background: var(--ant-accent);
+}
+
+.demo__switch[aria-checked='true'] .demo__knob::after {
+  transform: translateX(0.8rem);
+}
+
+.demo__switch-state {
+  color: var(--ant-ink-soft);
+  font-size: 0.75rem;
+  font-weight: 650;
+  min-width: 1.8em;
+}
+
+.demo__split {
+  align-items: start;
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 57fr) minmax(0, 43fr);
+}
+
+.demo__code,
+.demo__result {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* Files */
+
+.markdown .demo__file {
+  border-radius: 9px;
+  margin: 0;
+  overflow: hidden;
+}
+
+.demo__file figcaption {
+  align-items: baseline;
+  background: var(--ant-stage-raised);
+  color: var(--ant-stage-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.74rem;
+  gap: 0.2rem 0.6rem;
+  padding: 0.3rem 0.8rem;
+}
+
+.demo__path {
+  color: var(--ant-stage-ink);
+}
+
+.demo__note {
+  font-family: var(--ifm-font-family-base);
+}
+
+.demo__scroll {
+  background: var(--ant-stage);
+  overflow-x: auto;
+}
+
+.markdown .demo__scroll pre {
+  background: transparent;
+  border-radius: 0;
+  color: var(--ant-stage-ink);
+  font-size: 0.78rem;
+  line-height: 1.65;
+  margin: 0;
+  min-width: 100%;
+  overflow: visible;
+  padding: 0.55rem 0;
+  tab-size: 4;
+  width: max-content;
+}
+
+.markdown .demo__scroll code {
+  background: transparent;
+  border: 0;
+  display: block;
+  font-size: inherit;
+  padding: 0;
+}
+
+.markdown .demo__file--wrap pre {
+  white-space: pre-wrap;
+  width: auto;
+}
+
+.demo__file--wrap .demo__line {
+  overflow-wrap: anywhere;
+}
+
+.demo__line {
+  border-left: 3px solid transparent;
+  counter-increment: line;
+  display: block;
+  /* Room for the number, as padding: tab stops are counted from where it ends. */
+  padding-left: 2.8rem;
+  padding-right: 1rem;
+  position: relative;
+}
+
+.demo__line::before {
+  color: var(--ant-stage-dim);
+  content: counter(line);
+  left: 0;
+  position: absolute;
+  text-align: right;
+  user-select: none;
+  width: 1.75rem;
+}
+
+.demo__line.is-spot {
+  background: rgb(196 181 253 / 13%);
+  border-left-color: var(--ant-spot);
+}
+
+.demo__line.is-added {
+  background: rgb(63 207 125 / 14%);
+  border-left-color: #3fcf7d;
+}
+
+.demo__line.is-warned {
+  background: rgb(240 180 41 / 13%);
+  border-left-color: #f0b429;
+}
+
+.demo__line.is-error {
+  background: rgb(255 125 156 / 12%);
+  border-left-color: var(--ant-pain);
+}
+
+.demo__line.is-off {
+  opacity: 0.55;
+}
+
+.demo__squiggle,
+.demo .demo__slot.demo__squiggle {
+  text-decoration: underline wavy var(--ant-pain);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+/* The parts of a line you can change: tinted, with a dashed underline */
+
+.demo .demo__slot {
+  background: rgb(196 181 253 / 16%);
+  border: 0;
+  border-radius: 3px;
+  color: #e9e3ff;
+  cursor: text;
+  font: inherit;
+  line-height: inherit;
+  margin: 0;
+  padding: 0;
+  text-decoration: underline dashed var(--ant-spot);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+.demo .demo__slot--value {
+  cursor: pointer;
+  display: inline-block;
+}
+
+.demo .demo__slot:hover,
+.demo .demo__slot:focus {
+  background: rgb(196 181 253 / 28%);
+  outline: none;
+}
+
+.demo .demo__slot:focus-visible {
+  box-shadow: 0 0 0 2px var(--ant-spot);
+}
+
+.demo .demo__slot--field::selection {
+  background: rgb(196 181 253 / 45%);
+}
+
+/* The message an editor shows under the line it is about, with its quick fixes */
+
+.demo__problem {
+  background: #3a1a28;
+  border: 1px solid var(--ant-pain);
+  border-radius: 6px;
+  color: #ffd9e2;
+  display: block;
+  font-family: var(--ifm-font-family-base);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  margin: 0.25rem 1rem 0.45rem 2.8rem;
+  max-width: 36rem;
+  padding: 0.35rem 0.6rem;
+  white-space: normal;
+  width: max-content;
+}
+
+.demo__problem--hint {
+  background: var(--ant-stage-raised);
+  border-color: var(--ant-stage-line);
+  color: var(--ant-stage-ink);
+}
+
+.demo__fixes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.demo__fixes:not(:empty) {
+  margin-top: 0.35rem;
+}
+
+.demo__fixes button {
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 5px;
+  font-size: 0.76rem;
+  padding: 0.1rem 0.5rem;
+}
+
+.demo__fixes button:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+/* The completion list */
+
+.demo__popover {
+  background: var(--ant-stage-raised);
+  border: 1px solid var(--ant-stage-line);
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 35%);
+  color: var(--ant-stage-ink);
+  font-size: 0.8rem;
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  position: absolute;
+  z-index: 20;
+}
+
+.demo__popover li {
+  align-items: baseline;
+  border-radius: 5px;
+  cursor: pointer;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+  margin: 0;
+  padding: 0.22rem 0.55rem;
+}
+
+.demo__popover li.is-active,
+.demo__popover li:hover {
+  background: rgb(196 181 253 / 20%);
+}
+
+.demo__popover code {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-size: inherit;
+  padding: 0;
+}
+
+.demo__type {
+  color: var(--ant-stage-muted);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.74rem;
+  white-space: nowrap;
+}
+
+.demo__from {
+  color: var(--ant-stage-dim);
+}
+
+/* Results */
+
+.markdown .demo__status {
+  align-items: center;
+  border-radius: 999px;
+  display: inline-flex;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.8rem;
+  font-weight: 600;
+  gap: 0.45rem;
+  justify-self: start;
+  margin: 0;
+  padding: 0.2rem 0.75rem;
+}
+
+.demo__status::before {
+  background: currentColor;
+  border-radius: 50%;
+  content: '';
+  height: 0.5rem;
+  width: 0.5rem;
+}
+
+.demo__status--good {
+  background: var(--demo-good-tint);
+  color: var(--demo-good);
+}
+
+.demo__status--bad {
+  background: var(--demo-bad-tint);
+  color: var(--demo-bad);
+}
+
+.demo__status--idle {
+  background: var(--ant-raised);
+  color: var(--ant-ink-soft);
+}
+
+.markdown .demo__terminal,
+.markdown .demo__sql {
+  background: var(--ant-stage);
+  border-radius: 9px;
+  color: var(--ant-stage-ink);
+  font-size: 0.76rem;
+  line-height: 1.6;
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: 0.6rem 0.8rem;
+  white-space: pre-wrap;
+}
+
+.demo__term--cmd {
+  color: var(--ant-spot);
+}
+
+.demo__term--dim {
+  color: var(--ant-stage-muted);
+}
+
+.demo__term--bad {
+  color: var(--ant-pain);
+}
+
+.demo__term--warn {
+  color: #f0b429;
+}
+
+.demo__statements {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.demo__statement {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.demo__label {
+  color: var(--ant-ink-soft);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.74rem;
+}
+
+.markdown .demo__args {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.markdown .demo__args li {
+  margin: 0;
+}
+
+.demo__args code {
+  font-size: 0.74rem;
+}
+
+.markdown .demo__aside,
+.markdown .demo__card {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.demo__aside {
+  color: var(--ant-ink-soft);
+}
+
+.demo__card {
+  background: var(--ant-raised);
+  border: 1px solid var(--ant-line);
+  border-radius: 9px;
+  color: var(--ant-ink-soft);
+  padding: 0.55rem 0.75rem;
+}
+
+.demo__card--good {
+  background: var(--demo-good-tint);
+  border-color: transparent;
+  color: var(--ant-ink);
+}
+
+.demo .demo__rows {
+  border-collapse: collapse;
+  display: table;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.76rem;
+  margin: 0;
+  width: 100%;
+}
+
+.demo .demo__rows caption {
+  color: var(--ant-ink-soft);
+  font-family: var(--ifm-font-family-base);
+  font-size: 0.8rem;
+  padding-bottom: 0.3rem;
+  text-align: left;
+}
+
+.demo .demo__rows th,
+.demo .demo__rows td {
+  border: 0;
+  border-bottom: 1px solid var(--ant-line);
+  color: var(--ant-ink);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  padding: 0.24rem 0.55rem;
+}
+
+.demo .demo__rows thead th {
+  color: var(--ant-ink-faint);
+  font-family: var(--ifm-font-family-base);
+  font-size: 0.74rem;
+}
+
+.demo .demo__rows tr.is-same th,
+.demo .demo__rows tr.is-same td {
+  color: var(--ant-ink-faint);
+}
+
+.demo .demo__rows tr.is-changed {
+  background: var(--demo-good-tint);
+}
+
+.demo .demo__rows tr.is-changed td:last-child {
+  color: var(--demo-good);
+  font-weight: 650;
+}
+
+.demo .demo__schema td {
+  color: var(--ant-ink-soft);
+}
+
+.demo .demo__rows tr.is-new {
+  background: var(--demo-good-tint);
+  box-shadow: inset 3px 0 var(--demo-good);
+}
+
+.demo .demo__rows code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.demo__dim {
+  color: var(--ant-ink-faint);
+}
+
+.demo .demo__foot {
+  background: var(--ant-raised);
+  border-radius: 0 0 12px 12px;
+  border-top: 1px solid var(--ant-line);
+  color: var(--ant-ink-faint);
+  font-size: 0.78rem;
+  margin: 0;
+  padding: 0.45rem 0.95rem;
+}
+
+/* Narrow: code above what it does */
+@container (max-width: 720px) {
+  .demo__split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .demo__dots {
+    display: none;
+  }
+
+  .demo__panel {
+    padding: 0.8rem 0.7rem 0.9rem;
+  }
+
+  .markdown .demo__scroll pre {
+    font-size: 0.74rem;
+  }
+
+  .demo__line {
+    padding-left: 2.4rem;
+    padding-right: 0.7rem;
+  }
+
+  .demo__line::before {
+    width: 1.5rem;
+  }
+
+  .demo__problem {
+    margin-left: 2.4rem;
+    max-width: calc(100cqw - 4.5rem);
+  }
+}
+
+/* The video, folded away under the demo */
+
+.markdown details.video {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ant-ink-soft);
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+/* TryIt, at the end of a section in a post */
+
+.try-it {
+  background: var(--ant-raised);
+  border: 1px solid var(--ant-line);
+  border-radius: 10px;
+  margin: 1.5rem 0;
+  padding: 0.85rem 1rem 0.95rem;
+}
+
+.markdown .try-it p {
+  margin-bottom: 0.6rem;
+}
+
+.try-it code {
+  background: var(--ant-stage);
+  border-radius: 7px;
+  color: var(--ant-stage-ink);
+  display: block;
+  font-size: 0.8rem;
+  overflow-x: auto;
+  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+}

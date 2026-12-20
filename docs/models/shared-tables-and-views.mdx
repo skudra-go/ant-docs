@@ -3,6 +3,8 @@ title: Shared tables and views
 description: "Map Go models to tables in other shapes: several models in one table, one table split into several models, a model read from a view, tables in a schema."
 ---
 
+A table can have more than one model, and a model can read from a view.
+
 ## Several models in one table
 
 Each type is a plain struct, and a discriminator column says which rows belong to which. Insert sets the discriminator, and each model's queries see only its own rows.

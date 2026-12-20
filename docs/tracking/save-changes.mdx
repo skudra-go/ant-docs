@@ -112,7 +112,7 @@ These aren't tracked, so changing them saves nothing:
 
 ## One transaction, all or nothing
 
-`SaveChanges` always runs in a transaction, or in a savepoint when it is called inside one. If any statement fails, nothing is saved.
+`SaveChanges` runs its statements in one transaction, or in a savepoint when it is called inside one. A save of a single statement sends no `BEGIN`, because the database already applies one statement whole or not at all. If any statement fails, nothing is saved.
 
 ```go
 first := &User{Name: "N1", Email: "n1@example.com"}

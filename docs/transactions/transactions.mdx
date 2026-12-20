@@ -137,7 +137,7 @@ var ErrInsufficientFunds = errors.New("insufficient funds")
 
 ## SaveChanges in a transaction
 
-`SaveChanges` always runs in a transaction. Outside one it opens its own. Inside one it uses a savepoint, so a failed save undoes only itself. A transaction of a [session](/tracking/sessions) tracks as the session does; one of the context `ant.Open` returns doesn't, and `SaveChanges` there returns `ant.ErrNoTracking`.
+`SaveChanges` is all or nothing. Outside a transaction it opens its own, unless there is only one statement to send. Inside one it uses a savepoint, so a failed save undoes only itself. A transaction of a [session](/tracking/sessions) tracks as the session does; one of the context `ant.Open` returns doesn't, and `SaveChanges` there returns `ant.ErrNoTracking`.
 
 ```go
 session := ant.Session(db)

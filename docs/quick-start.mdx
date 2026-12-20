@@ -5,11 +5,12 @@ description: A small Go program that saves a user with posts, queries them and u
 
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
+import {Routes, Route} from '@site/src/components/Hero';
 import {StarBox} from '@site/src/components/StarOnGitHub';
 
 A small program that saves a user with two posts, loads them back and updates one column. You need Go 1.27 or later.
 
-Pick your database. SQLite needs nothing but Go, and the other four run in Docker. The five versions differ only in the driver they import and how they connect. [Databases](/reference/databases) lists what each one lacks.
+**Start with SQLite** if you are trying ant out: it needs nothing but Go. PostgreSQL, MySQL, MariaDB and SQL Server are one tab away, and run in Docker. The five versions differ only in the driver they import and how they connect. [Databases](/reference/databases) lists what each one lacks.
 
 ## Try it first, no project needed
 
@@ -38,7 +39,7 @@ It needs Go 1.27 or later. The first run takes about 30 seconds, mostly compilin
 To write the same program yourself:
 
 <Tabs groupId="database" queryString>
-<TabItem value="sqlite" label="SQLite" default>
+<TabItem value="sqlite" label="SQLite (no Docker needed)" default>
 
 ```bash
 mkdir hello && cd hello
@@ -1050,15 +1051,17 @@ docker rm -f hello-db
 </TabItem>
 </Tabs>
 
-## Next
+## What you just did {#next}
 
-- [Concepts](/concepts): the ideas behind the program above.
-- [Mistakes ant catches](/mistakes-ant-catches): what you hear about in the editor, at startup and in tests.
-- [Migrations](/migrations/overview): replace `EnsureCreated` with SQL files you review.
-- [Example projects](https://github.com/skudra-go/ant-examples): this program, a blog API, an audit service and a ledger.
-- [Migration guides](/guides/migrating-from-gorm): coming from GORM, [ent](/guides/migrating-from-ent), [sqlc](/guides/migrating-from-sqlc), [Bun](/guides/migrating-from-bun) or [sqlx](/guides/migrating-from-sqlx). [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc) compares them.
-- [AI assistants](/tooling/ai-assistants): give Claude, Codex, Cursor or Copilot the docs, so they write ant and not GORM.
-- [Set up antvet](/tooling/antvet#set-it-up): catch a field of the wrong model or a wrong key type before the code runs.
-- [Choose your path](/choose-your-path): what to read for a new service, an existing database, or a move from GORM.
+You declared two tables as structs, saved a user with her posts in one call, loaded both back in two queries, and changed one column without writing an `UPDATE`. Next:
+
+<Routes>
+  <Route to="/concepts" title="Concepts">The ideas behind the program above, on one page.</Route>
+  <Route to="/migrations/overview" title="Migrations">Replace `EnsureCreated` with SQL files you review.</Route>
+  <Route to="/app" title="Build an app">A JSON API with sessions, errors, paging and tests, one part per page.</Route>
+  <Route to="/guides/ant-vs-gorm-ent-sqlc" title="Coming from another library">Compare ant with GORM, ent, Bun and sqlc, and find the guide for moving.</Route>
+</Routes>
+
+Two things to set up early: [antvet](/tooling/antvet#set-it-up) catches a field of the wrong model before the code runs, and the [AI assistant files](/tooling/ai-assistants) teach Claude, Codex, Cursor or Copilot to write ant and not GORM.
 
 <StarBox text="It worked? Star ant on GitHub, or open an issue if it didn't." next={{to: 'https://github.com/skudra-go/ant/issues/new/choose', label: 'Open an issue'}} />
