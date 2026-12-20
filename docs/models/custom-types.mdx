@@ -16,7 +16,7 @@ type Status string
 const Paid Status = "paid"
 
 type Invoice struct {
-	ID     int64
+	ID int64
 	// spot-next-line
 	Status Status
 }
@@ -158,7 +158,7 @@ type Prefs struct {
 }
 
 type Device struct {
-	ID    int64
+	ID int64
 	// spot-next-line
 	Prefs ant.JSON[Prefs]
 }
@@ -188,29 +188,31 @@ A `NULL` column reads as the zero value of `T`. Writing text that is not valid U
 
 A number read into an interface, as in `ant.JSON[map[string]any]`, is a `json.Number`, not a `float64`, so a large integer keeps its digits; compare it with `json.Number("1")`, or call its `Int64`. Tracking compares it as stored, so reading one changes nothing. `secure.Value` reads the same way.
 
-### Query inside JSON (PostgreSQL)
+### Query inside JSON {#query-inside-json-postgresql}
 
-The `postgres` package reads and updates parts of a document. Paths are bound as parameters.
+A pointer into `V` is a field inside the document, read as its Go type. The compiler checks the path, so a misspelled key doesn't compile, and it works on all five databases.
 
 ```go
 // spot-start
-dark := postgres.JSONText(&Devices.Prefs, "theme").Eq("dark")
-// "devices"."prefs" #>> $1::text[] = $2   -- $1 = {"theme"}
+dark := ant.Eq(&Devices.Prefs.V.Theme, "dark")
+// PostgreSQL: ("devices"."prefs" -> 'theme' ->> ...) = $1
+// MySQL: JSON_UNQUOTE(NULLIF(JSON_EXTRACT(`devices`.`prefs`, '$."theme"'), CAST('null' AS JSON))) = ?
 
-second := postgres.JSONText(&Devices.Prefs, "tags", "1").Eq("b")
-// "devices"."prefs" #>> $1::text[] = $2   -- $1 = {"tags","1"}
+hasGo := ant.JSONContains(&Devices.Prefs.V.Tags, []string{"go"})
+// PostgreSQL: ("devices"."prefs" -> 'tags') @> $1::jsonb
 
-contains := postgres.JSONContains(&Devices.Prefs, map[string]any{"theme": "light"})
-// ("devices"."prefs" @> $1::jsonb)
-
-hasKey := postgres.JSONHasKey(&Devices.Prefs, "theme")
-// (jsonb_exists("devices"."prefs", $1))
+hasTheme := ant.JSONHas(&Devices.Prefs.V.Theme)
+// the key is there, even when it holds null
 // spot-end
 
 phones, err := db.Devices.Where(dark).All(ctx)
 ```
 
-`postgres.JSONSet` changes one value inside a document without loading it. `postgres.JSONLength` measures one.
+A key is named by its `json` tag, or by the Go name without one. A missing key and a JSON `null` both read as `NULL`, so `ant.IsNull` matches both and `ant.JSONHas` tells them apart. A pointer into a document is read, never written: a write, `Omit` or `Configure` call with one fails with `ant.ErrJSONPath`, as does a field tagged `json:"-"`, a key that databases read differently (`<`, `>`, `&`, a control character, or one that starts with `-`), and a comparison of a struct, map or slice inside the document. Reading a number compares it as a number, so `Gt` and `Between` work on a numeric key. A type that writes its own JSON, such as a decimal or a uuid, is read as text: `Eq`, `Ne` and `In` work and `Gt` does not.
+
+For a map, or a key the Go type doesn't name, use `ant.JSONText(&Devices.Prefs, "theme")` with the keys as strings. `ant.JSONContains` also takes the whole column, as `ant.JSONContains(&Devices.Prefs, map[string]any{"theme": "light"})`. `ant.JSONHasKey(&Devices.Prefs, "theme")` and `ant.JSONLength(&Devices.Tags)` (the length of an array) work the same way. PostgreSQL needs a `jsonb` column for the contains, has-key and length conditions, which `ant.JSON` is. [Query inside JSON columns](/queries/json) has the SQL for each database and what still differs.
+
+`postgres.JSONText`, `postgres.JSONContains`, `postgres.JSONHasKey` and `postgres.JSONLength` stay for code that already uses them. `postgres.JSONSet` changes one value inside a document without loading it, and is PostgreSQL only.
 
 ```go
 _, err := db.Devices.Where(ant.Eq(&Devices.ID, id)).
@@ -227,7 +229,7 @@ From v0.6.0 a struct that embeds `ant.Base`, and a `postgres.Point`, encode with
 ```go
 // A snapshot saved by v0.5 holds {"ID": 7, ...}.
 // spot-next-line
-matches := postgres.JSONContains(&Snapshots.Doc, map[string]any{"id": 7}) // misses it
+matches := ant.JSONContains(&Snapshots.Doc, map[string]any{"id": 7}) // misses it
 ```
 
 Rewrite the old documents once, in a migration. This one renames the three keys of `ant.Base` at the top of each document:
@@ -266,10 +268,11 @@ var Snapshots = ant.Fields[Snapshot]()
 | --- | --- |
 | `ant.Gob[T]` | A Go value with `encoding/gob`, for data only Go reads |
 | `ant.UnixTime` | A time as whole seconds in a `bigint`. Works as `CreatedAt` and `UpdatedAt` |
+| `ant.UnixMilli` | A time as milliseconds in a `bigint`, for events that happen within one second. Works as `CreatedAt` and `UpdatedAt` |
 | `[]byte` | Binary data |
 | [`secure.Value[T]`](/recipes/encrypted-fields) | A value encrypted with AES-256-GCM |
 
-`ant.UnixTime` stores the zero time as `0` and reads `0` back as the zero time, so the Unix epoch (1970-01-01 00:00:00 UTC), also stored as `0`, comes back as the zero time. `secure.Value`, like `ant.JSON`, refuses text that is not valid UTF-8.
+`ant.UnixTime` and `ant.UnixMilli` store the zero time as `0` and read `0` back as the zero time, so the Unix epoch (1970-01-01 00:00:00 UTC), also stored as `0`, comes back as the zero time. When ant stamps `CreatedAt` or `UpdatedAt` with one, the struct holds the time cut to the column's precision, so it matches the row. `secure.Value`, like `ant.JSON`, refuses text that is not valid UTF-8.
 
 ## Limits of the drivers
 
@@ -285,7 +288,7 @@ See [databases](/reference/databases) for the rest.
 
 ```go
 type Item struct {
-	ID     int64
+	ID int64
 	// spot-start
 	Labels postgres.Array[string] // text[]
 	Scores postgres.Array[int]    // bigint[]
@@ -305,7 +308,7 @@ Go types that PostgreSQL has a column for take that column, as [models to tables
 
 ```go
 type Job struct {
-	ID      int64
+	ID int64
 	// spot-start
 	Timeout time.Duration  // interval
 	Tags    []string       // text[]

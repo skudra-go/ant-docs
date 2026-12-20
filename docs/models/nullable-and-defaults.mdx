@@ -9,10 +9,10 @@ A plain field can't hold `NULL`, so ant writes a zero value as it is. Use a poin
 
 ```go
 type Profile struct {
-	ID      int64
+	ID int64
 	// spot-start
-	Bio     *string
-	Age     sql.Null[int64]
+	Bio *string
+	Age sql.Null[int64]
 	// spot-end
 	Website string
 }
@@ -27,7 +27,13 @@ profile := &Profile{
 
 A pointer to an empty string is an empty string, not `NULL`.
 
-Reading `NULL` into a plain field is an error. If a column holds `NULL`, make the field a pointer or `sql.Null`. For a custom type, use a pointer to the type.
+Reading `NULL` into a plain field is an error that names the model, the field and the fix, and wraps the `database/sql` error:
+
+```text
+ant: User.Name is NULL in the database but the field is a string: make it *string or sql.Null[string]: ...
+```
+
+Make the field a pointer or `sql.Null`. For a custom type, use a pointer to the type. A query that [projects](/queries/projections) into a struct reads `NULL` from an aggregate as the zero value instead.
 
 ## Querying for NULL
 
@@ -68,7 +74,7 @@ _, err := db.Users.Where(ant.Eq(&Users.ID, id)).Update(ctx, ant.Set(&Users.Bio, 
 
 ```go
 type Account struct {
-	ID     int64
+	ID int64
 	// spot-next-line
 	Status string `ant:"default='new'"`
 }

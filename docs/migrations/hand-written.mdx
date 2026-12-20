@@ -39,6 +39,8 @@ Wrote migrations/versions/0018_enable_citext.up.sql
 CREATE EXTENSION IF NOT EXISTS citext;
 ```
 
+`up` sends a file to the database one statement at a time, so a file with several statements works on every database, and an error names the line of the statement that failed. A SQL Server file can separate batches with `GO` lines, and a MySQL file can use `DELIMITER` for a routine, as `sqlcmd` and the `mysql` client read them.
+
 ## Views and functions
 
 The SQL in these files is your database's own; the examples are PostgreSQL's. Files in `migrations/code` run after the versioned ones, in name order, and again whenever they change, and after any versioned migration that runs later, since it may have dropped the view to change a column the view reads. The file stays the one definition of the view or function. Number them if one depends on another, as in `10_views/` and `20_functions/`. Each file must be safe to run again.

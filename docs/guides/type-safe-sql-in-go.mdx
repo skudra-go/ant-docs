@@ -95,7 +95,7 @@ users, err := db.Users.
 Users.Agee undefined (type *User has no field or method Agee)
 ```
 
-The approach needs Go 1.27's generic methods. A few mistakes still compile, such as a field pointer from another model, and ant reports those when the query runs, or earlier with [antvet](/tooling/antvet). [How `&Users.Age` becomes a column](/why-ant#how-usersage-becomes-a-column) shows how it works.
+The approach needs Go 1.27's generic methods. The same pointers reach [inside a JSON column](/models/field-probes#json), so a key in a document is checked too. A few mistakes still compile, such as a field pointer from another model, and ant reports those when the query runs, or earlier with [antvet](/tooling/antvet). [Mistakes ant catches](/mistakes-ant-catches) lists each one and when it is reported. [How `&Users.Age` becomes a column](/why-ant#how-usersage-becomes-a-column) shows how it works.
 
 ## Side by side
 

@@ -127,48 +127,46 @@ With `GenerateKey`, the column is a plain `bigint`, not one the database fills. 
 
 ## One key for every model
 
-`GenerateKey` goes in each model's `Configure`. Models that embed a base struct can share a `BeforeInsert` hook instead, which ant runs before it checks the key:
+Put `GenerateKey` in the `Configure` of a base struct, and every model that embeds it gets the key with no `Configure` of its own:
 
 ```go
-type Model struct {
+type Entity struct {
 	ID        uuid.UUID
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-// spot-start
-func (m *Model) BeforeInsert(ctx context.Context) error {
-	if m.ID == uuid.Nil {
-		m.ID = ids.UUIDv7[uuid.UUID]()
-	}
+var Entities = ant.Fields[Entity]()
 
-	return nil
+func (Entity) Configure(b *ant.ModelBuilder[Entity]) {
+	// spot-next-line
+	ant.GenerateKey(b, &Entities.ID, ids.UUIDv7[uuid.UUID])
 }
-// spot-end
 
-type Vendor struct {
-	Model
+type Contact struct {
+	// spot-next-line
+	Entity
 	Name string
 }
 
-err := db.Vendors.Insert(ctx, &Vendor{Name: "Acme"})
-// INSERT INTO "vendors" ("id", "created_at", "updated_at", "name") VALUES ($1, $2, $3, $4)
+err := db.Contacts.Insert(ctx, &Contact{Name: "Ada"})
+// INSERT INTO "contacts" ("id", "created_at", "updated_at", "name") VALUES ($1, $2, $3, $4)
 ```
 
-`InsertMany` runs no hooks, so it refuses these rows with `ant.ErrZeroKey` until each has its `ID` set. A database default such as `ant:"default=gen_random_uuid()"` is the third way. `gen_random_uuid()` makes version 4 keys, and PostgreSQL 18 adds `uuidv7()`. [A UUID key on every model](/models/keys#a-uuid-key-on-every-model) compares the three, including which writes each one covers.
+A model with a `uuid.UUID` key and no generator is refused with `ant.ErrZeroKey` on its first insert, so a forgotten one shows up in the first test that writes a row. A `BeforeInsert` hook on the base, or a database default such as `ant:"default=gen_random_uuid()"`, are two other ways, and neither fills keys for `InsertMany` the way `GenerateKey` does. [A UUID key on every model](/models/keys#a-uuid-key-on-every-model) compares the three.
 
 ## On MySQL, SQLite and SQL Server
 
-ant sends a `uuid.UUID` as its text, so outside PostgreSQL the column has to take text: `char(36)` on MySQL and SQL Server, `text` on SQLite, `uuid` or `char(36)` on MariaDB. SQL Server's `uniqueidentifier` reads back in a different byte order. [UUID columns outside PostgreSQL](/models/keys#uuid-columns-outside-postgresql) has the details.
+ant sends a `uuid.UUID` as its text, so outside PostgreSQL the column has to take text: `char(36)` on MySQL, `text` on SQLite, `uuid` or `char(36)` on MariaDB, and `char(36)` or `uniqueidentifier` on SQL Server. SQL Server's `uniqueidentifier` works too, and a `uuid.UUID` reads back as written. [UUID columns outside PostgreSQL](/models/keys#uuid-columns-outside-postgresql) has the details.
 
 {/*
 ```go
 type KeysDB struct {
 	ant.Context
-	Orders  ant.Table[Order]
-	Tickets ant.Table[Ticket]
-	Events  ant.Table[Event]
-	Vendors ant.Table[Vendor]
+	Orders   ant.Table[Order]
+	Tickets  ant.Table[Ticket]
+	Events   ant.Table[Event]
+	Contacts ant.Table[Contact]
 }
 ```
 */}

@@ -102,11 +102,11 @@ Review it, then apply it with: up
 ALTER TABLE "users" ADD COLUMN "bio" text;
 ```
 
-`up` applies each file in a transaction and records it in `ant_migrations`. A statement that can lose data gets a `-- WARNING` comment above it, and a renamed field keeps its data. There are no down migrations: to undo a change, write a new one. Migrations run on PostgreSQL only, for now. [Migrations overview](/migrations/overview) starts from the first table.
+`up` applies each file in a transaction and records it in `ant_migrations`. A statement that can lose data gets a `-- WARNING` comment above it, and a renamed field keeps its data. There are no down migrations: to undo a change, write a new one. Migrations run on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. [Migrations overview](/migrations/overview) starts from the first table.
 
 ## ant's SQL with goose or golang-migrate
 
-You can let ant write the SQL and keep another tool for running it. `diff` and `check` never need a database, so CI can check that the models and the files agree without one.
+You can let ant write the SQL and keep another tool for running it. `diff` and `check` never need a database, so CI can run `go run ./cmd/migrate check` to fail a pull request whose models changed without a migration. [Check in CI](/migrations/overview#check-in-ci) has the workflow.
 
 `0002_add_bio.up.sql` is golang-migrate's layout, so golang-migrate runs the files under `migrations/versions` as they are:
 
@@ -118,7 +118,7 @@ goose looks for a `-- +goose Up` line in each file. A [`Render`](/migrations/con
 
 ```go
 config := migrate.Config{
-	Render: func(plan *schema.Plan, d schema.Dialect) (string, error) {
+	Render: func(plan *schema.Plan, d *schema.Dialect) (string, error) {
 		text, err := schema.Script(d, plan)
 		if err != nil {
 			return "", err
@@ -143,15 +143,15 @@ A file that ant marks `-- ant:no-transaction`, such as one that builds an index 
 | golang-migrate | You | Nothing: you write each change | golang-migrate | PostgreSQL, MySQL, SQLite, SQL Server and more |
 | Atlas | Atlas | A schema file or ORM models, and a dev database | Atlas | PostgreSQL, MySQL, MariaDB, SQLite and more |
 | sqlc | Your migration tool | Nothing: it reads the schema for queries | Your migration tool | PostgreSQL, MySQL, SQLite |
-| ant | ant | Your structs and a snapshot file | ant, goose or golang-migrate | PostgreSQL |
+| ant | ant | Your structs and a snapshot file | ant, goose or golang-migrate | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server |
 
 ## Which to choose
 
 - A prototype, or tests on GORM: `AutoMigrate`.
 - You want to write every statement yourself, on any database: goose or golang-migrate. Both pair well with sqlc.
 - You want the SQL written for you from a schema file, or from GORM or ent models: Atlas.
-- ant on PostgreSQL: ant's `diff`, with ant's `up` or the runner you already have.
-- ant on MySQL, MariaDB, SQLite or SQL Server: goose or golang-migrate for the schema, and ant for queries and writes.
+- You want the SQL written from your Go structs, with no dev database and no code generation: ant's `diff`, with ant's `up` or the runner you already have. This works on all five databases ant supports.
+- You already run goose or golang-migrate and want to keep them: leave the schema to them and use ant for queries and writes, or let ant write the files and keep your runner.
 
 ## Next
 

@@ -7,7 +7,7 @@ An aggregate returns a value of the column's type. Grouped results go into a str
 
 ## Sum, average, minimum, maximum
 
-`SumOf`, `AvgOf`, `MinOf` and `MaxOf` take a query and a column.
+`SumOf`, `AvgOf`, `MinOf`, `MaxOf` and `CountOf` take a query and a column. `CountOf` counts the rows where the column isn't `NULL`. In a grouped result, `ant.CountNonNull` is the expression, since `CountOf` runs a query.
 
 ```go
 adults := db.Users.Where(ant.Gt(&Users.Age, 18))
@@ -24,6 +24,9 @@ lowest, err := ant.MinOf(ctx, adults, &Users.Age) // int
 
 last, err := ant.MaxOf(ctx, adults, &Users.Name) // string
 // SELECT MAX("users"."name") FROM "users" WHERE "users"."age" > $1
+
+withBio, err := ant.CountOf(ctx, adults, &Users.Bio) // int64
+// SELECT COUNT("users"."bio") FROM "users" WHERE "users"."age" > $1
 ```
 
 `MinOf` and `MaxOf` of a time return a `time.Time` in UTC on every database:
@@ -110,7 +113,7 @@ An expression that binds a value, such as `ant.Col(&Users.Age).Div(10)`, groups 
 | Function | Result |
 | --- | --- |
 | `ant.Count()` | `int64`, rows in the group |
-| `ant.CountOf(&Users.Bio)` | `int64`, rows where it isn't `NULL` |
+| `ant.CountNonNull(&Users.Bio)` | `int64`, rows where it isn't `NULL` |
 | `ant.CountDistinct(&Users.Age)` | `int64`, distinct values |
 | `ant.Sum(&Users.Age)` | the column's type |
 | `ant.Avg(&Users.Age)` | `float64` |
@@ -165,7 +168,7 @@ An inner join drops authors with no posts. To count them as 0, start from the us
 counts, err := ant.Project[PostCount](
 	db.Users.LeftJoinMany(&Users.Posts).GroupBy(&Users.Name),
 	ant.Into(&PostCounts.Author, &Users.Name),
-	ant.IntoExpr(&PostCounts.Posts, ant.CountOf(&Posts.ID)),
+	ant.IntoExpr(&PostCounts.Posts, ant.CountNonNull(&Posts.ID)),
 ).All(ctx)
 // SELECT "users"."name" AS "author", COUNT("posts"."id") AS "posts"
 // FROM "users" LEFT JOIN "posts" ON "users"."id" = "posts"."user_id"

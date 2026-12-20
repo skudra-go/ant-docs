@@ -15,7 +15,7 @@ GORM builds queries from strings and creates tables with `AutoMigrate`; ant take
 
 | GORM 1.31 | ant | Note |
 | --- | --- | --- |
-| `db.AutoMigrate(&User{})` | `migrate diff`, then `migrate up` | A SQL file you review, on all five databases. See [Migrations](#schema). |
+| `db.AutoMigrate(&User{})` | `migrate diff`, then `migrate up` | A SQL file you review, on all five databases. `migrate drift` lists what differs from a live database. See [Migrations](#schema). |
 | `Where("age > ?", 18)` | `Where(ant.Gt(&Users.Age, 18))` | Checked by the compiler |
 | `Where("name = ? AND age > ?", n, 18)` | `Where(ant.Eq(&Users.Name, n), ant.Gt(&Users.Age, 18))` | Conditions in one `Where` are joined with `AND` |
 | `Preload("Posts")` | `Include(&Users.Posts)` | One query for all the parents |
@@ -25,11 +25,13 @@ GORM builds queries from strings and creates tables with `AutoMigrate`; ant take
 | `Create(&user)` | `Insert(ctx, user)` | |
 | `Save(&user)` | Change a loaded entity, then `SaveChanges(ctx)` | [Writes only the changed columns](#save-and-updates) |
 | `Model(&user).Updates(User{...})` | `SaveChanges(ctx)`, or `Where(...).Update(ctx, ant.Set(...))` | Zero values are written |
-| `Delete(&user)` | `ant.Remove(ctx, session, user)`, then `SaveChanges(ctx)` | Runs delete hooks |
+| `Delete(&user)` | `ant.Remove(ctx, session, user)`, then `SaveChanges(ctx)` | Deletes the row, and runs delete hooks |
+| `Model(&user).Association("Tags").Append(&tag)` | `ant.Link(ctx, session, user, &Users.Tags, tag)` | Many-to-many join table only. [Details](#smaller-differences) |
+| `Model(&user).Association("Tags").Delete(&tag)` | `ant.Unlink(ctx, session, user, &Users.Tags, tag)` | Removes the join row, not the tag. `ant.Remove` deletes the row itself |
 | `Delete(&User{}, id)` | `DeleteByID(ctx, id)` | No hooks. A missing row is `ant.ErrNotFound` |
 | `Transaction(func(tx *gorm.DB) error {...})` | `Tx(ctx, func(tx *AppDB) error {...})` | |
 | `BeforeCreate(tx *gorm.DB) error` | `BeforeInsert(ctx context.Context) error` | [Hooks get a context, not a transaction](#hooks) |
-| `gorm.ErrRecordNotFound` | `ant.ErrNotFound` | |
+| `errors.Is(err, gorm.ErrRecordNotFound)` | `errors.Is(err, ant.ErrNotFound)` | `err == ant.ErrNotFound` no longer matches: the error is an `*ant.NotFoundError` that names what was missing, such as `ant: not found: User 42` |
 | `gorm.Model` | `ant.Base`, and `ant.DeletedAt` for soft deletes | [Models](#models). [`gorm.DeletedAt` is not a soft delete in ant](#soft-deletes) |
 
 ## Models
@@ -216,7 +218,7 @@ ant reads a `gorm.DeletedAt` field as a plain column, so rows GORM soft-deleted 
 
 ### Smaller differences
 
-- Associations: there is no `Association("Posts").Append`. Append to a loaded `user.Posts` and call `SaveChanges`; see [changing relations](/tracking/changing-relations).
+- Associations: for a many-to-many relation, `Association("Tags").Append` is `ant.Link` and `Association("Tags").Delete` is `ant.Unlink`: both write the join table only, and the tags stay. `ant.Remove` is a different thing, GORM's `Delete(&tag)`: it deletes the row. For a has-many relation such as `Posts`, append to a loaded `user.Posts` and call `SaveChanges`; see [changing relations](/tracking/changing-relations).
 - `Delete` of a row that isn't there is not an error in GORM. `DeleteByID` returns `ant.ErrNotFound`.
 - GORM's generics API and plugins, and its drivers for other databases, have no ant counterpart. ant supports PostgreSQL, MySQL, MariaDB, SQLite and SQL Server.
 - ant needs Go 1.27 or later, for generic methods.
@@ -248,11 +250,11 @@ Both libraries read the same rows, so a model you move keeps its table. Add a st
 
 Rewrite one call site at a time, using the table above. The rest of the code doesn't notice.
 
-Keep each transaction in one library where you can. When a GORM transaction has to include ant's writes, bind ant to it with [`ant.UseTx`](/transactions/connections#join-a-transaction-started-elsewhere). In a GORM transaction on a plain pool, `Statement.ConnPool` is the `*sql.Tx`:
+Keep each transaction in one library where you can. When a GORM transaction has to include ant's writes, the handle GORM gives you can be shared: `gtx.Statement.ConnPool` is the `*sql.Tx` on a plain pool, and it has `ExecContext` and `QueryContext` in any case. [`ant.UseExecutor`](/transactions/connections#use-executor) takes either, and joins it as [`ant.UseTx`](/transactions/connections#join-a-transaction-started-elsewhere) does:
 
 ```go no-check title="GORM transaction, ant inside it"
 err := gormDB.Transaction(func(gtx *gorm.DB) error {
-	bound, err := ant.UseTx(db, gtx.Statement.ConnPool.(*sql.Tx))
+	bound, err := ant.UseExecutor(db, gtx.Statement.ConnPool)
 	if err != nil {
 		return err
 	}
@@ -260,6 +262,8 @@ err := gormDB.Transaction(func(gtx *gorm.DB) error {
 	return bound.Users.Insert(ctx, user)
 })
 ```
+
+Outside a transaction `ConnPool` is the pool, and `UseExecutor` refuses it with `ant.ErrUnsupported` rather than run the write outside any transaction.
 
 If GORM rolls back, ant's insert rolls back with it. ant can't see how the transaction ends, so read [what that means](/transactions/connections#join-a-transaction-started-elsewhere) for its tracker.
 

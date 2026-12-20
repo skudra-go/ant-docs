@@ -40,7 +40,7 @@ func main() {
 
 ### As a separate step
 
-Run `up` in a Kubernetes job or a compose service that finishes before the server starts. The schema change doesn't depend on a code rollout, and a failure stops the deployment before anything changes. The [blog example](https://github.com/skudra-go/ant-examples/tree/main/examples/blog) works this way.
+Run `up` in a Kubernetes job or a compose service that finishes before the server starts. The schema change doesn't depend on a code rollout, and a failure stops the deployment before anything changes. The [blog example](https://github.com/skudra-go/ant-examples/tree/main/examples/blog) works this way. Put `status --check` before the server step to fail a deploy while a migration is pending or `up` would refuse to run.
 
 ### At startup
 
@@ -64,6 +64,31 @@ Several instances can start at once. A lock lets one apply the migrations while 
 Session locks don't survive a pooler in transaction mode, such as PgBouncer, and the lock of MySQL and SQL Server lasts as long as the connection that took it. Run migrations on a direct connection, or set `Config.NoLock` and make sure only one runs.
 
 :::
+
+## A migration waits for a lock {#a-migration-waits-for-a-lock}
+
+An `ALTER TABLE` waits for every transaction that holds the table, and every later query of that table waits behind it. A migration that sits in that queue can stop an application, so `up` gives up on a lock after 5 seconds, on PostgreSQL and SQL Server, when the migration runs in a transaction. The migration rolls back and the error says what to do:
+
+```text
+Error: ant: migration 0002_name failed and was rolled back ...
+
+  It waited 5s for a lock that another session holds. Run up again once that session is done, or set how long to wait: --lock-timeout 1m, or 0 for no limit (ANT_LOCK_TIMEOUT, or Config.LockTimeout in code)
+```
+
+Find what holds the lock, which is often a transaction left open, end it or wait for it, and run `up` again. A rolled-back migration leaves nothing to repair. To wait longer on a deploy that can afford it:
+
+```bash
+go run ./cmd/migrate up --lock-timeout 1m
+ANT_LOCK_TIMEOUT=1m go run ./cmd/migrate up
+```
+
+```go
+config := migrate.Config{LockTimeout: time.Minute}
+```
+
+The flag comes first, then `ANT_LOCK_TIMEOUT`, then `Config.LockTimeout`. `0` has no limit. A value such as `30` with no unit is refused: write `30s`. MySQL and MariaDB limit a statement's wait only if you set one, since every migration that changes a table runs outside a transaction there, and giving up would leave it partway. If one does give up, [troubleshooting](/migrations/troubleshooting#a-no-transaction-migration-failed-partway) says how to finish it. The limit is set on the connection `up` uses and put back, so it never reaches the application's pool. SQLite waits for the `busy_timeout` of its DSN.
+
+On PostgreSQL, `diff` warns before it gets this far: [warnings about locks](/migrations/generated-sql#lock-warnings) lists the changes that keep a table locked while they run, with a way to do each online.
 
 ## Hand the SQL to someone else
 

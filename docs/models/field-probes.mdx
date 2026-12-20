@@ -1,7 +1,7 @@
 ---
 title: "Field probes: typed column references"
 sidebar_label: Field probes
-description: "How &Users.Age names a column: declare a probe for a Go struct, what the compiler checks, nested and promoted fields, and the mistakes it can't see."
+description: "How &Users.Age names a column in ant: declaring a probe, what the compiler checks, nested, promoted and JSON fields, and mistakes it can't see."
 ---
 
 A field pointer such as `&Users.Age` names the `age` column of `User` without a string. It is a `*int`, so the compiler knows the column's type.
@@ -72,9 +72,10 @@ type Shop struct {
 
 type AppDB struct {
 	ant.Context
-	Users ant.Table[User]
-	Posts ant.Table[Post]
-	Shops ant.Table[Shop]
+	Users    ant.Table[User]
+	Posts    ant.Table[Post]
+	Shops    ant.Table[Shop]
+	Accounts ant.Table[Account]
 }
 
 var Shops = ant.Fields[Shop]()
@@ -112,6 +113,35 @@ func (Grant) Configure(b *ant.ModelBuilder[Grant]) {
 }
 ```
 
+## Fields inside a JSON column {#json}
+
+A pointer into the `V` of an [`ant.JSON[T]`](/models/custom-types#json) column names a value inside the document, typed as the Go field, on all five databases.
+
+{/*
+```go
+type Profile struct {
+	Theme string `json:"theme"`
+	Plan  string `json:"plan"`
+}
+
+type Account struct {
+	ID      int64
+	Profile ant.JSON[Profile]
+}
+
+var Accounts = ant.Fields[Account]()
+```
+*/}
+
+```go
+// spot-start
+pro, err := db.Accounts.Where(ant.Eq(&Accounts.Profile.V.Plan, "pro")).All(ctx)
+// PostgreSQL: WHERE ("accounts"."profile" -> 'plan' ->> ...) = $1
+// spot-end
+```
+
+The key is the `json` tag or the Go name. A pointer into a document works wherever a column is read (conditions, `OrderBy`, `GroupBy`, aggregates, `Pluck`), and never in a write: it fails with `ant.ErrJSONPath`, as does a key that databases read differently, or a field tagged `json:"-"`. [Query inside JSON columns](/queries/json) has the rest.
+
 ## How a probe is resolved
 
 `ant.Fields[User]()` allocates one `User`, and `&Users.Age` is an address inside it. ant subtracts the probe's start address to get an offset, and walks the struct once with `reflect` to map offsets to fields.
@@ -140,6 +170,7 @@ errors.Is(err, ant.ErrNotColumn) // true: a relation is not a column
 The error names the call, the field and the fix, so a long chain of conditions shows which one is wrong:
 
 ```text
+ant: pointer is not a field of a probe from ant.Fields: ant.Gt got a *int; pass a field of a probe from ant.Fields[User](), not a field of a local variable or a copy
 ant: field belongs to a model outside this query: Where uses User.Age in a query of Post; use a field of ant.Fields[Post](), or join User (Join, JoinOn) to read its columns
 ant: field is a relation, not a column: Post.User is a relation, and ant.IsNull needs a column; compare a column, or use ant.HasOne on Post.User
 ```

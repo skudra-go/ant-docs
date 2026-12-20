@@ -1,7 +1,7 @@
 ---
-title: "Ordering, offset and cursor pagination"
+title: "Ordering, pagination and keyset paging"
 sidebar_label: Ordering and paging
-description: "Order and page results in Go: OrderBy with NULLs placed, sort columns a request names, limit and offset, numbered pages, cursor pagination and batches."
+description: "Order and paginate results in Go with ant: OrderBy and NULLs, numbered pages, keyset (cursor) pagination, ErrPaging for ?page=0, and safe batch processing."
 ---
 
 Ordering takes [field pointers](/models/field-probes), so a request can't inject a column name.
@@ -15,7 +15,7 @@ users, err := db.Users.OrderBy(&Users.Age).ThenByDesc(&Users.Name).All(ctx)
 // SELECT ... FROM "users" ORDER BY "users"."age", "users"."name" DESC
 ```
 
-`ThenBy` without an ordering before it returns `ant.ErrThenWithoutOrder`. They take a field of any type, so a nullable, `uuid.UUID` or `decimal.Decimal` column sorts as a plain one does, and the database says if it can't order one. `Latest` and `Oldest` take any field too.
+`ThenBy` without an ordering before it returns `ant.ErrThenWithoutOrder`. They take a field of any type, so a nullable, `uuid.UUID` or `decimal.Decimal` column sorts as a plain one does, and the database says if it can't order one. `Latest` and `Oldest` take any field too. A probe into an `ant.JSON` column works as well, such as `OrderBy(&Users.Prefs.V.Level)`: see [querying inside JSON](/queries/json).
 
 ## Order by an expression or place NULLs
 
@@ -93,7 +93,7 @@ Without an ordering, the database picks which rows `Offset` skips. A negative `L
 
 ## Numbered pages
 
-`Page` returns the rows plus totals. Pages count from 1. A page past the end has empty `Items` and the right `Total`. A page or size below 1, and a page number whose offset would overflow an `int`, return `ant.ErrPaging`, which `ant.KindOf` reports as `KindInvalid`, so a handler can answer `?page=0` with a 400.
+`Page` returns the rows plus totals. Pages count from 1. A page past the end has empty `Items` and the right `Total`. A page or size below 1, and a page number whose offset would overflow an `int`, return `ant.ErrPaging`, which `ant.KindOf` reports as `KindInvalid`. A request for `?page=0` gets that error and no rows, so answer it with a 400.
 
 ```go
 page, err := db.Users.OrderBy(&Users.Name).Page(ctx, 2, 10)
@@ -108,6 +108,23 @@ fmt.Println(page.Total)     // rows in all
 fmt.Println(page.Pages())   // pages in all
 fmt.Println(page.HasNext()) // is there another?
 ```
+
+```go
+page, err := db.Users.OrderBy(&Users.Name).Page(ctx, pageNumber, 20)
+if errors.Is(err, ant.ErrPaging) {
+	http.Error(w, "bad page", http.StatusBadRequest)
+
+	return
+}
+```
+
+{/*
+```go
+var pageNumber int
+
+var w http.ResponseWriter
+```
+*/}
 
 Order the query, or pages may overlap. The count ignores the ordering. Counting and skipping rows gets slow on large tables; use a cursor there.
 
@@ -156,9 +173,9 @@ var page *ant.Page[User]
 ```
 */}
 
-## Cursors for infinite scroll
+## Cursors for infinite scroll (keyset pagination) {#cursors}
 
-`After` pages by position in the ordering. Every page costs the same however deep it goes, and rows added meanwhile don't shift pages. Pass `""` for the first page. Hand `Next` to the client and take it back as the cursor.
+`After` is keyset pagination: it pages by the position in the ordering, not by counting rows. Every page costs the same however deep it goes, and rows added meanwhile don't shift pages. Pass `""` for the first page. Hand `Next` to the client and take it back as the cursor.
 
 ```go
 query := db.Users.OrderBy(&Users.Name)
@@ -174,7 +191,7 @@ next, err := query.After(ctx, page.Next, 20)
 
 `After` asks for one row more than the page size to detect another page, and a size below 1 returns `ant.ErrPaging`. `Next` is empty on the last page. The key is added to the ordering as a tie-breaker, so no row is lost at a page boundary. With no ordering it pages by key.
 
-The ordering must use plain columns of this table. A query with its own `Limit` or `Offset` is `ant.ErrCursor`, since a cursor has no count of the rows before it, and so is a tampered cursor. `After` reads the key and the ordering columns even when `Column` or `Omit` left them out. `CursorPage` encodes as `{"items":[...],"next":"WyJBbm4iLDFd"}`.
+The ordering must use plain columns of this table. An ordering on a value inside a [JSON column](/queries/json), such as `&Users.Prefs.V.Theme`, is refused with `ant.ErrJSONPath`, since the cursor seeks by plain columns. A query with its own `Limit` or `Offset` is `ant.ErrCursor`, since a cursor has no count of the rows before it, and so is a tampered cursor. `After` reads the key and the ordering columns even when `Column` or `Omit` left them out. `CursorPage` encodes as `{"items":[...],"next":"WyJBbm4iLDFd"}`.
 
 ### Page a column that can be NULL {#cursor-nulls}
 
@@ -265,7 +282,7 @@ On a tracking context, `Chunk` releases the tracker before it calls your functio
 
 ### Changing rows while you read
 
-`Chunk` pages by offset, so deleting rows in the callback makes it skip others. `ChunkByKey` keeps its place by key, in key order, so the callback can change or delete what it reads.
+`Chunk` pages by offset, so a callback that deletes rows, or changes the column the query filters on, makes it skip others: after a row leaves the result, the next group starts one row too late. `ChunkByKey` keeps its place by key, in key order, so the callback can change or delete what it reads.
 
 ```go
 err := db.Users.Where(ant.Gt(&Users.Age, 100)).ChunkByKey(ctx, 500, func(users []*User) error {

@@ -120,6 +120,8 @@ The handler under test may call `db.Tx`, or `SaveChanges`, which opens one. Insi
 
 What an isolated test cannot see is a real commit. Code that uses a second connection, or a test of what happens after `COMMIT`, such as a unique violation between two requests, needs a database of its own. An isolated context is one connection, so do not call it from goroutines together. Sequences do not roll back, so an ID in a test is not predictable; assert on what you created, not on `1`.
 
+A handler test also fails on [N+1 reads](/testing#n-plus-one-fails-the-test): a list handler that loads each row's author in a loop trips the check once the fixture has more than 10 rows. Fix the handler with `Include`, or pass `anttest.NoDiagnostics()` where the loop is on purpose.
+
 For a handler that saves through a session, isolate a session: `anttest.Isolate(t, ant.Session(shared))`.
 
 ## See it in conduit

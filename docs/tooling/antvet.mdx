@@ -20,7 +20,7 @@ Pick where you want the reports: in a terminal, next to your other linters, in y
 With Go 1.24 or later, add antvet to your module as a tool, then run it through `go vet`:
 
 ```bash
-go get -tool github.com/skudra-go/ant/tools/antvet/cmd/antvet@v0.1.0
+go get -tool github.com/skudra-go/ant/tools/antvet/cmd/antvet@latest
 go vet -vettool="$(go tool -n antvet)" ./...
 ```
 
@@ -30,7 +30,7 @@ In PowerShell, quote the whole flag:
 go vet "-vettool=$(go tool -n antvet)" ./...
 ```
 
-The `tool` line in your `go.mod` pins the version, so everyone who builds the module runs the same antvet. `go get -tool ...@<version>` upgrades it.
+The `tool` line in your `go.mod` pins the version, so everyone who builds the module runs the same antvet. `go get -tool ...@<version>` upgrades it. Until antvet has a release tag, `@latest` is a pseudo-version of `main`.
 
 ```text
 main.go:31:13: ant.Gt needs a field of a probe from ant.Fields, not of an ordinary variable
@@ -51,7 +51,7 @@ version: v2.15.0
 plugins:
   - module: github.com/skudra-go/ant/tools/antvet
     import: github.com/skudra-go/ant/tools/antvet/plugin
-    version: v0.1.0
+    version: latest # or a version, to pin it
 ```
 
 Then build it. `golangci-lint custom` writes the binary `./custom-gcl`, which runs everything golangci-lint does, plus antvet:
@@ -218,4 +218,4 @@ An end-of-line comment covers that line only.
 
 ## What it does not check
 
-It does not look inside strings passed to `ant.Raw`, `ant.SQL` and the like. A model that has a type parameter is checked where it is instantiated. A field reached through a pointer held in a struct field, as in `&holder.U.Age`, is not judged.
+It does not read raw SQL. A string passed to `ant.Raw`, `ant.SQL`, `db.Raw` or the like is yours: antvet does not compare its columns or tables with the models, so a typo in it fails when the query runs. A model that has a type parameter is checked where it is instantiated. A field reached through a pointer held in a struct field, as in `&holder.U.Age`, is not judged.

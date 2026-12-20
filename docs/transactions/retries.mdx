@@ -63,7 +63,7 @@ Before a rerun, the tracker forgets what the failed run loaded or added, so the 
 
 :::
 
-Entities tracked before the transaction stay, with any change the failed run made to them, and a tracked read returns that same instance. A function that changes such a `source.Balance` subtracts twice on the second run, so load what the function changes inside it, as above. Reading with `NoTracking` and writing with a bulk `Update` avoids the tracker altogether:
+An entity tracked before the transaction gets back the values it held when the failed run began, so `source.Balance -= amount` takes the amount off once, however many runs it takes. The copy is shallow: a field you reassign or append to is put back, but a change made inside a slice element or a map entry stays. Loading inside the function remains the safest shape. Reading with `NoTracking` and writing with a bulk `Update` avoids the tracker altogether:
 
 ```go
 err := db.Tx(
@@ -112,8 +112,10 @@ var session *BankDB
 | PostgreSQL | `40001` serialization failure, `40P01` deadlock |
 | MySQL, MariaDB | Deadlock (1213) |
 | MariaDB 11.6 and later | Error 1020, a row changed since the transaction's snapshot, which rolls the transaction back |
-| SQL Server | Deadlock |
+| SQL Server | Deadlock (1205) |
 | SQLite | A busy database |
+
+A lock wait that times out is not on the list: SQL Server 1222, MySQL 3572 (`NOWAIT`) and PostgreSQL `55P03` give `ant.KindRetry` from `ant.KindOf`, so a handler can answer 503 and ask the client to try again, but `Attempts` doesn't rerun the transaction for them.
 
 `ErrConcurrency` from [`SaveChanges`](/tracking/save-changes#changed-or-removed-since-it-was-loaded) is not retryable: running the same function again with the same loaded values would fail the same way.
 

@@ -9,8 +9,6 @@ If each handler picks its own status, the same error gets different answers and 
 
 ```go
 func status(err error) (int, string) {
-	var invalid *ant.ValidationError
-
 	switch {
 	case errors.Is(err, ant.ErrNotFound):
 		return http.StatusNotFound, "not found"
@@ -18,7 +16,7 @@ func status(err error) (int, string) {
 		return http.StatusConflict, "was changed by someone else"
 	case ant.IsUniqueViolation(err):
 		return http.StatusConflict, "has already been taken"
-	case errors.As(err, &invalid):
+	case isInvalid(err):
 		return http.StatusUnprocessableEntity, "is invalid"
 	}
 
@@ -35,7 +33,42 @@ func status(err error) (int, string) {
 }
 ```
 
+```go
+func isInvalid(err error) bool {
+	_, ok := errors.AsType[*ant.ValidationError](err)
+
+	return ok
+}
+```
+
 Order matters: the specific checks come first, `KindOf` sorts what is left. `ant.KindOf` gives the same answer on all five databases, from the SQLSTATE or the sentinel, so the function needs no list of driver errors. Conduit uses `KindOf` for the whole decision, and keeps the specific checks for the fields it can name.
+
+## Say which value is taken {#which-value-is-taken}
+
+`ant.IsUniqueViolation` says a unique constraint failed, not which one. `ant.ConstraintName` returns the constraint's name, so a signup handler can answer "email already taken" and a username clash differently:
+
+```go
+func takenField(err error) (string, bool) {
+	if !ant.IsUniqueViolation(err) {
+		return "", false
+	}
+
+	switch ant.ConstraintName(err) {
+	// spot-start
+	case "users_email_key":
+		return "email", true
+	case "users_name_key":
+		return "name", true
+		// spot-end
+	}
+
+	return "", false
+}
+```
+
+The handler answers `{"errors": {"email": ["has already been taken"]}}` with a 409 when `takenField` finds a field, and the plain 409 of `status` when it doesn't.
+
+Compare it with the names your migrations created, such as `users_email_key` on PostgreSQL. SQLite names no unique constraint, so `ConstraintName` is empty there: read `ant.ConstraintColumns(err)` instead, which lists the columns of the unique constraint. On MySQL, MariaDB and SQL Server the name comes from the message's English text, so on a server that answers in another language it is empty: treat an empty name as a plain 409. The name is a schema detail and never holds the row's values, but don't put it in a response as it is.
 
 ## Handlers return errors
 

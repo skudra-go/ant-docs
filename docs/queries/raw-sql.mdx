@@ -1,10 +1,10 @@
 ---
 title: "Raw SQL queries"
 sidebar_label: Raw SQL
-description: "Run your own SQL from Go and scan it into the same structs as typed queries: models, any struct, single values, named arguments, SQL files and statements."
+description: "Run your own SQL from Go with ant.Raw and scan it into models, any struct or one value, with arguments, string escapes, SQL files, and what is not checked."
 ---
 
-`ant.Raw` runs your statement and scans the result into a model, any struct, or a single value.
+`ant.Raw` runs your statement and scans the result into a model, any struct, or a single value. Raw SQL is the one place ant doesn't check for you: the text isn't compared with your models, by the compiler or by `antvet`, so a misspelled column fails when the query runs. [Filters don't apply](#raw-is-unchecked) either. Reach for a typed query first, and for `Raw` when SQL says it better.
 
 ## Scan into a model
 
@@ -13,7 +13,7 @@ users, err := ant.Raw[User](db, `SELECT * FROM users WHERE age > ? ORDER BY name
 // SELECT * FROM users WHERE age > $1 ORDER BY name
 ```
 
-`All` returns `[]User`. `First` returns one row or `ant.ErrNotFound`. Raw results aren't tracked.
+`All` returns `[]User`. `First` returns one row, or an error that matches `ant.ErrNotFound` with `errors.Is`. Raw results aren't tracked.
 
 ## Scan into any struct
 
@@ -78,6 +78,17 @@ d, err := ant.Raw[User](db, `SELECT * FROM users WHERE age NOT IN (?)`, []int{})
 
 Outside `IN`, a slice is one array value, as in `age = ANY($1)`. That includes a slice of a named type, such as `[]Status` for an enum.
 
+### Quotes and backslashes in the text {#string-escapes}
+
+ant reads your SQL to find the `?` marks and `@name` arguments, and skips the ones inside a string. A backslash escapes the next character in the strings where the database treats it that way: any `'...'` or `"..."` string on MySQL and MariaDB, and `E'...'` on PostgreSQL. SQLite and SQL Server use only the doubled quote.
+
+```go
+users, err := ant.Raw[User](db, `SELECT * FROM users WHERE bio = 'it\'s' AND age = @age`, sql.Named("age", 30)).All(ctx)
+// MySQL and MariaDB: the \' stays inside the string, so @age is bound
+```
+
+On MySQL and MariaDB this assumes the default `sql_mode`. Under `NO_BACKSLASH_ESCAPES` a backslash is an ordinary character, so `'C:\'` followed by `@a` isn't read the same way.
+
 ### Times
 
 On SQLite and SQL Server, where a time column keeps no time zone, ant binds every time in UTC, including raw query arguments: a `time.Time`, a `*time.Time`, `sql.NullTime`, an `sql.Null` of a time, and each element of a slice that fills an `IN` list. A time in another zone stores and compares as the same instant.
@@ -127,10 +138,14 @@ page, err := adults.Where(ant.Lt(&Users.Age, 35)).OrderBy(&Users.Name).Limit(10)
 
 `Count` counts the wrapped rows. For a fragment inside a typed query, use [`ant.SQL` and `ant.SQLCond`](/queries/expressions#a-sql-fragment). `Update` and `Delete` on a `FromRaw` query are refused, because ant can't see which columns your SQL returns. See [bulk writes](/writing/bulk).
 
-:::danger[Filters do not apply]
+## Raw SQL is not checked {#raw-is-unchecked}
 
-`ant.Raw` runs your SQL as written, so [global filters](/lifecycle/global-filters) and soft deletes don't reach it. Never build the text from input: pass values as arguments.
+:::danger[Filters do not apply, and nothing is compared with your models]
+
+`ant.Raw` runs your SQL as written, so [global filters](/lifecycle/global-filters) and soft deletes don't reach it, and nothing checks the text against your models. Never build the text from input: pass values as arguments.
 
 :::
+
+The result is checked once it arrives: a column that has no field is ignored unless you use [`ant.WithStrict`](/tooling/errors#strict-scanning), and a `NULL` in a plain field fails the scan with the model and field named. Cover a raw query with a test that runs it.
 
 <Tests path="querying/raw_test.go" />

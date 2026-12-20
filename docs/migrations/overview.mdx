@@ -4,7 +4,7 @@ sidebar_label: Overview
 description: "Database migrations from your Go structs: diff writes a plain SQL file you review, up applies it, and check fails CI when models and files disagree."
 ---
 
-`diff` compares your structs with a stored snapshot and writes the difference as a plain SQL file. You review and edit the file, then `up` applies it.
+`diff` compares your structs with a stored snapshot and writes the difference as a plain SQL file. You review and edit the file, then `up` applies it. [`check`](#check-in-ci) fails a pull request whose models changed without a migration, and needs no database.
 
 import MigrationFlow from '@site/src/components/MigrationFlow';
 import TwoPaths from '@site/src/components/TwoPaths';
@@ -535,7 +535,7 @@ No drift: the database matches the snapshot.
 
 ## Check in CI
 
-`check` fails when a struct changed without a migration. It needs no database.
+`check` fails when a struct changed without a migration, so a model edit can't reach `main` with no SQL to run. It needs no database.
 
 ```bash
 go run ./cmd/migrate check
@@ -547,7 +547,24 @@ Error: ant: models have changes with no migration. Run diff to write them:
   add column users.age
 ```
 
-It exits with status 1. With nothing to write, it prints `OK: models, snapshot, and migrations agree.` and exits with 0. It also fails when the snapshot and the newest file disagree, as after a bad merge: see [working in a team](/migrations/teams).
+It exits with status 1. With nothing to write, it prints `OK: models, snapshot, and migrations agree.` and exits with 0. It also fails when the snapshot and the newest file disagree, as after a bad merge: see [working in a team](/migrations/teams). As a GitHub Actions job:
+
+```yaml
+name: migrations
+on: pull_request
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go run ./cmd/migrate check
+```
+
+Two more checks guard a deploy, and both need the database. `status --check` fails while a migration is pending or `up` would refuse to run, and `drift` fails when the live schema differs from the snapshot, such as after someone changed a table by hand. See [deploying](/migrations/deploying).
 
 ## Next to GORM, ent and sqlc
 

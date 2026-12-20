@@ -1,12 +1,12 @@
 ---
 title: "Using a Go ORM with an existing database"
 sidebar_label: Existing database
-description: "Use a Go ORM on a database you already have: write ant models for its tables, check them against PostgreSQL with drift, and adopt migrations later."
+description: "Use a Go ORM on a database you already have: write ant models for its tables, check them with drift on any of five databases, and adopt migrations later."
 ---
 
 Most Go services start with a database that is already there, with years of tables, constraints and defaults. Putting an ORM on top of it raises two questions: how the structs get written, and who changes the schema from now on. With ant you write the structs, `drift` tells you where they and the database disagree, and the tables stay as they are until you decide to hand ant the migrations.
 
-The example is a small shop on PostgreSQL, run end to end for this page.
+The example is a small shop on PostgreSQL, run end to end for this page. `drift` and `adopt` work the same on MySQL, MariaDB, SQLite and SQL Server: [the end of this page](#on-mysql-mariadb-sqlite-and-sql-server) lists what changes.
 
 ## The database
 
@@ -69,7 +69,7 @@ type AppDB struct {
 
 ## Compare with drift
 
-`drift` compares the live database with the models and lists every difference. It comes with ant's migration command, a `cmd/migrate/main.go` of a few lines, and runs on PostgreSQL. Nothing in the database changes.
+`drift` compares the live database with the models and lists every difference. It comes with ant's migration command, a `cmd/migrate/main.go` of a few lines. Nothing in the database changes.
 
 ```go title="cmd/migrate/main.go"
 package main
@@ -199,7 +199,7 @@ customers, err := db.Customers.
 
 ## Hand ant the migrations
 
-This step is optional, and only for PostgreSQL. Until you take it, the schema stays with whatever changes it today. To let ant write the next migrations, record the current schema as the first one:
+This step is optional. Until you take it, the schema stays with whatever changes it today. To let ant write the next migrations, record the current schema as the first one:
 
 ```bash
 pg_dump --schema-only --no-owner --no-privileges "$DATABASE_URL" > schema.sql
@@ -242,9 +242,18 @@ Applied 0002_add_customer_phone (2ms)
 
 [Adopting a database](/migrations/adopting) covers starting the history from your current migration files instead, and keeping your current runner.
 
-## On MySQL, MariaDB, SQLite and SQL Server
+## On MySQL, MariaDB, SQLite and SQL Server {#on-mysql-mariadb-sqlite-and-sql-server}
 
-`drift` and migrations are PostgreSQL only, so on the other four you write the structs the same way and check them by hand against the schema: lengths, precision, defaults and unique columns. Queries and writes work the same, and your current tool, such as goose or golang-migrate, keeps changing the schema. [Database migrations in Go](/guides/migrations-in-go) compares those tools.
+`drift`, `adopt`, `baseline` and `up` run on all five databases since v0.7.0. Name the dialect in `cmd/migrate/main.go` (`mysql.Dialect`, `mysql.MariaDB`, `sqlite.Dialect` or `sqlserver.Dialect`) and import its driver. Only the dump command and the lines `drift` prints differ:
+
+| Database | Dump the schema with |
+| --- | --- |
+| MySQL | `mysqldump --no-data --skip-add-drop-table DB > schema.sql` |
+| MariaDB | `mariadb-dump --no-data --skip-add-drop-table DB > schema.sql` |
+| SQLite | `sqlite3 app.db .schema > schema.sql` |
+| SQL Server | your scripting tool, such as SSMS's Generate Scripts |
+
+`drift` on MySQL and MariaDB needs the `CREATE TEMPORARY TABLES` privilege, so that ant can read how the server spells each default and check. Without it `drift` still runs and can report a difference that is only spelling. [Adopting a database](/migrations/adopting#dump-the-schema) says what `adopt` leaves out of a dump. [Database migrations in Go](/guides/migrations-in-go) compares ant with goose and golang-migrate, if you would rather keep your current runner.
 
 ## Why ant doesn't generate the structs
 

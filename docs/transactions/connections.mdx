@@ -43,7 +43,7 @@ if err != nil {
 db, err := ant.Wrap[AppDB](postgres.Dialect, pool)
 ```
 
-`Close` closes that pool too.
+`Close` closes that pool too. On a context from `Tx`, `Begin`, `Session`, `UseTx` or `UseConn`, `Close` does nothing, so a deferred `Close` can't shut the pool under other requests.
 
 ## Join a transaction started elsewhere
 
@@ -77,6 +77,32 @@ ant can't see how that transaction ends, so:
 - [Observers](/lifecycle/hooks-and-observers#observers) don't run, since they wait for a commit ant can't see.
 - A savepoint ant opens in it, through `bound.Tx`, is ant's own, and its rollback is taken back in the tracker as usual.
 - On SQL Server, end the transaction before its context ends. go-mssqldb rolls back with the context the transaction began with, and an ended context leaves a goroutine reading the connection after it returns to the pool. ant avoids this in its own transactions, but one from `UseTx` keeps the driver's behavior.
+
+### Join through a handle that is not a `*sql.Tx` {#use-executor}
+
+Some frameworks keep their `*sql.Tx` private and give other libraries a handle that runs each statement in the current transaction. `ant.UseExecutor` binds a context to any value with `ExecContext` and `QueryContext`:
+
+```go
+func (s Signups) Open(ctx context.Context, h ant.Executor, u *User) error {
+	// spot-next-line
+	bound, err := ant.UseExecutor(s.db, h)
+	if err != nil {
+		return err
+	}
+
+	return bound.Users.Insert(ctx, u)
+}
+```
+
+It behaves as `UseTx`: ant begins and commits nothing, and a `Tx` inside is a savepoint. The owner ends the transaction, so `Commit` and `Rollback` on the bound context return `ant.ErrUnsupported`, and `ant.CurrentTx` returns nil. To use the same transaction from another context type, call `UseExecutor` again with the same handle. The pool and a `*sql.Conn` are refused, since statements through them would run outside any transaction: use the context itself, or [`UseConn`](#keep-work-on-one-connection). Without it, a write made on the pool in a framework's callback commits even when the framework rolls back.
+
+{/*
+```go
+type Signups struct {
+	db *AppDB
+}
+```
+*/}
 
 ## Share a transaction between context types
 

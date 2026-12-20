@@ -211,6 +211,12 @@ pairs, err := db.Folders.
 // SELECT ... FROM "folders" JOIN "folders" AS "t1" ON "folders"."parent_id" = "t1"."id"
 ```
 
+:::warning[A condition applies to the first side]
+
+A field pointer names a column of the model, and both sides are the same model, so a condition can't say which side it means. `Where(ant.Eq(&Folders.Name, "docs"))` filters the first side, the child. To filter the parent, start the query from the parent and read its children, or, if the model has a one-to-many `Children` relation, filter with [`Has`](/relations/filtering).
+
+:::
+
 ## Join a query
 
 `JoinSub` joins the results of a query. Field pointers of the joined model refer to its columns.

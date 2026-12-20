@@ -4,15 +4,63 @@ sidebar_label: Diagnostics
 description: "Find N+1 queries in a Go app: ant warns when a statement repeats in one request, a request spends too long in the database, or a join multiplies rows."
 ---
 
-Diagnostics warn about patterns no single query shows: a statement repeated in a loop, a request that spends too long in the database, a join that multiplies rows. They count per scope, usually one web request, and add a small cost per statement.
+A loop that runs one query per row is a common cause of slow pages, and nothing in the code looks wrong. ant counts repeated reads for you: in a test it fails the test, and in the app it logs a warning.
 
-## Turn it on
+## Fail a test on an N+1 read
+
+`anttest.Isolate` runs a test in a transaction that rolls back, and counts every statement the test sends. A test fails when one read runs more than 10 times, or when one query joins several one-to-many relations:
+
+{/*
+```go
+var appDB *AppDB
+```
+*/}
+
+```go
+func TestPostsPerUser(t *testing.T) {
+	// spot-next-line
+	db := anttest.Isolate(t, appDB)
+
+	users, err := db.Users.All(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, u := range users {
+		if _, err := db.Posts.Where(ant.Eq(&Posts.UserID, u.ID)).All(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+```
+
+```text
+--- FAIL: TestPostsPerUser
+    anttest: statement ran over 10 times, which looks like N+1: consider Include
+        sql: SELECT ... FROM "posts" WHERE "posts"."user_id" = $1
+        (anttest.NoDiagnostics() turns this check off)
+```
+
+That fails only once the test data has more than 10 users, so seed the rows a real page would show. If a test reads row by row on purpose, pass `anttest.NoDiagnostics()` to `Isolate`, or `anttest.Diagnostics(ant.Diagnostics{...})` to change the limits. Only reads count. Inserting rows one by one in a loop is not an N+1.
+
+To count the statements of any context yourself, `ant.Diagnose(db, ant.Diagnostics{...})` returns a context whose statements all count as one scope.
+
+## Warn in the running app
+
+```go
+db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
+	// spot-next-line
+	ant.WithDiagnostics(ant.Diagnostics{}),
+)
+```
+
+The zero value is a useful setting: it warns about a read that runs more than `ant.DefaultRepeatLimit` (10) times in one scope and about a join that multiplies rows, and sets no budget. The warning goes to `slog`. To change the limits or send the alerts elsewhere:
 
 ```go
 db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
 	// spot-start
 	ant.WithDiagnostics(ant.Diagnostics{
-		RepeatLimit: 10,
+		RepeatLimit: 20,
 		Budget:      500 * time.Millisecond,
 		Alert: func(ctx context.Context, a ant.Alert) {
 			slog.Warn("database", "kind", a.Kind, "message", a.Message, "sql", a.SQL)
@@ -22,11 +70,11 @@ db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
 )
 ```
 
-`RepeatLimit` and `Budget` are limits for each scope. The default `Alert` logs through `slog`.
+`RepeatLimit` and `Budget` are limits for each scope. A negative `RepeatLimit` turns the repeat warning off. Writes do not count toward it.
 
 ## Start a scope for each request
 
-`ant.Watch` returns a context that starts a scope. Without one, repeats and budgets are not counted. Wrap each request in middleware:
+In the app, the counts start from `ant.Watch`, which returns a context that starts a scope. Without one, repeats and budgets are not counted. Wrap each request in middleware:
 
 ```go
 func middleware(next http.Handler) http.Handler {
@@ -41,16 +89,16 @@ func middleware(next http.Handler) http.Handler {
 
 | `Kind` | Means |
 | --- | --- |
-| `repeated` | One statement ran more than `RepeatLimit` times in a scope |
+| `repeated` | One read ran more than `RepeatLimit` times in a scope |
 | `budget` | Statements together took longer than `Budget`, which a slow-query log misses when each one is fast |
 | `cartesian` | A query joined two to-many relations. This reports with or without a scope |
 
-## Find an N+1 query
+## Fix an N+1 query
 
 A loop that loads each user's posts sends the same statement once for every user:
 
 ```go
-ctx := ant.Watch(ctx)
+ctx = ant.Watch(ctx)
 
 users, err := db.Users.All(ctx)
 // SELECT ... FROM "users"

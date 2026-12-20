@@ -6,6 +6,8 @@ description: "Test Go code against a real database with ant: each test in a tran
 
 Test against a real database. ant has no in-memory fake: a fake accepts SQL the real server would refuse and hides what constraints, triggers and transactions do. PostgreSQL in a container starts in seconds.
 
+`anttest.Isolate` runs each test in a transaction that rolls back, and it also fails a test that [reads row by row (N+1) or joins several one-to-many relations at once](#n-plus-one-fails-the-test), so those show up in CI and not in production.
+
 ## Set up a database for tests
 
 Build the schema from your real migrations, so a broken migration fails a test before it reaches production.
@@ -14,23 +16,42 @@ Build the schema from your real migrations, so a broken migration fails a test b
 var shared *models.AppDB
 
 func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		fmt.Println("TEST_DATABASE_URL is not set: tests that need a database skip")
+
+		return m.Run()
+	}
+
 	ctx := context.Background()
 
-	db, err := ant.Open[models.AppDB](ctx, postgres.Dialect, os.Getenv("TEST_DATABASE_URL"))
+	db, err := ant.Open[models.AppDB](ctx, postgres.Dialect, dsn)
 	if err != nil {
-		log.Fatal(err)
+		log.Print(err)
+
+		return 1
 	}
+
+	defer db.Close()
 
 	// spot-next-line
 	if err := migrate.Up(ctx, db, migrate.Config{FS: migrations.Files}); err != nil {
-		log.Fatal(err)
+		log.Print(err)
+
+		return 1
 	}
 
 	shared = db
 
-	os.Exit(m.Run())
+	return m.Run()
 }
 ```
+
+`os.Exit` skips deferred calls, so `run` holds the `defer` and `TestMain` only exits with its result.
 
 For quick experiments, `db.EnsureCreated(ctx)` builds tables straight from the structs.
 
@@ -45,17 +66,21 @@ services:
 
 ### Skip when no database is set
 
-A test that needs the database skips itself when `TEST_DATABASE_URL` is empty, so `go test ./...` works anywhere:
+`TestMain` has no `*testing.T`, so it can't skip a test: `run` above leaves `shared` nil instead, and one helper skips each test that needs the database. `go test ./...` then works anywhere.
 
 ```go
-func TestNeedsDatabase(t *testing.T) {
-	if os.Getenv("TEST_DATABASE_URL") == "" {
+func testDB(t *testing.T) *models.AppDB {
+	t.Helper()
+
+	if shared == nil {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
+
+	return anttest.Isolate(t, shared)
 }
 ```
 
-A skipped test is not a passing test. Check the skip count in CI.
+A skipped test is not a passing test. Check the skip count in CI, and set `TEST_DATABASE_URL` there so none are skipped.
 
 ## Roll each test back
 
@@ -76,6 +101,104 @@ func TestSignup(t *testing.T) {
 Code that commits for real, such as through a second connection, doesn't see the test's writes, so a concurrency test needs a database of its own. An isolated context is one connection, so don't share it between goroutines.
 
 The isolated context tracks as the context you give it does, so a test that calls `SaveChanges` isolates a session: `anttest.Isolate(t, ant.Session(shared))`. The rollback forgets what the test's transaction began tracking, so a later test never saves an earlier one's rows.
+
+## N+1 fails the test {#n-plus-one-fails-the-test}
+
+Every statement a test runs through the `Isolate` context counts as one scope, and a warning from `ant.Diagnostics` fails the test. Two things warn: the same read running more than 10 times, which is what an N+1 loop looks like, and one query joining several one-to-many relations, which multiplies its rows.
+
+```go
+func TestProfiles(t *testing.T) {
+	db := anttest.Isolate(t, shared)
+
+	for _, id := range userIDs {
+		// spot-next-line
+		user, err := db.Users.Find(t.Context(), id) // 12 users: fails
+		_ = user
+		_ = err
+	}
+}
+```
+
+```text
+--- FAIL: TestProfiles
+    anttest: statement ran over 10 times, which looks like N+1: consider Include
+        sql: SELECT "users"."id", "users"."created_at", ... FROM "users" WHERE "users"."id" = $1 LIMIT $2
+        (anttest.NoDiagnostics() turns this check off)
+```
+
+The fix is usually `Include`, or `Where(ant.In(...))` for the whole batch. When a test reads row by row on purpose, such as one that checks every row of a fixture, switch the check off for that test, or move its limit:
+
+```go
+db := anttest.Isolate(t, shared, anttest.NoDiagnostics())
+
+db = anttest.Isolate(t, shared, anttest.Diagnostics(ant.Diagnostics{RepeatLimit: 50}))
+```
+
+{/*
+```go
+var userIDs []int64
+```
+*/}
+
+Inserting rows in a loop is not counted, only reads. Give `anttest.Diagnostics` an `Alert` to receive the warnings in place of failing the test. See [diagnostics](/tooling/diagnostics) for the same checks in an app.
+
+## What a real suite runs into {#what-a-real-suite-runs-into}
+
+**A failed statement in PostgreSQL aborts the transaction.** An `Isolate` test is one transaction. When a statement fails there, PostgreSQL refuses every later statement with `current transaction is aborted, commands ignored until end of transaction block`. A failed ant write, such as an `Insert` that breaks a unique constraint, takes a savepoint and recovers. A failed `ant.Raw` doesn't. To test an error, run the statement in a nested `Tx`, which is a savepoint that rolls back on error:
+
+```go
+func TestDuplicateEmail(t *testing.T) {
+	db := anttest.Isolate(t, shared)
+	ctx := t.Context()
+
+	// spot-start
+	err := db.Tx(ctx, func(tx *models.AppDB) error {
+		_, err := ant.Raw[models.User](tx, "SELECT nope FROM users").All(ctx)
+
+		return err
+	})
+	// spot-end
+	if err == nil {
+		t.Fatal("want an error")
+	}
+
+	// the test's transaction still works
+	if _, err := db.Users.Count(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+```
+
+**Parallel tests hold a connection each.** With `t.Parallel()`, every isolated test keeps one connection and its row locks until it ends. Two tests that insert the same unique value wait on each other's transaction, so give each a value of its own, which `NewFactory`'s number does. If the pool allows fewer connections than there are parallel tests, the rest wait for a free one, and a test that needs a second connection of its own, such as one using `shared` directly, can wait forever. Raise `shared.DB().SetMaxOpenConns`, or run those tests without `t.Parallel()`.
+
+**Test that the migrations match the models.** `migrate.Up` in `TestMain` proves the files run. It doesn't prove they describe your structs: a model field nobody wrote a migration for passes every test that doesn't touch it. After `Up`, run `drift`, which compares the migrated database with the models:
+
+```go
+func TestMigrationsMatchModels(t *testing.T) {
+	if shared == nil {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	var out strings.Builder
+
+	err := migrate.Run[models.AppDB](
+		t.Context(),
+		postgres.Dialect,
+		// spot-next-line
+		[]string{"drift", "--dsn", os.Getenv("TEST_DATABASE_URL")},
+		migrate.Config{FS: migrations.Files, Out: &out},
+	)
+	if errors.Is(err, migrate.ErrDrift) {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+```
+
+It fails with `ant: database differs from the models: 4 differences`, followed by the list, such as `create table users` or `add foreign key posts_user_id_fkey on posts`. Run it on a database where only `migrate.Up` ran, not one built by `EnsureCreated`. `migrate check` does the other half, the models against the snapshot, and needs no database: `go run ./cmd/migrate check` in CI. See [drift](/migrations/commands).
 
 ## Make entities with factories
 

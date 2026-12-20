@@ -29,6 +29,10 @@ go run ./cmd/migrate baseline 0002
 
 Keep a risky change in a file of its own on these databases, so a failure leaves one statement to check.
 
+## `It waited 5s for a lock`
+
+Another session holds the table, often a transaction left open, so `up` gave up and rolled the migration back, on PostgreSQL and SQL Server. Nothing is left to repair. End that session or wait for it, then run `up` again, or set a longer wait with `--lock-timeout 1m`. [A migration waits for a lock](/migrations/deploying#a-migration-waits-for-a-lock) has the options. On MySQL and MariaDB a migration has no limit unless you set one, and one that gives up runs outside a transaction, so see the previous heading.
+
 ## `applied migration was changed`
 
 A file that has already run was edited. Put it back and make the change in a new migration. If the edit changes nothing, such as a comment, run `repair`. Line endings don't count as an edit.

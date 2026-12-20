@@ -150,7 +150,7 @@ func (Article) Configure(b *ant.ModelBuilder[Article]) {
 }
 ```
 
-`.Concurrently()` builds an index added to an existing table without blocking writes. On PostgreSQL that cannot happen in a transaction, so the migration that holds it runs without one. The other databases ignore it.
+`.Concurrently()` builds an index added to an existing table without blocking writes. PostgreSQL can't do that in a transaction, so `diff` writes such indexes to a file of their own, `0003_<name>_indexes`, which runs without one, and the rest of the change stays in a transaction that rolls back whole. A plain index on a large table is a lock that blocks writes, and `diff` warns about it and names `Concurrently()` as the fix. The other databases ignore it. See [generated SQL](/migrations/generated-sql).
 
 Partial indexes are not available on MySQL and MariaDB, expression indexes not on MariaDB and SQL Server, and `Include` columns only on PostgreSQL and SQL Server. `diff` refuses what a database can't do with `schema.ErrUnsupported`, naming the reason, when it writes the file. [Databases](/reference/databases) has the matrix.
 

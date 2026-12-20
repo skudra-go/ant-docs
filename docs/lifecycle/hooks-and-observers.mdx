@@ -205,6 +205,10 @@ err := ant.Observe(db, ant.Observer[Member]{
 })
 ```
 
+### Observer or `Events.Saved`
+
+[`ant.Events`](/tooling/interceptors#follow-the-unit-of-work) has a `Saved` callback too, and it fires at a different time. `Saved` runs after `SaveChanges` wrote. Outside a transaction that is after the commit. Inside a `Tx` it is when `SaveChanges` returns, before the transaction commits, so a later rollback leaves it having announced a write that never stuck. Send an email, publish a message or clear a cache from an observer, which waits for the outermost commit. Use `Saved` to count or log saves.
+
 ### Limits
 
 - An observer runs in your process. If the process crashes between the commit and the call, it never runs. For anything that must not be lost, write an outbox row in the same transaction.

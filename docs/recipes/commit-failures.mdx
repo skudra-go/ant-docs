@@ -51,7 +51,7 @@ func transfer(ctx context.Context, tx *AppDB, key string) (*Entry, error) {
 }
 ```
 
-`First` returns `ant.ErrNotFound` when the key is new. Any other error is a real failure, so check `errors.Is(err, ant.ErrNotFound)` before inserting.
+`First` returns an error that matches `ant.ErrNotFound` when the key is new, so test it with `errors.Is`, not `==`. Any other error is a real failure, so check `errors.Is(err, ant.ErrNotFound)` before inserting.
 
 Two concurrent retries can both miss the key. The unique constraint stops the second insert; `ant.IsUniqueViolation(err)` tells you to read the first one's result.
 

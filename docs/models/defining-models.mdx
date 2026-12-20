@@ -1,6 +1,6 @@
 ---
 title: Defining models
-description: "Define Go structs as ant models: ant.Base for IDs and timestamps, how names become columns and tables, renaming them, and leaving fields out."
+description: "Define Go structs as ant models: ant.Base for IDs and timestamps, how Go names become tables and columns, renaming them, and leaving fields out."
 ---
 
 A model is a Go struct with no base type, tags or generated code. Exported fields are columns. List the model in your database struct to register it.
@@ -97,9 +97,17 @@ var note *Note
 | `type OrderItem` | table `order_items` |
 | `UserID` | column `user_id` |
 | `HTTPPort` | column `http_port` |
+| `MediaIDs` | column `media_ids` |
+| `IPv4Address` | column `ipv4_address` |
+| `OAuth2Token` | column `oauth2_token` |
+| `S3Bucket` | column `s3_bucket` |
 | `ID` | primary key `id` |
 
-Table names are plural. ant adds `s`, or `es` after `s`, `x`, `ch` and `sh`, and turns a consonant followed by `y` into `ies`. That gives `categories` for `Category`, and also `persons` for `Person` and `childs` for `Child`. Set `b.Table` when the result reads wrong.
+A plural `s` stays with its initialism (`IDs`, `URLs`), and so does the version letter in `IPv4`. A digit followed by a capital starts a word (`Base64URL` is `base64_url`). One name splits worse: an initialism followed by a word that starts with `s`, such as `URLIsValid`, becomes `urlis_valid`, so tag it with `ant:"column=url_is_valid"`.
+
+Table names are plural. ant adds `s`, or `es` after `s`, `x`, `ch` and `sh`, and turns a consonant followed by `y` into `ies`. A name that already ends in `s` after a consonant is kept: `Settings` is `settings`, `UserStats` is `user_stats`. One ending in `ss`, `us`, `is`, `as` or `os` gets `es`, so `Address` is `addresses` and `Status` is `statuses`. That gives `categories` for `Category`, and also `persons` for `Person` and `childs` for `Child`. Set `b.Table` when the result reads wrong.
+
+A generic model is named by its type and its type arguments without their packages: `Pair[string, models.User]` maps to `pair_string_users`. A default many-to-many pivot column and the `<Owner>ID` field a relation looks for use the same name.
 
 ## Rename a column or a table
 
@@ -107,7 +115,7 @@ A tag renames a column. `Configure` renames a table.
 
 ```go
 type Device struct {
-	ID   int64
+	ID int64
 	// spot-next-line
 	Name string `ant:"column=display_name"`
 }
@@ -124,8 +132,8 @@ A field tagged `ant:"-"` and any unexported field is not a column. ant never rea
 
 ```go
 type Session struct {
-	ID     int64
-	Token  string
+	ID    int64
+	Token string
 	// spot-start
 	Cached string `ant:"-"`
 	secret string
@@ -135,14 +143,14 @@ type Session struct {
 
 ## Change the naming rules
 
-`ant.WithNaming` replaces the conventions for every model. A nil function keeps the default for that part. A name set explicitly is kept.
+`ant.WithNaming` replaces the conventions for every model. Each function gets the Go name and the name ant would give, so a prefix keeps ant's snake case and plurals. A nil function keeps the default for that part. A name set explicitly is kept.
 
 ```go
 db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
 	// spot-start
 	ant.WithNaming(ant.Naming{
-		Table:  func(name string) string { return "tbl_" + name },
-		Column: func(name string) string { return "col_" + name },
+		Table:  func(_, defaultName string) string { return "tbl_" + defaultName },
+		Column: func(_, defaultName string) string { return "col_" + defaultName },
 	}),
 	// spot-end
 )

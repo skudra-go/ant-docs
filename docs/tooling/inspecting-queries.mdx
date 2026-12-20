@@ -83,7 +83,7 @@ titles, err := q.Join(&Posts.User).
 
 ## DryRun
 
-`ant.DryRun` runs your code in a transaction, returns every statement it ran, and rolls back. Sequences still move on, and anything the function does outside the database still happens.
+`ant.DryRun` runs your code in a transaction, returns every statement it ran, and rolls back. Sequences still move on, and anything the function does outside the database still happens. `DryRun` returns the function's error, joined with the rollback's if that failed too. When the function succeeds and the rollback fails, that error is the one you get, since nothing was undone.
 
 ```go
 // spot-start
