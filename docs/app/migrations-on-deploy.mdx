@@ -1,0 +1,97 @@
+---
+title: Migrations on deploy
+description: Generate, embed and apply ant migrations in a Go web service, at server start or as a separate deploy step, with several replicas and no down migrations.
+sidebar_label: Migrations on deploy
+---
+
+The schema has to match the binary that starts. This page shows how conduit generates its migrations, ships them inside the server binary, and applies them, and what to choose between applying on start and a step of its own. The tool itself is in [commands](/migrations/commands) and [deploying](/migrations/deploying).
+
+## Generate a migration
+
+conduit's `cmd/migrate` is three lines around `migrate.Main`, with the models and the folder:
+
+```go no-check
+func main() {
+	migrate.Main[models.DB](
+		postgres.Dialect,
+		migrate.Config{
+			Dir: "migrations",
+			DSN: database.DefaultDSN,
+		},
+	)
+}
+```
+
+After a change to a model, `diff` compares the structs with the snapshot saved by the last one and writes the next file:
+
+```bash
+go run ./cmd/migrate diff add_bio   # writes migrations/versions/0002_add_bio.up.sql
+git diff migrations                 # read the SQL
+```
+
+The file is plain SQL. Read it, edit it when the guess is wrong (a rename that looks like a drop and an add, a column that needs a backfill before `NOT NULL`), and commit it with the model change. `go run ./cmd/migrate check` fails when a struct changed without a migration, which makes a good CI step. `0001_init.up.sql` in conduit came from `diff init` on an empty database.
+
+## Embed the files
+
+`go:embed` puts the versions folder in the binary, so the server needs no files on disk in production:
+
+```go no-check
+package migrations
+
+import "embed"
+
+//go:embed all:versions
+var Files embed.FS
+```
+
+`all:` includes the snapshot file next to the SQL. The server calls `migrate.Up` with it:
+
+```go
+func migrateOnStart(ctx context.Context, db *AppDB) error {
+	// spot-next-line
+	err := migrate.Up(ctx, db, migrate.Config{FS: files})
+	if err != nil {
+		return fmt.Errorf("migrate: %w", err)
+	}
+
+	return nil
+}
+```
+
+{/*
+```go
+var files embed.FS
+```
+*/}
+
+`Up` applies what is pending, in order, each in its own transaction on PostgreSQL, and records it in the `ant_migrations` table. With nothing pending it does nothing, so calling it on every start is cheap.
+
+## On start, or a step of its own
+
+conduit applies on start, in `cmd/server/main.go`, before the server listens. That suits a small service: one thing to deploy, and the new code never runs against the old schema.
+
+A separate step, `go run ./cmd/migrate up` or the same command built into the image, runs before the new version rolls out, as a Kubernetes job or a compose service that exits. Choose it when:
+
+- the server's database user should not be allowed to change the schema,
+- a slow migration should not delay or time out a pod's readiness,
+- a failed migration should stop the deploy before any server changes.
+
+Either way, the old version keeps serving while the new schema is applied, so write a migration the old code can live with: add a nullable column first, deploy, and make it required in a later migration. `status --check` fails while anything waits, so it works as a gate after the step.
+
+## Several replicas start at once
+
+ant takes a lock around `Up`. One replica applies the migrations while the others wait, then find nothing left. PostgreSQL uses an advisory lock, MySQL and MariaDB `GET_LOCK`, SQL Server `sp_getapplock`, and SQLite a row with a lease. [Deploying](/migrations/deploying#at-startup) lists the details.
+
+The lock is a session lock, which a connection pooler in transaction mode such as PgBouncer loses. Give migrations a direct connection, or set `Config.NoLock` and make sure only one runs. A separate step avoids the question.
+
+## Fix forward
+
+ant has no down migrations. To undo a change, write a new migration that undoes it, and deploy it like any other. A file that has been applied is never edited: `up` compares its checksum and refuses to run when it changed, joined with `migrate.ErrChecksum`. For a deploy that must roll back the code, make each migration backward compatible with the previous release, so the old binary still works on the new schema.
+
+If a migration fails, the transaction rolls back and `up` stops. Fix the file, or add a new one, and run `up` again. [Troubleshooting](/migrations/troubleshooting) covers the cases that need `repair`.
+
+Tests use the same files: conduit's `TestMain` runs `migrate.Up` before the first test, see [testing handlers](/app/testing-handlers).
+
+## See it in conduit
+
+[`cmd/migrate/main.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/cmd/migrate/main.go), [`migrations/migrations.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/migrations/migrations.go), [`migrations/versions`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/migrations/versions), [`internal/database/database.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/database/database.go) and [`cmd/server/main.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/cmd/server/main.go).

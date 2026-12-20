@@ -5,7 +5,7 @@ sidebar_label: Introduction
 hide_title: true
 hide_table_of_contents: true
 pagination_next: quick-start
-description: ant is a typed Go ORM. Models are plain structs, queries are checked by the compiler, and there is no code generation.
+description: ant is a typed Go ORM with compile-time checked columns without code generation. Type-safe queries like ent and sqlc, with plain Go structs.
 ---
 
 import Hero, {Routes, Route} from '@site/src/components/Hero';
@@ -14,7 +14,33 @@ import Hero, {Routes, Route} from '@site/src/components/Hero';
 
 ## Overview
 
-Columns are field pointers, not strings, so the compiler checks them. Renaming a field renames it in every query.
+Type-safe queries like ent and sqlc, with plain Go structs and no code generation. Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query.
+
+Coming from GORM, ent, sqlc, Bun or sqlx: [GORM](/guides/migrating-from-gorm), [ent](/guides/migrating-from-ent), [sqlc](/guides/migrating-from-sqlc), [Bun](/guides/migrating-from-bun), [sqlx](/guides/migrating-from-sqlx). To choose between them, read [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc).
+
+## Try it first, no project needed
+
+Run the hello example straight from its module. It saves a user with two posts on SQLite, reads them back and updates one column.
+
+```bash
+go run github.com/skudra-go/ant-examples/examples/hello@latest
+```
+
+```text
+Created Alice
+Alice is 30 and has 2 posts
+Happy birthday, Alice
+
+Next: the quick start at https://skudra.net/quick-start
+Start a project from this example:
+  go run golang.org/x/tools/cmd/gonew@latest github.com/skudra-go/ant-examples/examples/hello example.com/myapp
+  cd myapp
+  go run .
+```
+
+It needs Go 1.27 or later. The first run takes about 30 seconds, mostly compiling the SQLite driver. Later runs take under a second.
+
+## How it looks
 
 <CollapsibleCode title="models.go" note="User, Post, AppDB">
 

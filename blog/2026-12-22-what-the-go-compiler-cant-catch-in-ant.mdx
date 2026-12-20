@@ -1,0 +1,214 @@
+---
+slug: what-the-go-compiler-cant-catch-in-ant
+title: "What the Go compiler still can't catch in ant, and how antvet does"
+description: "Field pointers give ant typed columns, but a field of the wrong model or of an ordinary variable still compiles. Four designs I tried to make the Go compiler catch it, why each failed, and the go vet analyzer that does."
+authors: [borderss]
+tags: [go, generics, design]
+keywords: [go orm, golang orm, go vet analyzer, go tool directive, golangci-lint plugin, type-safe sql, go generic methods, ent, sqlc]
+draft: true
+---
+
+{/* Publish after tools/antvet/v0.1.0 is tagged and ant v0.9.0 ships the new error texts. */}
+
+In ant, `&Users.Age` is a `*int`, so the compiler knows the column's type and that `Age` exists. [The first post](/blog/field-pointers-as-column-names) covered that. What it also said, near the end, is that some mistakes still compile. I wanted to see how far I could push those into the type checker before accepting that they can't go there.
+
+This post covers the two mistakes that compile, what ant does about them at run time, four designs I tried to catch them at compile time and why I rejected each, and what catches them today: a `go vet` analyzer called antvet. The decision behind it is [decision 232](https://github.com/skudra-go/ant/blob/main/docs/decisions/232-probe-mistakes-are-caught-by-antvet-not-the-compiler.md).
+
+{/* truncate */}
+
+## The mistakes that compile
+
+A condition takes a field pointer. Two kinds of pointer are wrong, and both are valid Go:
+
+```go no-check
+// A field of another model's probe.
+db.Users.Where(ant.Gt(&Posts.Views, 3))
+
+// A field of an ordinary variable, not of the probe.
+var u User
+db.Users.Where(ant.Gt(&u.Age, 18))
+```
+
+The first asks for `posts.views` in a query of `User`. The second has the right type and the right field name, but `&u.Age` is an address inside a variable ant never saw. ant finds a column by subtracting the probe's start address from the pointer ([how a probe is resolved](/models/field-probes#how-a-probe-is-resolved)), and `&u.Age` is not inside the probe.
+
+A third mistake is a field that is not a column, such as a relation (`ant.IsNull(&Posts.User)`). ant reports that one with `ant.ErrNotColumn`, also at run time.
+
+The reason the compiler can't help is in the type. `&Users.Age` has type `*int`. The `User` is gone before the call, so nothing typed can relate the pointer back to the model:
+
+```go no-check
+func Gt[V cmp.Ordered](field *V, v V) Cond
+```
+
+`V` is `int`. There is no `T` to compare with the query's `T`.
+
+## What ant does at run time
+
+Both mistakes fail at the query's terminal call (`All`, `First`, `Count`, and so on) with a sentinel error you can match with `errors.Is`: `ant.ErrNotProbe` for the variable's field, `ant.ErrWrongModel` for the other model's. Until now the text was close to the bare sentinel, which is hard to act on when a chain has twenty conditions.
+
+From v0.9.0 the error names the call, what it got and what to write instead ([decision 231](https://github.com/skudra-go/ant/blob/main/docs/decisions/231-probe-errors-name-the-call-and-the-fix.md)):
+
+```text
+ant: pointer is not a field of a probe from ant.Fields: ant.Gt got a *int;
+pass a field of a probe from ant.Fields[User](), not a field of a local variable or a copy
+```
+
+For a field of the wrong model, the error says which clause used it and offers the two fixes that make sense:
+
+```text
+ant: field belongs to a model outside this query: Where uses Post.Views in a query of User;
+use a field of ant.Fields[User](), or join Post (Join, JoinOn) to read its columns
+```
+
+The sentinel still leads the text unchanged, so `errors.Is` and `ant.KindOf` work as before. The happy path pays nothing: the function name comes from `runtime.Callers`, which only runs when an error is being built.
+
+I did not make ant guess the field. For a pointer that is not from a probe, ant knows the type and nothing else, and two `int` fields can't be told apart. A "did you mean `&Users.Age`?" would be wrong about as often as it was right.
+
+That makes the mistake easy to fix once you see it. It is still found when the query runs, which in a code path nobody exercises in tests means in production.
+
+## Four designs to move it to compile time
+
+Each of these was a small program compiled with Go 1.27.3, with no database, only the shape of ant's API, to see what the type checker accepts. They are summarised in decision 232. The shared setup:
+
+```go no-check
+type User struct{ ID, Age int }
+type Post struct{ ID, UserID, Views int }
+
+var (
+	Users = mini.Fields[User]()
+	Posts = mini.Fields[Post]()
+)
+```
+
+### 1. A closure that receives the probe
+
+If ant hands the probe to the caller, the caller never touches a global:
+
+```go no-check
+users.WhereF(func(u *User) mini.Cond { return mini.Gt(&u.Age, 18) })
+```
+
+This compiles, and a closure with the wrong parameter type is a compile error:
+
+```go no-check
+// Compile error: the closure takes *Post, the query's model is User.
+users.WhereF(func(p *Post) mini.Cond { return mini.Gt(&p.Views, 3) })
+```
+
+But that is a mistake nobody makes. The two that people do make still compile inside the closure:
+
+```go no-check
+// Still compiles: another model's probe, captured from outside.
+users.WhereF(func(u *User) mini.Cond { return mini.Gt(&Posts.Views, 3) })
+
+// Still compiles: a field of a local value.
+var local User
+users.WhereF(func(u *User) mini.Cond { return mini.Gt(&local.Age, 18) })
+```
+
+It catches the mistake I wasn't worried about, keeps the ones I was, and costs a second way to write every condition plus a closure on every call. Subqueries that name an outer model would need closures inside closures. Rejected.
+
+### 2. Conditions that carry the model
+
+If the condition's type had a `T`, `Where` could demand the same `T` as the query:
+
+```go no-check
+func GtOf[T any, V cmp.Ordered](field *V, v V) CondOf[T]
+```
+
+The compiler can't infer `T` from a `*int`:
+
+```go no-check
+_ = mini.GtOf(&Users.Age, 18) // cannot infer T
+```
+
+So the caller writes it, `GtOf[User](&Posts.Views, 3)`, and the mistake moves into the type argument, where it compiles just as well. I tried inferring `T` from a second argument:
+
+```go no-check
+mini.GtCol(mini.Col(Users, &Posts.Views), 3)
+```
+
+It infers, and it also compiles with the wrong field, because nothing ties `Posts.Views` to `Users`. It would also tie each condition to one model, and [subqueries that read an outer column](/tooling/antvet#subqueries-may-name-the-outer-model) are valid code today. Rejected.
+
+### 3. Go 1.27 generic methods
+
+This is the feature the first post leans on, so I looked at whether it goes further. A generic method on the query:
+
+```go no-check
+func (q Query[T]) WhereGt[V cmp.Ordered](field *V, v V) Query[T]
+```
+
+It compiles on Go 1.27. But `field` is still a `*V`, so the model is erased exactly as in a function. The only way to keep `T` is to take a function that selects the field from a typed probe:
+
+```go no-check
+u := mini.ProbeOf[User]()
+
+u.Gt(func(u *User) *int { return &u.Age }, 18)
+
+// Still compiles, and the closure ignores its argument.
+u.Gt(func(*User) *int { return &Posts.Views }, 3)
+```
+
+That is design 1 again, one level down, with the same hole. Generic methods are what let ant's chains type-check, as the first post shows, but they do not carry a model through a field pointer.
+
+### 4. Language proposals, and generated or distinct field types
+
+The proposal that would solve it is [golang/go#83801](https://github.com/golang/go/issues/83801), a compile-time `reflect.Descriptor[T]` so that `User.Age` keeps its model. It is open and under language-change review. [#51259](https://github.com/golang/go/issues/51259) (struct members in constraints) is on hold and would not keep the model either, and [#48522](https://github.com/golang/go/issues/48522) (fields shared by a type set) is closed. I can't build on any of them.
+
+What does work today is giving each field its own type, or generating accessors. Both carry the model, and both mean models stop being plain structs or need a code generator. Those are the two things ant exists to avoid, and ent and Jet make the other trade.
+
+So I kept the one way to write a condition, `ant.Gt(&Users.Age, 18)`, and the docs say plainly that the compiler checks the column's type and name and not its model.
+
+## What antvet checks
+
+With the compiler out, static analysis is what is left. [antvet](/tooling/antvet) is a `go/analysis` analyzer that follows probes across packages and reports at the source line, before any test runs:
+
+```text
+main.go:31:13: ant.Gt needs a field of a probe from ant.Fields, not of an ordinary variable
+main.go:32:24: condition on User in a query of Post
+main.go:33:19: OrderBy on a field of User in a query of Post
+main.go:34:21: Find key is string, and User has a key of type int64
+```
+
+It reads conditions, ordering, grouping, columns, includes and updates, and it follows a query built up in a variable through every `q = q.Where(...)`, judging it where it runs. It also checks a `Find` key against the model's real key type, and it flags a change saved through a context that did not load it. [What it reports](/tooling/antvet#what-it-reports) has the full list.
+
+When a field pointer comes from an ordinary variable and exactly one probe of its model is in sight, the report carries a fix that swaps in the probe, so `&u.Age` becomes `&Users.Age`. `golangci-lint run --fix` applies it.
+
+### Set it up
+
+With Go 1.24 or later, two commands. The first adds antvet to your module with a `tool` directive in `go.mod`; the second runs it:
+
+```sh
+go get -tool github.com/skudra-go/ant/tools/antvet/cmd/antvet@v0.1.0
+go vet -vettool="$(go tool -n antvet)" ./...
+```
+
+The `tool` line pins the version, so everyone who builds the module runs the same antvet. In PowerShell, quote the whole flag: `go vet "-vettool=$(go tool -n antvet)" ./...`. `go vet` exits with 1 when antvet reports, so the same line fails a CI build.
+
+For editors, I checked what is available. gopls can't load third-party analyzers, so antvet won't show up through gopls alone. `go test` runs a fixed subset of vet checks that does not include antvet. golangci-lint can load it as a module plugin, and editors that run golangci-lint on save (VS Code's Go extension, GoLand) show the reports as squiggles. That is the closest thing to a compile error available, and it needs a custom golangci-lint build. [The setup page](/tooling/antvet#set-it-up) has the `.custom-gcl.yml`, the editor settings and a GitHub Action.
+
+{/* TODO(Alberts): did antvet find anything in your own code or in the examples when you first ran it? Say what, if so. */}
+
+## Where it falls short
+
+- **It is a separate tool.** The compiler runs on every build, and antvet runs only where you set it up. A project that never adds the `go vet` line, or never builds `custom-gcl`, finds these mistakes at run time, with the better error text.
+- **It is not in `go test`, and not in gopls.** The golangci-lint route needs a custom binary, and `custom-gcl` has to be rebuilt when either version changes.
+- **It can't follow everything.** It judges a query only where it runs. A query passed to a function of your own, returned, stored in a struct field or taken by address is not judged, because the code that receives it may use it where a condition on another model is valid. A parameter, a named result and a package variable aren't followed either. A field reached through a pointer in a struct, `&holder.U.Age`, is not judged, and strings in `ant.Raw` are not read. Where it can't tell, it says nothing, so a quiet run does not prove a clean query.
+- **The fix is a guess.** It is offered only when exactly one probe of the model is in sight, and it leaves an unused variable for you to delete.
+- **ent and sqlc don't have this class of mistake.** Their generated code makes the model part of every type, so these mistakes don't compile. That is a real advantage, and it comes with a generator step and a schema in their DSL or in SQL files. I chose the other side of that trade. If a build-time guarantee with no extra tooling matters more to you than plain structs, they are the better pick.
+
+I'd revisit all of this if [#83801](https://github.com/golang/go/issues/83801) or something like it lands. A descriptor that keeps the model would let ant check it in the type system, and antvet could shrink to the checks that need source.
+
+{/* TODO(Alberts): your opinion on whether run-time errors plus an optional vet pass is enough, or whether this should have been a reason to pick codegen. */}
+
+## Try ant
+
+- [Quick start](/quick-start)
+- [antvet](/tooling/antvet)
+- [GitHub](https://github.com/skudra-go/ant)
+- [ant-examples](https://github.com/skudra-go/ant-examples)
+
+## What I'd like to hear
+
+- If you run antvet on an existing codebase, what does it report that surprised you, and what did it miss?
+- Would you add a `go vet` line to CI for this, or does it have to show up in the editor to be useful?
+- Is there a design for carrying the model through a field pointer that I missed? Open an [issue](https://github.com/skudra-go/ant/issues) or start a [discussion](https://github.com/skudra-go/ant/discussions).

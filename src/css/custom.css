@@ -965,6 +965,17 @@ button[class*='announcementBarClose_']:hover {
   gap: 0.6rem;
 }
 
+.hero-ant__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.hero-ant__badges img {
+  display: block;
+}
+
 .hero-ant__status a {
   color: inherit;
   text-decoration: underline;
@@ -2193,6 +2204,11 @@ html[data-theme='dark'] .catch__mark path {
   border-radius: 2px;
   background: var(--catch-dash);
   vertical-align: middle;
+}
+
+.catch__na {
+  color: var(--ifm-color-emphasis-600);
+  font-size: 0.8em;
 }
 
 .verdict__legend .catch__mark {

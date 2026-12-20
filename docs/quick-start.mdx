@@ -11,6 +11,28 @@ A small program that saves a user with two posts, loads them back and updates on
 
 Pick your database. SQLite needs nothing but Go, and the other four run in Docker. The five versions differ only in the driver they import and how they connect. [Databases](/reference/databases) lists what each one lacks.
 
+## Try it first, no project needed
+
+Run the hello example straight from its module. It saves a user with two posts on SQLite, reads them back and updates one column.
+
+```bash
+go run github.com/skudra-go/ant-examples/examples/hello@latest
+```
+
+```text
+Created Alice
+Alice is 30 and has 2 posts
+Happy birthday, Alice
+
+Next: the quick start at https://skudra.net/quick-start
+Start a project from this example:
+  go run golang.org/x/tools/cmd/gonew@latest github.com/skudra-go/ant-examples/examples/hello example.com/myapp
+  cd myapp
+  go run .
+```
+
+It needs Go 1.27 or later. The first run takes about 30 seconds, mostly compiling the SQLite driver. Later runs take under a second.
+
 ## Set up
 
 <Tabs groupId="database" queryString>
@@ -1031,6 +1053,10 @@ docker rm -f hello-db
 - [Concepts](/concepts): the ideas behind the program above.
 - [Migrations](/migrations/overview): replace `EnsureCreated` with SQL files you review.
 - [Example projects](https://github.com/skudra-go/ant-examples): this program, a blog API, an audit service and a ledger.
+- [Migration guides](/guides/migrating-from-gorm): coming from GORM, [ent](/guides/migrating-from-ent), [sqlc](/guides/migrating-from-sqlc), [Bun](/guides/migrating-from-bun) or [sqlx](/guides/migrating-from-sqlx). [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc) compares them.
 - [AI assistants](/tooling/ai-assistants): give Claude, Codex, Cursor or Copilot the docs, so they write ant and not GORM.
+- [Set up antvet](/tooling/antvet#set-it-up): catch a field of the wrong model or a wrong key type before the code runs.
+
+From v0.9.0 the core query API changes only by addition until v2, as [Before 1.0](/reference/compatibility#before-10) explains.
 
 <StarBox text="It worked? Star ant on GitHub, or open an issue if it didn't." next={{to: 'https://github.com/skudra-go/ant/issues/new/choose', label: 'Open an issue'}} />

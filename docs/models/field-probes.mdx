@@ -119,7 +119,7 @@ An offset is not unique: `&Users.Base` and `&Users.ID` share an address because 
 
 ## Mistakes the compiler can't see
 
-A condition doesn't carry its model's type, so these compile and fail when the query runs. [antvet](/tooling/antvet) flags them earlier.
+A condition doesn't carry its model's type, so these compile and fail when the query runs. [antvet](/tooling/antvet) flags them earlier; [set it up](/tooling/antvet#set-it-up) to see them in your editor and CI.
 
 ```go
 age := 18
@@ -136,11 +136,11 @@ errors.Is(err, ant.ErrNotColumn) // true: a relation is not a column
 // spot-end
 ```
 
-The error names the field, so a long chain of conditions shows which one is wrong:
+The error names the call, the field and the fix, so a long chain of conditions shows which one is wrong:
 
 ```text
-ant: field belongs to a model outside this query: User.Age in a query of Post
-ant: field is a relation, not a column: Post.User
+ant: field belongs to a model outside this query: Where uses User.Age in a query of Post; use a field of ant.Fields[Post](), or join User (Join, JoinOn) to read its columns
+ant: field is a relation, not a column: Post.User is a relation, and ant.IsNull needs a column; compare a column, or use ant.HasOne on Post.User
 ```
 
 A few cases name only the model, as in `User in a query of Post`: `Has` with another model's relation, the source of an `ant.Into`, and a column a subquery reads from outside it.

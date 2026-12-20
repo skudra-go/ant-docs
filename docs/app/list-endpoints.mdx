@@ -1,0 +1,133 @@
+---
+title: List endpoints
+description: Build a Go list endpoint with optional filters, sorting from an allowlist, and offset paging with Limit, Offset and Count, and when to use Page or After.
+---
+
+A list endpoint reads filters, a sort and a page from the query string, and each of them is input from a stranger. Filters become conditions, the sort comes from an allowlist, and the page size has a cap.
+
+## Read the page
+
+```go
+type paging struct {
+	limit  int
+	offset int
+}
+
+const (
+	defaultLimit = 20
+	maxLimit     = 100
+)
+
+func pagingOf(r *http.Request) (paging, error) {
+	page := paging{limit: defaultLimit}
+	query := r.URL.Query()
+
+	// spot-start
+	if value := query.Get("limit"); value != "" {
+		limit, err := strconv.Atoi(value)
+		if err != nil || limit < 1 {
+			return page, errors.New("limit must be a positive integer")
+		}
+
+		page.limit = min(limit, maxLimit)
+	}
+
+	if value := query.Get("offset"); value != "" {
+		offset, err := strconv.Atoi(value)
+		if err != nil || offset < 0 {
+			return page, errors.New("offset must be zero or a positive integer")
+		}
+
+		page.offset = offset
+	}
+	// spot-end
+
+	return page, nil
+}
+```
+
+A limit above the cap is lowered, not refused. A limit of 0 or less, a negative offset and text are errors, since `Limit(-1)` has no meaning to the client. Conduit answers 422 with the field; a 400 is as good if your API says so.
+
+## Filters, sort and page
+
+Each filter that is present adds a condition, and `Where` joins them with AND. Filtering by a relation uses `ant.Has`, which reads as "has a post with this title" and matches a user once however many posts match. It is a condition, not a join, so no row repeats.
+
+```go
+func listUsers(w http.ResponseWriter, r *http.Request) error {
+	query := r.URL.Query()
+
+	var conds []ant.Cond
+
+	if email := query.Get("email"); email != "" {
+		conds = append(conds, ant.Eq(&Users.Email, email))
+	}
+
+	// spot-start
+	if title := query.Get("post"); title != "" {
+		conds = append(conds, ant.Has(&Users.Posts, ant.Eq(&Posts.Title, title)))
+	}
+	// spot-end
+
+	sorts := map[string]ant.FieldRef{
+		"name": ant.F(&Users.Name),
+		"age":  ant.F(&Users.Age),
+	}
+
+	order := sorts["name"].Asc()
+
+	if key := query.Get("sort"); key != "" {
+		field, ok := sorts[key]
+		if !ok {
+			http.Error(w, "unknown sort key", http.StatusBadRequest)
+
+			return nil
+		}
+
+		order = field.Asc()
+	}
+
+	page, err := pagingOf(r)
+	if err != nil {
+		return err
+	}
+
+	total, err := db.Users.Where(conds...).Count(r.Context())
+	if err != nil {
+		return err
+	}
+
+	users, err := db.Users.
+		Where(conds...).
+		Order(order, ant.F(&Users.ID).Asc()).
+		Limit(page.limit).
+		Offset(page.offset).
+		All(r.Context())
+	if err != nil {
+		return err
+	}
+
+	return json.NewEncoder(w).Encode(map[string]any{"users": users, "usersCount": total})
+}
+```
+
+```sql
+SELECT COUNT(*) FROM "users"
+WHERE EXISTS (SELECT 1 FROM "posts" AS "ant_related"
+  WHERE "ant_related"."user_id" = "users"."id" AND ("ant_related"."title" = $1))
+
+SELECT ... FROM "users"
+WHERE EXISTS (SELECT 1 FROM "posts" AS "ant_related"
+  WHERE "ant_related"."user_id" = "users"."id" AND ("ant_related"."title" = $1))
+ORDER BY "users"."name", "users"."id" LIMIT $2 OFFSET $3
+```
+
+- The sort key is looked up in a map of probes. The raw string never reaches the query. A name that isn't in the map is a 400, so check the lookup's second value rather than use the zero `FieldRef` it returns.
+- The order ends on the ID. Without a unique tie-breaker, rows with equal names can appear on two pages or on none. Conduit's `newestFirst` scope does the same with `CreatedAt` and `ID`.
+- `Count` runs with the same conditions and no limit, so `usersCount` is the number of matches, not the page size.
+- A filter that takes a list, such as the authors a user follows, uses `ant.In(&Posts.UserID, ids...)`. With no values it matches no row, which is what "follows nobody" should show.
+
+## Offset, Page or After
+
+Conduit uses `Limit` and `Offset` because the RealWorld contract is `?limit=&offset=`, and a client that sends `offset=40` can't give a page number or a cursor. If you design the API, use [`Page`](/queries/ordering-and-paging#numbered-pages) for numbered pages with a total, or [`After`](/queries/ordering-and-paging#cursors-for-infinite-scroll) for a cursor. A cursor stays cheap on a long list and doesn't skip or repeat rows when new ones arrive, which a deep offset does.
+
+See it in conduit: [internal/httpapi/queries.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/queries.go), [internal/httpapi/articles.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/articles.go) (`articleList`, `listArticles`, `feed`)
