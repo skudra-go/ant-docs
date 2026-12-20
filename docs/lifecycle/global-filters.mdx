@@ -145,7 +145,7 @@ Search for `IgnoreFilters` in code review: it is how rows leak across tenants.
 
 ## See the SQL with a context
 
-`ToSQL` has no context, so it shows a query without filters. `ToSQLContext` runs the filters:
+`ToSQL` takes no context, so it runs the filters with an empty one: a filter that always gives the same condition shows up, and one that needs a tenant returns its error, as `tenant` above does. `ToSQLContext` gives the filters your context:
 
 ```go
 text, args, err := db.Docs.Query().ToSQLContext(one)

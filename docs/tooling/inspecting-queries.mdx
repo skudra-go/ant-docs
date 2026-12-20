@@ -16,7 +16,7 @@ text, args, err := db.Users.Where(ant.Gt(&Users.Age, 18)).OrderBy(&Users.Name).L
 SELECT "users"."id", ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name" LIMIT $2
 ```
 
-`args` is `[18 5]`. `ToSQLContext` applies [global filters](/lifecycle/global-filters) from a context. `UpdateSQL` and `DeleteSQL` do the same for writes.
+`args` is `[18 5]`. [Global filters](/lifecycle/global-filters) see an empty context here. `ToSQLContext` gives them yours, and so do `UpdateSQL` and `DeleteSQL`, which show a write.
 
 A [join](/queries/joins) and a [projection](/queries/projections) have `ToSQL` and `ToSQLContext` too. A join's is the `SELECT` its `Select` runs, with every column of every model, and a projection's is what its `All` runs.
 
