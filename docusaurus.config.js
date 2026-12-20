@@ -99,7 +99,7 @@ const config = {
           ],
         },
         theme: {
-          customCss: './src/css/custom.css',
+          customCss: ['./src/css/custom.css', './src/css/demo.css'],
         },
       }),
     ],

@@ -1,0 +1,694 @@
+/* The demo on the home page (src/components/AntDemo), and TryIt, which links to it.
+   The frame follows the colour mode. Code and output sit on the dark stage, like every
+   other code block. Panes have fixed heights, so nothing moves while it plays. */
+
+.demo {
+  border: 1px solid var(--ant-line);
+  border-radius: 12px;
+  margin: 1.4rem 0 2rem;
+  overflow: hidden;
+}
+
+.demo button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.demo button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.demo button:focus-visible,
+.demo [tabindex='0']:focus-visible {
+  outline: 2px solid var(--ant-accent);
+  outline-offset: -2px;
+}
+
+.demo__editor:focus-visible,
+.demo__output:focus-visible {
+  outline-color: var(--ant-spot);
+}
+
+/* Title bar and scenario tabs */
+
+.demo__bar {
+  align-items: center;
+  background: var(--ant-raised);
+  border-bottom: 1px solid var(--ant-line);
+  display: flex;
+  min-height: 2.9rem;
+}
+
+.demo__dots {
+  background: radial-gradient(circle, var(--ant-ink-faint) 4.5px, transparent 5px) 0 50% / 16px 12px repeat-x;
+  flex: none;
+  height: 12px;
+  margin: 0 0.5rem 0 1rem;
+  opacity: 0.4;
+  width: 48px;
+}
+
+.demo__title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.5rem 0.6rem;
+}
+
+.demo__tabs {
+  align-self: stretch;
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.demo__tabs button {
+  border-bottom: 2px solid transparent;
+  color: var(--ant-ink-soft);
+  font-size: 0.9rem;
+  font-weight: 550;
+  padding: 0 0.9rem;
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 5rem);
+  white-space: nowrap;
+}
+
+.demo__tabs button:hover {
+  color: var(--ant-ink);
+}
+
+.demo__tabs button[aria-selected='true'] {
+  background: var(--ant-paper);
+  border-bottom-color: var(--ant-accent);
+  color: var(--ant-ink);
+}
+
+/* Actions, and play, step and reset */
+
+.demo__actions {
+  align-items: center;
+  border-bottom: 1px solid var(--ant-line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.demo__actions > button {
+  border: 1.5px solid var(--ant-line);
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 550;
+  padding: 0.24rem 0.8rem;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.demo__actions > button:hover {
+  border-color: var(--ant-lavender);
+}
+
+.demo__actions > button[aria-pressed='true'] {
+  background: var(--ant-lavender-soft);
+  border-color: var(--ant-accent);
+}
+
+/* The button that starts a scenario is the one to press first. */
+.demo__actions > button:not([aria-pressed]) {
+  background: var(--ant-ink);
+  border-color: var(--ant-ink);
+  color: var(--ant-paper);
+}
+
+.demo__actions > button:not([aria-pressed]):hover {
+  background: var(--ant-accent);
+  border-color: var(--ant-accent);
+}
+
+.demo__controls {
+  color: var(--ant-ink-soft);
+  display: flex;
+  font-size: 0.82rem;
+  margin-left: auto;
+}
+
+.demo__controls button {
+  border-radius: 6px;
+  padding: 0.25rem 0.55rem;
+}
+
+.demo__controls button:first-child {
+  min-width: 3.4rem;
+}
+
+.demo__controls button:not(:disabled):hover {
+  background: var(--ant-raised);
+  color: var(--ant-ink);
+}
+
+/* File tree and editor */
+
+.demo__work {
+  display: grid;
+  grid-template-columns: 14.5rem minmax(0, 1fr);
+  height: 20.5rem;
+}
+
+/* Both rows scroll to the current item, measured from the row itself. */
+.demo__files,
+.demo__steps {
+  position: relative;
+}
+
+.demo__files {
+  background: var(--ant-raised);
+  font-size: 0.78rem;
+  list-style: none;
+  margin: 0;
+  overflow: auto;
+  padding: 0.6rem 0.4rem;
+}
+
+.demo .demo__files li + li,
+.demo .demo__steps li + li {
+  margin-top: 0;
+}
+
+.demo__folder {
+  color: var(--ant-ink-faint);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.72rem;
+  padding: 0.35rem 0.5rem 0.1rem;
+}
+
+.demo button.demo__file {
+  align-items: center;
+  border-radius: 6px;
+  color: var(--ant-ink-soft);
+  display: flex;
+  font-family: var(--ifm-font-family-monospace);
+  gap: 0.4rem;
+  padding: 0.22rem 0.5rem;
+  text-align: left;
+  width: 100%;
+}
+
+.demo button.demo__file.is-nested {
+  padding-left: 1.2rem;
+}
+
+.demo button.demo__file:hover {
+  color: var(--ant-ink);
+}
+
+.demo button.demo__file[aria-current] {
+  background: var(--ant-lavender-soft);
+  color: var(--ant-ink);
+  font-weight: 600;
+}
+
+.demo__file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo__badge {
+  border-radius: 4px;
+  flex: none;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  margin-left: auto;
+  padding: 0.2rem 0.3rem;
+}
+
+.demo__badge--mod {
+  background: var(--verdict-meh-bg);
+  color: var(--verdict-meh-ink);
+}
+
+.demo__badge--new {
+  background: var(--verdict-good-bg);
+  color: var(--verdict-good-ink);
+}
+
+.demo__badge--err {
+  background: var(--verdict-bad-bg);
+  color: var(--verdict-bad-ink);
+}
+
+.demo__editor {
+  background: var(--ant-stage);
+  overflow: auto;
+  position: relative;
+}
+
+.demo__editor pre {
+  background: transparent;
+  border-radius: 0;
+  color: var(--ant-stage-ink);
+  counter-reset: line;
+  font-size: 0.8rem;
+  line-height: 1.65;
+  margin: 0;
+  overflow: visible;
+  padding: 0.7rem 0;
+  tab-size: 4;
+  width: max-content;
+  min-width: 100%;
+}
+
+.demo__editor code {
+  background: transparent;
+  display: block;
+  font-size: inherit;
+  padding: 0;
+}
+
+.demo__line {
+  border-left: 3px solid transparent;
+  counter-increment: line;
+  display: block;
+  /* Room for the number, as padding: tab stops are counted from where it ends. */
+  padding-left: 3.4rem;
+  padding-right: 1.2rem;
+  position: relative;
+}
+
+.demo__line::before {
+  color: var(--ant-stage-dim);
+  content: counter(line);
+  left: 0;
+  position: absolute;
+  text-align: right;
+  width: 2.1rem;
+}
+
+.demo__line.is-spot {
+  background: rgb(196 181 253 / 13%);
+  border-left-color: var(--ant-spot);
+}
+
+.demo__line.is-added {
+  background: rgb(63 207 125 / 14%);
+  border-left-color: #3fcf7d;
+}
+
+.demo__line.is-warned {
+  background: rgb(240 180 41 / 13%);
+  border-left-color: #f0b429;
+}
+
+.demo__line.is-error {
+  background: rgb(255 125 156 / 12%);
+  border-left-color: var(--ant-pain);
+}
+
+.demo__squiggle {
+  text-decoration: underline wavy var(--ant-pain);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+/* The message an editor shows on hover, under the line it is about. */
+.demo__problem {
+  background: #3a1a28;
+  border: 1px solid var(--ant-pain);
+  border-radius: 6px;
+  color: #ffd9e2;
+  display: block;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  margin: 0.25rem 1rem 0.4rem 5.6rem;
+  padding: 0.3rem 0.6rem;
+  width: fit-content;
+}
+
+/* Steps: numbered stops, joined by the trail the sidebar uses */
+
+.demo__steps {
+  border-top: 1px solid var(--ant-line);
+  counter-reset: step;
+  display: flex;
+  list-style: none;
+  margin: 0;
+  overflow-x: auto;
+  padding: 0.7rem 0.6rem 0.2rem;
+  scrollbar-width: none;
+}
+
+.demo__steps li {
+  align-items: center;
+  color: var(--ant-ink-faint);
+  counter-increment: step;
+  display: flex;
+  margin: 0;
+}
+
+.demo__steps li + li::before {
+  background: repeating-linear-gradient(90deg, var(--ant-ink-faint) 0 4px, transparent 4px 8px);
+  content: '';
+  flex: none;
+  height: 1.5px;
+  opacity: 0.5;
+  width: 1.4rem;
+}
+
+.demo__steps button {
+  align-items: center;
+  border-radius: 999px;
+  display: flex;
+  font-size: 0.83rem;
+  font-weight: 550;
+  gap: 0.4rem;
+  padding: 0.2rem 0.55rem 0.2rem 0.25rem;
+  white-space: nowrap;
+}
+
+.demo__steps button::before {
+  align-items: center;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  content: counter(step);
+  display: flex;
+  flex: none;
+  font-size: 0.7rem;
+  height: 1.35rem;
+  justify-content: center;
+  width: 1.35rem;
+}
+
+.demo__steps button:hover {
+  color: var(--ant-ink);
+}
+
+.demo__steps .is-done {
+  color: var(--ant-ink-soft);
+}
+
+.demo__steps .is-now button {
+  background: var(--ant-lavender-soft);
+  color: var(--ant-ink);
+}
+
+.demo__steps .is-done button::before,
+.demo__steps .is-now button::before {
+  background: var(--ant-accent);
+  border-color: var(--ant-accent);
+  color: var(--ant-paper);
+}
+
+.demo__steps .is-wrong:is(.is-now, .is-done) button::before {
+  background: var(--ant-rose);
+  border-color: var(--ant-rose);
+}
+
+.demo__notes {
+  font-size: 0.92rem;
+  line-height: 1.45;
+  min-height: 5.2rem;
+  padding: 0.5rem 0.95rem 0.7rem;
+}
+
+.demo__notes p {
+  margin: 0;
+}
+
+.demo__notes .demo__compare {
+  border-left: 3px solid var(--ant-lavender);
+  color: var(--ant-ink-soft);
+  font-size: 0.87rem;
+  margin-top: 0.45rem;
+  padding-left: 0.6rem;
+}
+
+/* Output, with the table or the count beside it */
+
+.demo__result {
+  background: var(--ant-stage);
+  border-top: 1px solid var(--ant-stage-line);
+  display: grid;
+  height: 10.5rem;
+}
+
+.demo__result.has-side {
+  grid-template-columns: minmax(0, 1fr) 17rem;
+}
+
+.demo__output {
+  color: var(--ant-stage-ink);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0.7rem 1rem;
+  white-space: pre-wrap;
+}
+
+.demo__out {
+  animation: ant-arrive 180ms ease;
+  display: block;
+}
+
+.demo__out--cmd::before {
+  color: var(--ant-spot);
+  content: '$ ';
+}
+
+.demo__out--dim,
+.demo__idle {
+  color: var(--ant-stage-muted);
+}
+
+.demo__out--bad {
+  color: var(--ant-pain);
+}
+
+.demo__out--warn {
+  color: #f0b429;
+}
+
+.demo__out--good {
+  color: #7fe0a8;
+}
+
+.demo__args {
+  color: var(--ant-stage-muted);
+  display: block;
+}
+
+.demo__args::before {
+  content: 'args ';
+}
+
+.markdown table.demo__schema {
+  align-self: start;
+  border-collapse: collapse;
+  box-shadow: -1px 0 var(--ant-stage-line);
+  color: var(--ant-stage-ink);
+  display: table;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.75rem;
+  margin: 0;
+}
+
+.markdown .demo__schema caption {
+  background: var(--ant-stage-raised);
+  color: var(--ant-stage-muted);
+  padding: 0.2rem 0.8rem;
+  text-align: left;
+}
+
+.markdown .demo__schema th,
+.markdown .demo__schema td {
+  border: 0;
+  color: inherit;
+  font-weight: 400;
+  line-height: 1.3;
+  padding: 0.16rem 0.8rem;
+}
+
+.markdown .demo__schema td {
+  color: var(--ant-stage-muted);
+}
+
+.markdown .demo__schema tr {
+  border: 0;
+}
+
+.markdown .demo__schema tr.is-new {
+  background: rgb(63 207 125 / 18%);
+  box-shadow: inset 3px 0 #3fcf7d;
+}
+
+.demo__count {
+  align-content: center;
+  border-left: 1px solid var(--ant-stage-line);
+  color: var(--ant-stage-ink);
+  display: grid;
+  font-size: 0.84rem;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0.7rem 1rem;
+}
+
+.demo__count dt {
+  color: var(--ant-stage-muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.demo__count dd {
+  margin: 0;
+}
+
+.demo__count dd span {
+  display: flex;
+  gap: 3px;
+  margin-top: 0.25rem;
+}
+
+.demo__count i {
+  background: #3fcf7d;
+  border-radius: 2px;
+  height: 0.8rem;
+  width: 0.8rem;
+}
+
+.demo__count .is-bad i {
+  background: var(--ant-pain);
+}
+
+.demo .demo__foot {
+  background: var(--ant-raised);
+  border-top: 1px solid var(--ant-line);
+  color: var(--ant-ink-faint);
+  font-size: 0.78rem;
+  margin: 0;
+  padding: 0.4rem 0.95rem;
+}
+
+/* A phone: files become a row of pills, and the side pane goes below the output. */
+@media (max-width: 760px) {
+  .demo__dots {
+    display: none;
+  }
+
+  .demo__controls {
+    margin-left: 0;
+  }
+
+  .demo__work {
+    display: block;
+    height: auto;
+  }
+
+  .demo__files {
+    display: flex;
+    gap: 0.3rem;
+    padding: 0.45rem 0.6rem;
+    scrollbar-width: none;
+  }
+
+  .demo__folder {
+    display: none;
+  }
+
+  .demo button.demo__file,
+  .demo button.demo__file.is-nested {
+    border: 1px solid var(--ant-line);
+    border-radius: 999px;
+    padding: 0.2rem 0.65rem;
+    white-space: nowrap;
+  }
+
+  .demo__file-name {
+    overflow: visible;
+  }
+
+  .demo__editor {
+    height: 18rem;
+  }
+
+  .demo__editor pre {
+    font-size: 0.74rem;
+  }
+
+  .demo__line {
+    padding-left: 2.3rem;
+  }
+
+  .demo__line::before {
+    width: 1.5rem;
+  }
+
+  .demo__problem {
+    margin-left: 2.6rem;
+    max-width: calc(100vw - 6rem);
+    white-space: normal;
+  }
+
+  .demo__notes {
+    min-height: 8.2rem;
+  }
+
+  .demo__result,
+  .demo__result.has-side {
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+  }
+
+  .demo__output {
+    height: 11rem;
+  }
+
+  .markdown table.demo__schema {
+    box-shadow: none;
+    padding-bottom: 0.5rem;
+  }
+
+  .demo__count {
+    border-left: 0;
+    border-top: 1px solid var(--ant-stage-line);
+  }
+}
+
+/* The video, folded away under the demo */
+
+.markdown details.video {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: var(--ant-ink-soft);
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+/* TryIt, at the end of a section in a post */
+
+.try-it {
+  background: var(--ant-raised);
+  border: 1px solid var(--ant-line);
+  border-radius: 10px;
+  margin: 1.5rem 0;
+  padding: 0.85rem 1rem 0.95rem;
+}
+
+.markdown .try-it p {
+  margin-bottom: 0.6rem;
+}
+
+.try-it code {
+  background: var(--ant-stage);
+  border-radius: 7px;
+  color: var(--ant-stage-ink);
+  display: block;
+  font-size: 0.8rem;
+  overflow-x: auto;
+  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+}

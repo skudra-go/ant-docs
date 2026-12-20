@@ -116,6 +116,8 @@ WHERE "pages"."id" = $3 AND "pages"."version" = $4
 
 If no row matches, the save returns `ant.ErrConcurrency`, writes nothing, and your handler can answer with a 409.
 
+<TryIt demo="tracking">Set an age to zero and watch what is written</TryIt>
+
 ## "Diff two structs" is the easy part
 
 The obvious way to do this is `reflect.DeepEqual` against the snapshot. It gets a surprising number of cases wrong, and every one of them shows up as either a missed change or a pointless `UPDATE`.

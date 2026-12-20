@@ -3,6 +3,8 @@ title: Concepts
 description: "The ideas the ant Go ORM is built on: plain structs, field probes, one context, errors at the last call, no implicit queries, and change tracking."
 ---
 
+Seven ideas explain most of what ant does, and why its API looks the way it does. Read this after the [quick start](/quick-start), or before it if you want to know what you are getting into.
+
 ## Models are plain structs
 
 Each struct is a table, and each field a column named after the field. There is no generated code and no schema file. Embedding `ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`, but it's optional: `Book` below declares its own `ID`.
@@ -109,6 +111,8 @@ user.Age++
 err = session.SaveChanges(ctx)
 // UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "users"."id" = $3
 ```
+
+<AntDemo only="tracking" />
 
 See [SaveChanges](/tracking/save-changes) and [Sessions](/tracking/sessions).
 

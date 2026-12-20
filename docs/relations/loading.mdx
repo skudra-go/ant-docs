@@ -3,6 +3,8 @@ title: Loading relations
 description: "Eager loading in Go with Include: tell not loaded from empty, filter and order what loads, several levels, load later, count related rows, encode as JSON."
 ---
 
+`Include` loads a relation for every row in one query. Without it the field stays `nil`, and reading it never runs a query. The [demo](/#demo-relations) shows both statements.
+
 ## Load a relation with Include
 
 `Include` loads a `[]T` relation, and `IncludeOne` loads a `*T` one. Each adds one query however many parents there are.

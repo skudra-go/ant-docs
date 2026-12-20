@@ -6,12 +6,11 @@ description: "Database migrations from your Go structs: diff writes a plain SQL 
 
 `diff` compares your structs with a stored snapshot and writes the difference as a plain SQL file. You review and edit the file, then `up` applies it. [`check`](#check-in-ci) fails a pull request whose models changed without a migration, and needs no database.
 
-import MigrationFlow from '@site/src/components/MigrationFlow';
 import TwoPaths from '@site/src/components/TwoPaths';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
-<MigrationFlow />
+<AntDemo only="migrations" />
 
 Writing a migration needs no database. Migrations are ordinary SQL, so other tools can read the files and you can stop using ant's runner at any time. There are no down migrations: to undo a change, write a new one.
 

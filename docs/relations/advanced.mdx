@@ -3,6 +3,8 @@ title: Advanced relations
 description: "Advanced relations in Go with ant: through relations, polymorphic owners, scoped and latest-of-many relations, inverses, and touching a parent's timestamp."
 ---
 
+Relations that need more than a foreign key on the next table.
+
 ## Reach across a table in the middle
 
 `HasManyThrough` reaches across a table in the middle: a country's articles, by way of its members. `HasOneThrough` does the same for one row. They load like any other relation but are never written, because those rows belong to the models in the middle.
