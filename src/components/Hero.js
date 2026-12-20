@@ -74,7 +74,7 @@ export default function Hero() {
           Why ant
         </Link>
         <StarOnGitHub />
-        <Link className="ant-button" to="https://github.com/skudra-go/ant-examples">
+        <Link className="ant-button" to="/examples">
           Example projects
         </Link>
       </div>

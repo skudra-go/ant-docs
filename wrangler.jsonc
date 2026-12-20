@@ -1,5 +1,6 @@
 // Cloudflare Workers config for the docs site. The site is static: wrangler
-// uploads the Docusaurus build and serves it from Cloudflare, with no Worker code.
+// uploads the Docusaurus build and serves it from Cloudflare. A small Worker,
+// src/worker.mjs, runs only for the old URLs listed in run_worker_first.
 //
 //   npm run deploy    build, then publish to skudra.net
 //   npm run preview   build, then serve it locally the way Cloudflare will
@@ -7,12 +8,61 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ant-docs",
   "compatibility_date": "2026-10-01",
+  "main": "src/worker.mjs",
   "assets": {
     "directory": "./build",
+    "binding": "ASSETS",
     // Docusaurus writes /concepts as concepts.html (trailingSlash: false), and
     // its own 404.html for anything else.
     "html_handling": "drop-trailing-slash",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+    // Paths of the WordPress blog and the forum this domain hosted before the
+    // docs: those in the Wayback Machine's captures, and WordPress's own (tags,
+    // paging, comments, and the sitemaps its SEO plugins write). src/worker.mjs
+    // answers them with 410 Gone. Wildcards stay at the end of a pattern, the form
+    // the routing docs describe; the patterns may not pass 100.
+    "run_worker_first": [
+      "/2014/*",
+      "/2015/*",
+      "/2016/*",
+      "/2017/*",
+      "/2018/*",
+      "/2019/*",
+      "/threads/*",
+      "/tag/*",
+      "/tags/*",
+      "/advstats/*",
+      "/vb",
+      "/vb/*",
+      "/account",
+      "/account/*",
+      "/user",
+      "/user/*",
+      "/author/*",
+      "/category/*",
+      "/page/*",
+      "/comments/*",
+      "/feed",
+      "/feed/*",
+      "/sitemap_index.xml",
+      "/post-sitemap.xml",
+      "/page-sitemap.xml",
+      "/category-sitemap.xml",
+      "/post_tag-sitemap.xml",
+      "/author-sitemap.xml",
+      "/wp-admin",
+      "/wp-admin/*",
+      "/wp-content/*",
+      "/wp-includes/*",
+      "/wp-json",
+      "/wp-json/*",
+      "/wp-login.php",
+      "/xmlrpc.php",
+      "/admin.php",
+      "/administrator",
+      "/administrator/*",
+      "/toolbar.php"
+    ]
   },
   "routes": [
     {

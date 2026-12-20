@@ -1,6 +1,6 @@
 ---
 title: Nullable columns and defaults
-description: Pointers and sql.Null for NULL, and ant:"default" for database defaults.
+description: "NULL and defaults in Go models: pointers and sql.Null for nullable columns, querying for NULL and setting it, and ant:\"default\" for database defaults."
 ---
 
 A plain field can't hold `NULL`, so ant writes a zero value as it is. Use a pointer or `sql.Null[T]` for a nullable column. The exception is a field tagged `default`.

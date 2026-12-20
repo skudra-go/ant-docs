@@ -1,6 +1,6 @@
 ---
 title: When a commit fails
-description: The one failure where you can't know what happened, and how to make the work safe to repeat.
+description: "When a commit fails in Go, you can't know whether it happened. Make the work safe to repeat, check afterwards, or call SaveChanges again: when each fits."
 ---
 
 If the connection drops while a `COMMIT` is on its way, your code can't know whether the database received it. The transaction may have committed even though you see an error.

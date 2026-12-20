@@ -6,6 +6,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/microsoft/go-mssqldb v1.12.0
+	github.com/shopspring/decimal v1.6.0
 	github.com/skudra-go/ant v0.8.0
 	github.com/skudra-go/ant/contrib/otel v0.0.0-20261212015745-cd1994e505dc
 	go.opentelemetry.io/otel/trace v1.47.0

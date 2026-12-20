@@ -18,8 +18,10 @@ const sidebars = {
     group('Get started'),
     page('index', 'home'),
     page('quick-start', 'bolt'),
+    page('choose-your-path', 'signpost'),
     page('concepts', 'bulb'),
     page('why-ant', 'layers'),
+    page('features', 'grid'),
     section('Build an app', 'layers', [
       'app/index',
       'app/project-structure',
@@ -41,7 +43,11 @@ const sidebars = {
       'guides/migrating-from-sqlx',
       'guides/ant-vs-gorm-ent-sqlc',
       'guides/type-safe-sql-in-go',
+      'guides/migrations-in-go',
+      'guides/uuid-primary-keys',
+      'guides/existing-database',
     ]),
+    page('examples', 'folder'),
 
     group('Build'),
     section('Models', 'box', [

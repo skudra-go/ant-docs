@@ -1,6 +1,6 @@
 ---
 title: Hooks and observers
-description: Run code around writes with model methods, and after the commit with observers.
+description: "Run Go code before and after inserts, updates and deletes with model methods, refuse a write from a hook, and react to committed writes with observers."
 ---
 
 A hook is a method on your model that runs inside the write. An observer runs after the commit and cannot change the write.

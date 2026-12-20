@@ -1,6 +1,6 @@
 ---
 title: Connections
-description: Open, wrap a pool, share transactions, and use read replicas.
+description: "Open ant on a Go database/sql pool, set its limits, wrap a pool you have, join a transaction begun elsewhere, pin one connection, use read replicas."
 ---
 
 ant sits on `database/sql`. The pool and connections are the standard library's, and `db.DB()` returns the `*sql.DB`.

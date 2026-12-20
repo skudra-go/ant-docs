@@ -1,6 +1,7 @@
 ---
-title: Errors
-description: Every error ant returns, how to match them, and how to read the failing SQL.
+title: "Errors and constraint violations"
+sidebar_label: Errors
+description: "Every error ant returns in Go and how to match it: not found, unique, foreign key and check violations, stale writes, retryable errors and the failing SQL."
 ---
 
 Match errors with `errors.Is` and `errors.As`, never by their text. Builders collect errors while you chain. The call that runs the query returns them, joined if there are several.

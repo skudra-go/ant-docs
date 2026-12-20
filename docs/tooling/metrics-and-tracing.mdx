@@ -1,6 +1,6 @@
 ---
 title: Metrics and tracing
-description: Prometheus metrics with no dependencies, and OpenTelemetry tracing in a module of its own.
+description: "Prometheus metrics for ant with no extra dependencies, and OpenTelemetry tracing in a separate Go module, with one span for each statement."
 ---
 
 Both are [interceptors](/tooling/interceptors), so they see every statement a context runs, raw SQL included. Neither adds a dependency to ant's root module.

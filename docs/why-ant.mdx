@@ -1,6 +1,6 @@
 ---
 title: Why ant
-description: The problems the ant Go ORM was built to fix, next to how GORM, Bun, ent and sqlc handle them.
+description: "The problems the ant Go ORM was built to fix: string columns, lost zero values, N+1 and lost updates, next to how GORM, Bun, ent and sqlc handle them."
 ---
 
 import FieldTrace from '@site/src/components/FieldTrace';
@@ -76,6 +76,8 @@ users, err := db.Users.
 
 </Ant>
 </Compare>
+
+The same approach holds up in a real application: the [listmonk port](/examples#listmonk) moves part of a Go newsletter manager's data layer to ant, and checks each query against the original SQL.
 
 ### What the compiler catches
 
@@ -462,3 +464,5 @@ Single-row reads and writes cost about the same in every library, because the ro
 - **No down migrations.** To undo a change, write a new migration.
 - **Tracking holds memory.** A tracker grows until it's discarded and serves one unit of work at a time, so use an `ant.Session` per request.
 - **The last write wins** when two requests change the same field. Add an `ant:"version"` field to make the second save fail instead.
+
+If one of these rules ant out, [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc) says when each of the others is the better pick. If not, [choose your path](/choose-your-path) suggests where to start.

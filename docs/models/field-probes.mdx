@@ -1,6 +1,7 @@
 ---
-title: Field probes
-description: How &Users.Age names a column, what the Go compiler checks, and what it leaves to run time.
+title: "Field probes: typed column references"
+sidebar_label: Field probes
+description: "How &Users.Age names a column: declare a probe for a Go struct, what the compiler checks, nested and promoted fields, and the mistakes it can't see."
 ---
 
 A field pointer such as `&Users.Age` names the `age` column of `User` without a string. It is a `*int`, so the compiler knows the column's type.

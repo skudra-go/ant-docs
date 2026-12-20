@@ -1,6 +1,6 @@
 ---
 title: Filtering by relations
-description: Has, HasNone, and HasOne match rows by the rows they relate to, without loading anything.
+description: "Filter Go queries by related rows with Has, HasNone and HasOne: rows that have or lack related rows, or whose owner matches, without loading anything."
 ---
 
 `ant.Has` and its relatives filter rows by their related rows. Each becomes an `EXISTS` in the same query and loads nothing. To load the related rows too, use [`Include`](/relations/loading).

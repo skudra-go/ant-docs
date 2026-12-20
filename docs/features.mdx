@@ -1,0 +1,117 @@
+---
+title: Features
+description: Every feature of ant, the Go ORM, with a line on each and a link to its page, from typed queries and change tracking to migrations, tooling and tests.
+---
+
+Grouped as the sidebar is. If you are new to ant, start with the [Quick start](/quick-start), and come back here to see what else there is.
+
+## Models
+
+- [Defining models](/models/defining-models): any struct is a model. `ant.Base` adds an ID and timestamps, and names follow conventions you can change.
+- [Field probes](/models/field-probes): `&Users.Age` names a column, so a misspelled field or a value of the wrong type doesn't compile.
+- [Keys](/models/keys): integer keys from the database, string and UUID keys, keys generated in Go, composite keys and sequences.
+- [Nullable columns and defaults](/models/nullable-and-defaults): pointers and `sql.Null` for `NULL`, and database defaults with `ant:"default"`.
+- [Field roles](/models/field-roles): tags for values the database generates, values kept out of results, values written once, and computed fields.
+- [Configure](/models/configure): column types and sizes, indexes, check constraints and relations, set in Go.
+- [Embedded structs and mixins](/models/embedded-and-mixins): columns, indexes, checks and filters shared between models, or grouped under a prefix.
+- [Shared tables and views](/models/shared-tables-and-views): several models in one table, one table split into several models, views and schemas.
+- [Custom types](/models/custom-types): enums and named types, `Scanner` and `Valuer`, JSON, and PostgreSQL's own column types.
+
+## Queries
+
+- [Conditions](/queries/conditions): comparisons, `In`, `NULL`, `And`, `Or` and `Not`, two columns compared, and one value searched across several columns.
+- [Reading rows](/queries/reading-rows): `All`, `First`, `Single` and `Find`, streaming with `Each`, counts, one column, and reads that skip the tracker.
+- [Ordering and paging](/queries/ordering-and-paging): sorting, including by a column a request names, offsets, numbered pages, cursors and batches.
+- [Aggregates and grouping](/queries/aggregates-and-grouping): sums, averages, `GROUP BY` and `HAVING`, with results typed in Go.
+- [Expressions](/queries/expressions): arithmetic, built-in functions, `CASE` and any database function, with the Go type checked.
+- [Projections](/queries/projections): rows shaped into your own types, in Go with `Select` or in SQL with `Project`.
+- [Joins](/queries/joins): through a relation or on any condition, left joins, a table joined with itself, up to four models, and the newest row per parent.
+- [Subqueries, sets and CTEs](/queries/subqueries-and-sets): `IN` and `EXISTS`, unions, `WITH`, recursive queries over a tree, and rows held in memory.
+- [Window functions](/queries/window-functions): row numbers, ranks, leaderboards, running totals and neighbouring rows.
+- [Composing queries](/queries/composing): a query reused, parts added only when needed, and named scopes.
+- [Raw SQL](/queries/raw-sql): your own SQL scanned into models or any struct, SQL kept in files, and typed queries built on top of it.
+- [Locks and hints](/queries/locks-and-hints): `FOR UPDATE`, job queues with `SKIP LOCKED`, optimizer hints and query comments.
+
+## Relations
+
+- [Declaring relations](/relations/declaring): found by field name or configured, with the foreign key, the column it points at and what happens on delete.
+- [Loading relations](/relations/loading): `Include` loads each relation in one more query, filtered, ordered, several levels deep, or later.
+- [Filtering by relations](/relations/filtering): `Has`, `HasNone` and `HasOne` match rows by their related rows, without loading them.
+- [Many-to-many](/relations/many-to-many): relations through a join table, with links changed directly or through a tracked slice.
+- [Advanced relations](/relations/advanced): relations through a middle table, polymorphic and scoped relations, the latest of many, and touching a parent.
+
+## Writing
+
+- [Insert](/writing/insert): one row, several, or a whole graph of related entities, plus find-or-create and constraint failures.
+- [Update and delete](/writing/update-and-delete): bulk writes with typed assignments, and a guard that refuses a write with no condition.
+- [Upsert and merge](/writing/upsert-and-merge): `ON CONFLICT` on one or several columns, what an upsert keeps, and `MERGE`.
+- [Bulk writes](/writing/bulk): `InsertMany`, `UpdateMany`, `InsertFrom`, `Truncate`, and PostgreSQL's `COPY` and batches.
+- [Write from a request](/writing/from-a-request): a request body decoded into an input struct, so a client sets only the fields you allow.
+
+## Change tracking
+
+- [SaveChanges](/tracking/save-changes): edit what you loaded, and `SaveChanges` writes only the changed columns, in one transaction.
+- [Sessions](/tracking/sessions): a tracking session per request, beside a shared context that never tracks.
+- [Changing relations](/tracking/changing-relations): append to, remove from or move between loaded slices, and the save inserts, deletes, unlinks or moves the rows.
+- [Entity states](/tracking/entity-states): entities marked new, changed or removed, rows you already know attached, and a tree from outside saved.
+
+## Transactions
+
+- [Transactions](/transactions): closures, nesting, savepoints, isolation levels, row locks, and `SaveChanges` inside a transaction.
+- [Retries](/transactions/retries): a transaction run again after a deadlock or a serialization failure.
+- [Connections](/transactions/connections): pool settings, an existing `*sql.DB`, a transaction started elsewhere, and read replicas.
+
+## Lifecycle
+
+- [Hooks and observers](/lifecycle/hooks-and-observers): model methods that run around writes, and observers that run after the commit.
+- [Validation](/lifecycle/validation): rules on fields and across fields, with every failing field reported, ready for an API response.
+- [Timestamps](/lifecycle/timestamps): `CreatedAt` and `UpdatedAt` set for you, with a clock you can fix in tests.
+- [Soft deletes](/lifecycle/soft-deletes): rows marked deleted, read, restored or deleted for good, and unique values reused.
+- [Global filters](/lifecycle/global-filters): a condition built from the call's context and added to every query and write of a model.
+- [Optimistic concurrency](/lifecycle/optimistic-concurrency): a version field that turns a stale write into `ant.ErrConcurrency` instead of a lost update.
+
+## Migrations
+
+PostgreSQL only, for now.
+
+- [Overview](/migrations/overview): `diff` writes plain SQL from your structs, you review it, and `up` applies it.
+- [Models to tables](/migrations/models-to-tables): how Go types, relations, indexes and enums become a schema.
+- [Generated SQL](/migrations/generated-sql): warnings on risky statements, renames that keep data, type changes, backfills, and indexes built without blocking.
+- [Hand-written changes](/migrations/hand-written): views, functions, data migrations in Go, seeds, and statements outside a transaction.
+- [Deploying](/migrations/deploying): migrations embedded in the binary, when to apply them, and how to leave ant's tooling.
+- [Working in a team](/migrations/teams): two branches that each add a migration, timestamps that avoid collisions, and squashing.
+- [Adopting a database](/migrations/adopting): models for a schema you already have, checked with `drift`, then `adopt` and `baseline`.
+- [Configuration](/migrations/configuration): where migrations live, how files are named, and the SQL they hold, each replaceable.
+- [Commands](/migrations/commands): every command, with and without a database.
+- [Troubleshooting](/migrations/troubleshooting): what each failure means, and what to do about it.
+
+## Tooling
+
+- [Inspecting queries](/tooling/inspecting-queries): `ToSQL`, `Explain`, `Debug`, and `DryRun`, which runs code and rolls it back.
+- [Logging](/tooling/logging): statements through `log/slog`, slow queries, and values left out unless you ask for them.
+- [Interceptors and events](/tooling/interceptors): code that runs around every statement and every save, or refuses one.
+- [Diagnostics](/tooling/diagnostics): warnings for N+1 queries, slow requests and joins that multiply rows.
+- [Errors](/tooling/errors): every error ant returns, constraint violations by kind, and the statement that failed.
+- [Metrics and tracing](/tooling/metrics-and-tracing): OpenTelemetry spans and Prometheus metrics.
+- [antvet](/tooling/antvet): a `go vet` analyzer for the mistakes the compiler can't see.
+- [AI assistants](/tooling/ai-assistants): a skill and `llms.txt`, so an assistant writes ant instead of GORM.
+
+## Testing
+
+- [Testing](/testing): a real database for the test run, a transaction that rolls back for each test, factories and fixtures.
+
+## Recipes
+
+- [Multi-tenancy](/recipes/multi-tenancy): a tenant filter on every query that fails closed, and row-level security in the database.
+- [Auditing](/recipes/auditing): four ways to record what changed, and which one fits.
+- [Encrypted fields](/recipes/encrypted-fields): AES-256-GCM columns, searching by value, and key rotation.
+- [Partitioned tables](/recipes/partitioned-tables): monthly partitions with a retention rule.
+- [Several databases](/recipes/several-databases): one context per database, or a database per tenant.
+- [When a commit fails](/recipes/commit-failures): work made safe to repeat when a commit's outcome is unknown.
+
+## Reference
+
+- [Databases](/reference/databases): what each of the five databases supports, and where they differ.
+- [Benchmarks](/reference/benchmarks): ant next to GORM, Bun, ent and plain `database/sql`.
+- [Compatibility](/reference/compatibility): supported Go and database versions, and how to upgrade.
+- [Security](/reference/security): SQL injection, logs, secrets and tenancy.

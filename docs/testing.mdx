@@ -1,6 +1,7 @@
 ---
-title: Testing
-description: Isolated tests against a real database, with factories and fixtures.
+title: "Testing against a real database"
+sidebar_label: Testing
+description: "Test Go code against a real database with ant: each test in a transaction that rolls back, factories, fixtures, and checks on the SQL sent."
 ---
 
 Test against a real database. ant has no in-memory fake: a fake accepts SQL the real server would refuse and hides what constraints, triggers and transactions do. PostgreSQL in a container starts in seconds.

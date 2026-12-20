@@ -1,6 +1,6 @@
 ---
 title: Interceptors and events
-description: Hook into every statement, every save, and every change of state.
+description: "Hook into every statement, save and state change in a Go app: write an interceptor, log slow queries, refuse a statement, watch saves and units of work."
 ---
 
 An interceptor sees every statement a context runs, bulk writes and raw SQL included. Logging, metrics and tracing are interceptors. An `ant.Option` can install one, which is how plugins are written.

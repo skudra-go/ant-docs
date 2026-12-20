@@ -1,6 +1,6 @@
 ---
 title: Retries
-description: Run a transaction again after a deadlock or serialization conflict.
+description: "Retry a Go transaction after a deadlock or serialization failure: retry one, retry every transaction, which errors are retryable, and checking by hand."
 ---
 
 `ant.Attempts` and `ant.WithRetry` rerun a transaction that the database cancelled in a collision.

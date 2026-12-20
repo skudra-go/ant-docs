@@ -11,6 +11,7 @@ import (
 	_ "github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	_ "github.com/microsoft/go-mssqldb"
+	_ "github.com/shopspring/decimal"
 	_ "go.opentelemetry.io/otel/trace"
 	_ "modernc.org/sqlite"
 

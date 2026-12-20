@@ -1,6 +1,6 @@
 ---
 title: Adopting a database
-description: Start from a schema you already have, with drift as the check.
+description: "Adopt an existing PostgreSQL database in Go: dump the schema, write models until drift finds no difference, then start the migration history with baseline."
 ---
 
 ant doesn't generate structs from a database, because the mapping is ambiguous: a `text` column could be a `string`, a pointer, a named type or an enum, and foreign keys don't say which relations you want. You or an AI assistant write the models from a dump, and `drift` checks them. The database and whatever runs it today stay untouched until the last step.
