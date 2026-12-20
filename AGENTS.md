@@ -31,7 +31,7 @@ The owner often has `npm start` running on port 3000. Never stop it. Run a serve
 | `docs/quick-start.mdx`, `docs/index.mdx`, `docs/why-ant.mdx` | the first pages a newcomer reads; `why-ant` holds the comparisons with other libraries |
 | `blog/` | posts, also sample-checked |
 | `src/components/` | MDX components: `Compare`, `Tests` (links a page to ant's tests), `MarkedCode`, the home page widgets |
-| `src/components/AntDemo/` | the demo on the home page. `scenarios.mjs` holds its code and output, and `src/ant-demo.test.mjs` checks them against the release, so run `npm test` after a bump |
+| `src/components/AntDemo/` | the playground on the home page. `playground.mjs` holds the code it shows and the rules for what go build says; `recorded.json` holds the SQL, rows and migration files, written by `DATABASE_URL=... npm run record:demo` from ant on PostgreSQL. `src/ant-demo.test.mjs` checks the rules against the compiler, that every file shown builds and is gofmt'ed, and the migrations against `migrate diff`, so after a bump run `npm run record:demo`, then `npm test` |
 | `src/remark/` | the API link plugin and `api.json`, the names of the release's API |
 | `src/plugins/llms.js`, `src/plugins/llms-intro.md` | `/llms.txt`, `/llms-full.txt` and a `.md` copy of each page. Keep `llms-intro.md` in step with ant's `skills/ant/SKILL.md` |
 | `tools/doccheck/` | the sample checker; `cmd/doccheck/prelude.txt` declares what every sample can use |

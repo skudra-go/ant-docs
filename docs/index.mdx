@@ -18,7 +18,7 @@ import FeatureCard, {FeatureGrid, ProjectCard} from '@site/src/components/Featur
 
 ## See it work
 
-Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query. Break the query below, send a request, or write a migration.
+Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query. Change the query below, edit a user, add a field, or turn Include off.
 
 <AntDemo />
 
@@ -290,8 +290,13 @@ type Patient struct {
 A field pointer reaches inside a document, so the compiler checks the path. It works on all five databases.
 
 ```go
-inRiga := ant.Eq(&Customers.Settings.V.Address.City, "Riga")
-customers, err := db.Customers.Where(inRiga).All(ctx)
+inRiga := ant.Eq(
+	&Customers.Settings.V.Address.City,
+	"Riga",
+)
+customers, err := db.Customers.
+	Where(inRiga).
+	All(ctx)
 ```
 
 </FeatureCard>

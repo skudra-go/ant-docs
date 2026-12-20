@@ -15,7 +15,8 @@
     "check": "npm run check:samples && npm test && npm run build",
     "test": "node --test src/*.test.js src/*.test.mjs src/plugins/*.test.js",
     "deploy": "npm run build && wrangler deploy",
-    "preview": "npm run build && wrangler dev"
+    "preview": "npm run build && wrangler dev",
+    "record:demo": "node tools/demo/record.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "^3.10.2",
