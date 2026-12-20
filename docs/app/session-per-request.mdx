@@ -1,0 +1,70 @@
+---
+title: A session per request
+description: Open ant once at startup and take ant.Session per HTTP request, so change tracking and SaveChanges work without sharing state between requests.
+---
+
+`ant.Open` returns a context that does not track changes, built to be shared. A handler that loads a struct, assigns to it and calls `SaveChanges` needs tracking, and tracking belongs to one unit of work, so each request takes its own session.
+
+## Middleware
+
+```go
+type sessionKey struct{}
+
+func withSession(db *AppDB, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// spot-start
+		session := ant.Session(db)
+		ctx := context.WithValue(r.Context(), sessionKey{}, session)
+		// spot-end
+
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// dbOf returns the request's session.
+func dbOf(r *http.Request) *AppDB {
+	return r.Context().Value(sessionKey{}).(*AppDB)
+}
+```
+
+A session needs no closing, and the pool behind it is the one `Open` made. Taking one costs an allocation, not a connection.
+
+A handler reads it with `dbOf(r)` and uses it like the shared context:
+
+```go
+func renameUser(w http.ResponseWriter, r *http.Request) {
+	session := dbOf(r)
+
+	user, err := session.Users.Find(r.Context(), id)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+
+		return
+	}
+
+	// spot-start
+	user.Name = "Ann"
+
+	err = session.SaveChanges(r.Context())
+	// spot-end
+	if err != nil {
+		http.Error(w, "could not save", http.StatusInternalServerError)
+	}
+}
+```
+
+```sql
+UPDATE "users" SET "name" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+```
+
+Only the changed column is written. See [save changes](/tracking/save-changes).
+
+## Why not share one
+
+A session tracks what it loads and serves one operation at a time. Two requests on one session make the second fail with `ant.ErrConcurrentUse`, and even without that error they would save each other's half-finished changes. Reads that never change anything can use `NoTracking()` on the shared context, as conduit's `articleQuery` does.
+
+## When a handler needs a transaction
+
+`SaveChanges` is atomic on its own. Use a transaction when two separate writes must agree, such as an article and its tags: [`db.Tx`](/transactions) gives the closure a transactional context. A session that must join a transaction someone else started uses `ant.InTx`. See [sessions](/tracking/sessions) for what a session does inside one.
+
+See it in conduit: [internal/httpapi/middleware.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/middleware.go), [internal/database/database.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/database/database.go)

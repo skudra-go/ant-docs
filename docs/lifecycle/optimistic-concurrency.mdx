@@ -1,6 +1,6 @@
 ---
 title: Optimistic concurrency
-description: Detect conflicting writes with a version field instead of a lock.
+description: "Stop two Go requests from overwriting each other's edits: a version field makes the second save fail with ErrConcurrency, which you can answer with a 409."
 ---
 
 Without a check, the second of two saves of the same row overwrites the first. A version field makes the second save fail.
@@ -74,9 +74,7 @@ The error is an `*ant.ConcurrencyError`, naming the model and key. Reload the ro
 err := session.SaveChanges(ctx)
 
 // spot-start
-var conflict *ant.ConcurrencyError
-
-if errors.As(err, &conflict) {
+if conflict, ok := errors.AsType[*ant.ConcurrencyError](err); ok {
 	fmt.Println(conflict.Model, conflict.Key)
 
 	return session.Pages.Reload(ctx, page)

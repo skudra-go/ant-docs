@@ -1,6 +1,7 @@
 ---
-title: Errors
-description: Every error ant returns, how to match them, and how to read the failing SQL.
+title: "Errors and constraint violations"
+sidebar_label: Errors
+description: "Every error ant returns in Go and how to match it: not found, unique, foreign key and check violations, stale writes, retryable errors and the failing SQL."
 ---
 
 Match errors with `errors.Is` and `errors.As`, never by their text. Builders collect errors while you chain. The call that runs the query returns them, joined if there are several.
@@ -35,14 +36,52 @@ if errors.Is(err, ant.ErrNotFound) {
 }
 ```
 
+A missing row is an `*ant.NotFoundError` that says what was missing, so the log line reads `ant: not found: User 42`. `errors.Is(err, ant.ErrNotFound)` matches it. A plain `err == ant.ErrNotFound` does not, so replace those comparisons. The error holds the `Model` and the `Key`. The key is nil for a query by conditions, and left out when the model's key is [sensitive](/tooling/logging#errors-without-values).
+
+```go
+if missing, ok := errors.AsType[*ant.NotFoundError](err); ok {
+	slog.Info("no such row", "model", missing.Model, "key", missing.Key)
+}
+```
+
+## Tell the user which constraint a write broke
+
+`ant.ConstraintName` returns the name of the constraint or unique index a write broke, such as `users_email_key`. A handler answers "email already taken" from it, without reading the driver's message, which can quote the row's values:
+
+```go
+err := db.Users.Insert(ctx, user)
+
+// spot-start
+switch {
+case ant.ConstraintName(err) == "users_email_key":
+	return errors.New("email already taken")
+case ant.IsUniqueViolation(err):
+	return errors.New("already exists")
+}
+// spot-end
+```
+
+The name is the one the model gave the constraint, or ant's default (`table_column_key`, `table_column_fkey`). `ant.ConstraintColumns(err)` returns the columns where the database lists them: the column of a `NOT NULL` failure on every database. Where a database does not name the constraint, the name is `""`:
+
+| Database | `ConstraintName` |
+| --- | --- |
+| PostgreSQL | Always |
+| MySQL, MariaDB, SQL Server | From the driver's English message, so `""` on a server set to another language |
+| SQLite | Names a unique index on an expression only. For other unique and primary key failures use `ConstraintColumns`, which gives their columns |
+
+The name is a schema detail and never holds a value.
+
 ## Reading rows
 
 | Error | Means |
 | --- | --- |
-| `ant.ErrNotFound` | `First`, `Single`, `Find` or `Reload` found no row |
+| `ant.ErrNotFound` | `First`, `Single`, `Find` or `Reload` found no row. The error is a `*ant.NotFoundError` |
 | `ant.ErrMultipleRows` | `Single` found more than one |
 | `ant.ErrUnknownColumn` | A result column has no field, under [`WithStrict`](#strict-scanning) |
 | `ant.ErrCursor` | A page cursor this query cannot use |
+| `ant.ErrPaging` | A page number, or a page or chunk size, below 1, or a negative `Limit` or `Offset`. It often comes from `?page=0`, so answer it as the client's mistake: `KindOf` says `KindInvalid` |
+| `ant.ErrThenWithoutOrder` | `ThenBy` on a query with no `OrderBy` |
+| `ant.ErrQueryInEach` | A statement inside an `Each` loop on a transaction or a `UseConn` context, whose one connection is still streaming the loop's rows. Collect what the loop needs and act after it |
 | `ant.ErrIncludeInEach` | `Each` with `Include`, which would need a second query while rows stream. Use `All`, or `Chunk` |
 | `ant.ErrIncludeInSubquery` | A subquery with `Include` |
 | `ant.ErrNoColumns` | A query whose selection leaves no columns |
@@ -51,12 +90,12 @@ if errors.Is(err, ant.ErrNotFound) {
 
 | Error | Means |
 | --- | --- |
-| `ant.ErrNoCondition` | A [bulk write](/writing/update-and-delete#the-no-condition-guard) with no condition that can exclude a row. `Unfiltered` allows it on purpose |
+| `ant.ErrNoCondition` | A [bulk write](/writing/update-and-delete#the-no-condition-guard) with no condition that can exclude a row, and a `Merge` with a matched clause and no condition, which used to touch every row. `AllRows()` allows it on purpose; `Unfiltered()` is its old name |
 | `ant.ErrNoAssignment` | An `Update` with nothing to set, or an `UpdateMany` that names no fields. The error shows the call that names them |
 | `ant.ErrNoRows` | `PrepareBulk` or `Values` given no rows. `Insert` and `InsertMany` given none do nothing and return `nil` |
 | `ant.ErrZeroKey` | An insert whose string or `uuid.UUID` key is zero and that nothing generates. See [string and UUID keys](/models/keys#string-and-uuid-keys) |
 | `ant.ErrNilEntity` | A nil pointer passed to a write |
-| `ant.ErrReadOnly` | A write to a read-only model, such as a view |
+| `ant.ErrReadOnly` | A write to a read-only model, such as a view, through `Insert`, a bulk write or `Merge` |
 | `ant.ErrNotSoftDeleted` | `Restore` on a model with no [`DeletedAt`](/lifecycle/soft-deletes) |
 | `ant.ErrNotManyToMany` | `Link` or `Unlink` on another kind of relation |
 | `ant.ErrCycle` | New entities that depend on each other, so neither can be inserted first. Save them in two steps |
@@ -67,12 +106,23 @@ if errors.Is(err, ant.ErrNotFound) {
 | --- | --- |
 | `ant.ErrNotProbe` | A pointer that does not come from a [probe](/models/field-probes) |
 | `ant.ErrWrongModel` | A field pointer from another model's probe, as in `Post.Title in a query of User`, or `Post.User is not a relation of User` |
-| `ant.ErrNotColumn` | A relation used as a column: `field is a relation, not a column: User.Posts` |
-| `ant.ErrNotRelation` | A field that is not a relation, used as one: `field is not a relation: User.Bio` |
+| `ant.ErrJSONPath` | A field inside an `ant.JSON[T]` value, such as `&Users.Prefs.V.Theme`, used where only a column works (`Set`, `Omit`, `Configure`), or a field `encoding/json` leaves out of the document. In a condition, `OrderBy` or a projection it is a [JSON probe](/models/field-probes) |
+| `ant.ErrNotColumn` | A relation used as a column: `User.Posts is a relation, and ant.IsNull needs a column` |
+| `ant.ErrNotRelation` | A field that is not a relation, used as one: `User.Bio is a column, and Table.IncludeOne needs a relation` |
 | `ant.ErrNoKey` | A key operation on a model with no primary key. A field spelled `Id` is not the key, and the error says to name it `ID` |
 | `ant.ErrKeyType` | A key whose type does not match the primary key |
 
-The message names the field, and `errors.Is` matches the sentinel. [`antvet`](/tooling/antvet) finds most of these at build time.
+The message names the field and says what to pass instead, and `errors.Is` matches the sentinel. The sentinel texts are unchanged.
+
+```text
+ant: pointer is not a field of a probe from ant.Fields: ant.Gt got a *int; pass a field of a probe from ant.Fields[User](), not a field of a local variable or a copy
+ant: field belongs to a model outside this query: Where uses Post.Published in a query of User; use a field of ant.Fields[User](), or join Post (Join, JoinOn) to read its columns
+ant: field is a relation, not a column: User.Posts is a relation, and ant.IsNull needs a column; compare a column, or use ant.Has on User.Posts
+ant: field is not a relation: User.Bio is a column, and Table.IncludeOne needs a relation; pass a relation: a field that holds related rows
+ant: key type does not match the primary key: Table.Find got a key of type string, and Plan.ID is int64; pass a key of type int64
+```
+
+[`antvet`](/tooling/antvet#set-it-up) reports the same mistakes before the code runs.
 
 ## Setup
 
@@ -97,6 +147,7 @@ The message names the field, and `errors.Is` matches the sentinel. [`antvet`](/t
 | `ant.ErrNotInTx` | `Commit`, `Rollback` or a savepoint outside a transaction |
 | `ant.ErrTxDone` | The transaction already ended |
 | `ant.ErrTxType` | A `Tx` closure whose parameter is not this context's type |
+| `ant.ErrNestedIsolation` | `Isolation` on a `Tx` nested in another, which is a savepoint. Set it on the outer `Tx` |
 
 ## Stale writes
 
@@ -105,9 +156,7 @@ The message names the field, and `errors.Is` matches the sentinel. [`antvet`](/t
 ```go
 _, err := db.Pages.Upsert(ctx, stale, ant.OnConflict(&Pages.Slug))
 
-var conflict *ant.ConcurrencyError
-
-if errors.As(err, &conflict) {
+if conflict, ok := errors.AsType[*ant.ConcurrencyError](err); ok {
 	fmt.Println(conflict.Model, conflict.Key)
 }
 ```
@@ -161,9 +210,7 @@ Naming a version field in any of those is refused too, since ant moves it on by 
 err := db.Users.Insert(ctx, user)
 
 // spot-start
-var invalid *ant.ValidationError
-
-if errors.As(err, &invalid) { // the first failure
+if invalid, ok := errors.AsType[*ant.ValidationError](err); ok { // the first failure
 	fmt.Println(invalid.Field, invalid.Err)
 }
 // spot-end
@@ -171,7 +218,9 @@ if errors.As(err, &invalid) { // the first failure
 _, ok := err.(*ant.ValidationError) // false, even for one failure
 ```
 
-A type assertion never matches, so use `errors.As`. To answer an API client with every field, walk the joined error: see [return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client).
+A type assertion never matches, so use `errors.AsType`. Bulk writes check the rules too. `Update` checks each value given to `ant.Set` and `UpdateMany` and `InsertMany` check each entity, all before the first statement, so a refused write sends nothing. The error says which entity failed: `entity 2 of 2: ant: User.Age: must be from 0 to 150`. `ant.WithoutValidation(ctx)` skips the checks, for a backfill.
+
+An integer that does not fit its column, such as 100000 for a `smallint`, fails the same way, as a `*ant.ValidationError` before the statement is sent, and `KindOf` says `KindInvalid`. To answer an API client with every field, walk the joined error: see [return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client).
 
 ## Answer a request by the error's kind
 
@@ -201,9 +250,9 @@ func status(err error) int {
 | Kind | What it covers |
 | --- | --- |
 | `KindNotFound` | `ErrNotFound` |
-| `KindInvalid` | a `ValidationError`, a cursor or page the query can't use, a data exception such as a value too long or out of range, a `NOT NULL` or `CHECK` failure |
+| `KindInvalid` | a `ValidationError` (including an integer too big for its column), `ErrCursor` or `ErrPaging`, a data exception such as a value too long or out of range, a `NOT NULL` or `CHECK` failure |
 | `KindConflict` | a unique or foreign key violation, `ErrConcurrency` |
-| `KindRetry` | a deadlock, a serialization failure or a lock timeout: nothing was committed, and running it again would likely work |
+| `KindRetry` | a deadlock, a serialization failure or a lock timeout: nothing was committed, and running it again would likely work. Only the first two make `IsRetryable` true, so `Attempts` does not repeat a transaction that timed out waiting for a lock |
 | `KindUnavailable` | the database, not the request: a connection failure, the server's own deadline, too many connections |
 | `KindCanceled` | a context the caller canceled |
 | `KindInternal` | everything else, and `nil` |
@@ -249,7 +298,25 @@ users, err := db.Users.All(ctx)
 | `ant.IsCheckViolation` | `23514` |
 | `ant.IsRetryable` | `40001` (serialization failure) and `40P01` (deadlock) |
 
+A lock timeout is `55P03` on PostgreSQL, MySQL and MariaDB (a lock wait or a `NOWAIT` that found the row locked) and SQL Server (error 1222). It is `KindRetry` and not `IsRetryable`.
+
 `IsRetryable` is true for MySQL and MariaDB deadlocks, and for MariaDB error 1020, which MariaDB 11.6 and later raise when a row changed since the transaction's snapshot. MariaDB rolls the transaction back, so run it again from the start.
+
+### How MySQL, MariaDB and SQL Server codes map
+
+These databases use their own error numbers, which ant translates to the SQLSTATE the table above lists, so `KindOf` and the `Is...` functions give the same answer on all five:
+
+| SQLSTATE | MySQL and MariaDB | SQL Server |
+| --- | --- | --- |
+| `22001` value too long | 1265, 1406 | 2628, 8152 |
+| `22003` out of range | 1264 | 220, 232, 8115 |
+| `22007`, `22008` date or time | 1292 | 241, 242, 517 |
+| `22018`, `22P02` bad value | 1366, 1367 | 245, 8114, 8169 |
+| `22012` divide by zero | | 8134 |
+| `55P03` lock timeout | 1205, 3572 (`NOWAIT`) | 1222 |
+| `25006` write in a read-only transaction | 1792 | |
+
+All of the `22` codes are `KindInvalid`, `55P03` is `KindRetry` and `25006` is `KindUnavailable`.
 
 ### Retry a transaction
 
@@ -293,6 +360,14 @@ slog.Error("insert failed", "error", ant.SafeErrorText(err))
 ```
 
 An error with no SQLSTATE reads `database error (internal)`, with its kind. See [logging](/tooling/logging#errors-without-values).
+
+## A NULL read into a plain field
+
+A `NULL` in a column whose field is not a pointer fails the read with the model, the field and the fix, wrapping the `database/sql` error:
+
+```text
+ant: NullCustomer.Name is NULL in the database but the field is a string: make it *string or sql.Null[string]: sql: Scan error on column index 1, name "name": converting NULL to string is unsupported
+```
 
 ## Strict scanning
 

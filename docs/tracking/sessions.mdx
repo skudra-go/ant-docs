@@ -1,6 +1,6 @@
 ---
 title: Sessions
-description: One tracking context per unit of work, and what happens when two operations share one.
+description: "A session per request in Go: ant's tracking context for one unit of work, why the shared context doesn't track, and the error when two operations share it."
 ---
 
 A context that tracks changes serves one operation at a time. A session is a context on the same pool with a tracker of its own, so take one per request, per job, or per goroutine. Call `ant.Open` once at startup: the context it returns doesn't track, and is the one to share.
@@ -57,9 +57,9 @@ err = session.SaveChanges(ctx) // nil, and nothing is written
 
 Load it through the session that saves it, or `ant.Attach(ctx, session, user)` before changing it. A `Find` on the session answers from what it tracks without a query, except for a row a bulk `Delete` on the session may have removed, which it reads again: see [find by primary key](/queries/reading-rows#find-by-primary-key). `session.HasChanges(ctx)` tells whether a save would write anything, and [antvet](/tooling/antvet) reports this slip within a function.
 
-:::warning[Close the root only]
+:::note[Closing a session does nothing]
 
-A session shares the root's pool, so closing a session closes it for everyone. Close only the context from `Open`.
+A session shares the root's pool, so `Close` on a session, or on a transaction, does nothing and returns nil. A `defer session.Close()` in a handler is harmless. Only the context from `Open` closes the pool.
 
 :::
 

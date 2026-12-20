@@ -108,3 +108,35 @@ test('fails on a component it has no Markdown for', () => {
 test('fails on an unclosed fence', () => {
   assert.throws(() => md(['```go', 'x']), /unclosed/);
 });
+
+test('a feature card becomes a linked heading, and a project card names its source', () => {
+  const out = md([
+    '<FeatureGrid>',
+    '<FeatureCard title="N+1 warnings" to="/tooling/diagnostics">',
+    '',
+    'A warning per repeated query.',
+    '',
+    '</FeatureCard>',
+    '<ProjectCard title="ledger" to="/examples#ledger" source="https://github.com/o/r/tree/main/ledger">',
+    '',
+    'Bookkeeping.',
+    '',
+    '</ProjectCard>',
+    '</FeatureGrid>',
+  ]);
+
+  assert.equal(
+    out,
+    [
+      '### [N+1 warnings](https://site/tooling/diagnostics.md)',
+      '',
+      'A warning per repeated query.',
+      '',
+      '### [ledger](https://site/examples#ledger.md)',
+      '',
+      'Source: https://github.com/o/r/tree/main/ledger',
+      '',
+      'Bookkeeping.',
+    ].join('\n'),
+  );
+});

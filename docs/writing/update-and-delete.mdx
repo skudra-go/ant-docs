@@ -1,6 +1,6 @@
 ---
 title: Update and delete
-description: Bulk update and delete with explicit assignments, the guard that stops accidents, and writes on derived sources.
+description: "Update and delete rows in Go with ant: explicit assignments, relative values, validation, a guard against writes with no condition, limits, and RETURNING."
 ---
 
 `Update` and `Delete` write straight to the database without loading anything, and return how many rows they touched. To save changes to entities you've loaded, use [`SaveChanges`](/tracking/save-changes).
@@ -25,6 +25,22 @@ n, err := db.Users.
 ```
 
 Assigning the version returns an error before the statement runs. Assigning the same field twice also returns an error naming it, because PostgreSQL and SQL Server refuse it and MySQL keeps the last.
+
+### Rules run before the write {#validation}
+
+`Update` checks the model's [field rules](/lifecycle/validation) on each value you pass to `ant.Set`, before it sends anything. A refused value changes no row:
+
+```go
+// Users.Age has a rule: ant.Between(0, 150)
+_, err := db.Users.Where(ant.Eq(&Users.ID, id)).Update(ctx, ant.Set(&Users.Age, 999))
+// no statement is sent, and errors.AsType[*ant.ValidationError](err) names Age
+```
+
+`Inc`, `Dec` and `SetExpr` aren't checked, since the new value isn't known in Go. `Update` has no entity, so the model's `Validate` method doesn't run. `UpdateMany` and `InsertMany` check the rules of every entity, see [bulk writes](/writing/bulk#validation). A backfill of rows the rules would refuse opts out with `ant.WithoutValidation(ctx)`:
+
+```go
+_, err = db.Users.Where(ant.Eq(&Users.ID, id)).Update(ant.WithoutValidation(ctx), ant.Set(&Users.Age, 999))
+```
 
 ## Change a value relative to the row
 
@@ -91,13 +107,13 @@ err := db.Users.DeleteByID(ctx, id)
 
 ## The no-condition guard
 
-A bulk write with no condition returns `ant.ErrNoCondition`. `Unfiltered` opts out.
+A bulk write with no condition returns `ant.ErrNoCondition`, so a forgotten `Where` can't empty a table. `AllRows` opts out. It replaces `Unfiltered`, which still works but never lifted global filters, as its name suggested.
 
 ```go
 // spot-start
 _, err := db.Users.Query().Delete(ctx) // ant.ErrNoCondition
 
-n, err := db.Users.Unfiltered().Delete(ctx) // every row, on purpose
+n, err := db.Users.AllRows().Delete(ctx) // every row, on purpose
 // DELETE FROM "users"
 // spot-end
 ```
@@ -194,7 +210,7 @@ err = db.Users.Reload(ctx, user)
 
 :::note[Bulk writes skip the model layer]
 
-`Update` and `Delete` run no hooks and no `SaveInterceptor`, because they load no entities, and a bulk update doesn't touch tracked structs. They do apply [global filters](/lifecycle/global-filters), timestamps and the version.
+`Update` and `Delete` run no hooks and no `SaveInterceptor`, because they load no entities, and a bulk update doesn't touch tracked structs. They do apply [global filters](/lifecycle/global-filters), field rules, timestamps and the version.
 
 :::
 

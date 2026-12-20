@@ -1,18 +1,21 @@
 ---
 title: Migrating from GORM to ant
 sidebar_label: Migrating from GORM
-description: How to migrate from GORM to ant, the typed Go ORM, call by call, and how to move one model at a time while both libraries share a connection pool.
+description: How to migrate from GORM to ant, the typed Go ORM, call by call, with models, queries, writes, transactions and migrations, and how to move one model at a time while both libraries share a connection pool.
 # GORM's calls sit beside ant's: link only names written with their package.
 api_links: qualified
 ---
 
-ant and GORM both sit on `database/sql`, so they can share one pool, and one struct can be a model in both. That lets you move one model and its queries at a time and ship in between. Every pairing on this page was run side by side on PostgreSQL 17 with GORM 1.31.
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+GORM builds queries from strings and creates tables with `AutoMigrate`; ant takes field pointers that the compiler checks, and writes the schema change as a SQL file you review. Both sit on `database/sql`, so they can share one pool, and one struct can be a model in both: you move one model and its queries at a time and ship in between. The GORM code on this page follows its documentation for v1.31, and every pairing was run side by side on PostgreSQL 17.
 
 ## The calls side by side
 
-| GORM | ant | Note |
+| GORM 1.31 | ant | Note |
 | --- | --- | --- |
-| `db.AutoMigrate(&User{})` | `migrate diff`, then `migrate up` | A SQL file you review, on all five databases. See [schema](#schema). |
+| `db.AutoMigrate(&User{})` | `migrate diff`, then `migrate up` | A SQL file you review, on all five databases. `migrate drift` lists what differs from a live database. See [Migrations](#schema). |
 | `Where("age > ?", 18)` | `Where(ant.Gt(&Users.Age, 18))` | Checked by the compiler |
 | `Where("name = ? AND age > ?", n, 18)` | `Where(ant.Eq(&Users.Name, n), ant.Gt(&Users.Age, 18))` | Conditions in one `Where` are joined with `AND` |
 | `Preload("Posts")` | `Include(&Users.Posts)` | One query for all the parents |
@@ -22,16 +25,76 @@ ant and GORM both sit on `database/sql`, so they can share one pool, and one str
 | `Create(&user)` | `Insert(ctx, user)` | |
 | `Save(&user)` | Change a loaded entity, then `SaveChanges(ctx)` | [Writes only the changed columns](#save-and-updates) |
 | `Model(&user).Updates(User{...})` | `SaveChanges(ctx)`, or `Where(...).Update(ctx, ant.Set(...))` | Zero values are written |
-| `Delete(&user)` | `ant.Remove(ctx, session, user)`, then `SaveChanges(ctx)` | Runs delete hooks |
+| `Delete(&user)` | `ant.Remove(ctx, session, user)`, then `SaveChanges(ctx)` | Deletes the row, and runs delete hooks |
+| `Model(&user).Association("Tags").Append(&tag)` | `ant.Link(ctx, session, user, &Users.Tags, tag)` | Many-to-many join table only. [Details](#smaller-differences) |
+| `Model(&user).Association("Tags").Delete(&tag)` | `ant.Unlink(ctx, session, user, &Users.Tags, tag)` | Removes the join row, not the tag. `ant.Remove` deletes the row itself |
 | `Delete(&User{}, id)` | `DeleteByID(ctx, id)` | No hooks. A missing row is `ant.ErrNotFound` |
 | `Transaction(func(tx *gorm.DB) error {...})` | `Tx(ctx, func(tx *AppDB) error {...})` | |
 | `BeforeCreate(tx *gorm.DB) error` | `BeforeInsert(ctx context.Context) error` | [Hooks get a context, not a transaction](#hooks) |
-| `gorm.ErrRecordNotFound` | `ant.ErrNotFound` | |
-| `gorm.Model` | `ant.Base`, and `ant.DeletedAt` for soft deletes | [`gorm.DeletedAt` is not a soft delete in ant](#soft-deletes) |
+| `errors.Is(err, gorm.ErrRecordNotFound)` | `errors.Is(err, ant.ErrNotFound)` | `err == ant.ErrNotFound` no longer matches: the error is an `*ant.NotFoundError` that names what was missing, such as `ant: not found: User 42` |
+| `gorm.Model` | `ant.Base`, and `ant.DeletedAt` for soft deletes | [Models](#models). [`gorm.DeletedAt` is not a soft delete in ant](#soft-deletes) |
+
+## Models
+
+A GORM model is a struct with `gorm` tags, and an ant model is a struct with `ant` tags. Nothing is generated, so most of a model carries over as it is.
+
+<Tabs>
+<TabItem value="gorm" label="GORM 1.31">
+
+```go no-check
+type User struct {
+	gorm.Model
+	Name  string
+	Email string `gorm:"uniqueIndex"`
+	Age   int
+	Bio   *string
+	Posts []Post
+}
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
+type User struct {
+	ant.Base
+	Name  string
+	Email string `ant:"unique"`
+	Age   int
+	Bio   *string
+	Posts []Post
+}
+
+type Post struct {
+	ant.Base
+	UserID    int64
+	Title     string
+	Published bool
+	User      *User
+}
+
+type AppDB struct {
+	ant.Context
+	Users ant.Table[User]
+	Posts ant.Table[Post]
+}
+
+var Users = ant.Fields[User]()
+
+var Posts = ant.Fields[Post]()
+```
+
+</TabItem>
+</Tabs>
+
+`ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`; it has no soft-delete field, see [soft deletes](#soft-deletes). ant ignores `gorm` tags and GORM ignores `ant` tags, so a struct can carry both while it is a model in both. Both name tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), and both find a `[]Post` field with `Post.UserID` as a one-to-many relation. A struct that embeds `gorm.Model` works in ant, apart from soft deletes. Add the ant context and a probe for each model you move.
 
 ## Queries
 
-```go no-check title="GORM"
+<Tabs>
+<TabItem value="gorm" label="GORM 1.31">
+
+```go no-check
 var users []User
 
 err := db.WithContext(ctx).
@@ -42,7 +105,10 @@ err := db.WithContext(ctx).
 	Error
 ```
 
-```go title="ant"
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
 users, err := db.Users.
 	Include(&Users.Posts, func(q *ant.Query[Post]) *ant.Query[Post] {
 		return q.Where(ant.Eq(&Posts.Published, true))
@@ -52,11 +118,17 @@ users, err := db.Users.
 	All(ctx)
 ```
 
+</TabItem>
+</Tabs>
+
 There are no string conditions. For SQL that ant has no function for, [`ant.SQLCond`](/queries/expressions#a-sql-fragment) takes a fragment with `?` placeholders, and [`ant.Raw`](/queries/raw-sql) runs a whole statement. GORM scopes become functions that take and return a query; see [composing](/queries/composing).
 
 ## Writes
 
-```go no-check title="GORM"
+<Tabs>
+<TabItem value="gorm" label="GORM 1.31">
+
+```go no-check
 db.Create(&user)
 
 user.Name = "Ada L."
@@ -67,7 +139,10 @@ db.Model(&user).Update("age", 37)
 db.Delete(&user)
 ```
 
-```go title="ant"
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
 session := ant.Session(db) // one per request
 
 err := session.Users.Insert(ctx, user)
@@ -81,25 +156,45 @@ err = ant.Remove(ctx, session, user)
 err = session.SaveChanges(ctx)
 ```
 
+</TabItem>
+</Tabs>
+
+Zero values are the one difference to plan for. GORM's `Updates` with a struct skips them, so `Updates(User{Age: 0})` leaves the age alone, and `Save` writes every column. ant writes a zero value like any other, and `SaveChanges` writes only the columns that changed since the entity was loaded. [Save and Updates](#save-and-updates) shows what to do with code that relied on the skipping.
+
 `SaveChanges` saves what a [session](/tracking/sessions) loaded or inserted, so give each request its own. The context `ant.Open` returns doesn't track, as a `*gorm.DB` doesn't: share it for reads and bulk writes, and `SaveChanges` on it returns `ant.ErrNoTracking`. For lists a session only reads, `NoTracking()` skips the copy it keeps of each row.
 
 ## Transactions
 
-```go no-check title="GORM"
+<Tabs>
+<TabItem value="gorm" label="GORM 1.31">
+
+```go no-check
 err := db.Transaction(func(tx *gorm.DB) error {
 	return tx.Create(&User{Name: "Bob"}).Error
 })
 ```
 
-```go title="ant"
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go
 err := db.Tx(ctx, func(tx *AppDB) error {
 	return tx.Users.Insert(ctx, &User{Name: "Bob"})
 })
 ```
 
+</TabItem>
+</Tabs>
+
 Both commit when the function returns `nil` and roll back on an error. Inside the function, use `tx`, not `db`.
 
-## What doesn't map one-to-one
+## Migrations {#schema}
+
+GORM creates tables with `AutoMigrate`, which changes the database when the app starts. ant has no auto-migrate: `migrate diff` writes the change as a SQL file, which you review before `migrate up` applies it. It runs on all five databases. On MySQL and MariaDB a file that changes tables can't run in one transaction, so a failure partway leaves the file half applied for you to finish; see [troubleshooting](/migrations/troubleshooting). `EnsureCreated` creates tables straight from the structs, for tests and prototypes. [Migrations](/migrations/overview#next-to-gorm-ent-and-sqlc) compares the two approaches.
+
+Your database already has its tables, so you don't generate a first migration. ant adopts the schema instead: write the models, compare them with `migrate drift` until nothing is left, then record a baseline. [Adopting a database](/migrations/adopting) has the steps. Once ant's migrations own the schema, stop calling `AutoMigrate`: two tools changing one schema will disagree.
+
+## What doesn't map one to one
 
 ### `First` has no order
 
@@ -121,14 +216,11 @@ ant's hooks take a `context.Context`, not a transaction, so a hook can check or 
 
 ant reads a `gorm.DeletedAt` field as a plain column, so rows GORM soft-deleted come back in ant's queries. An [`ant.DeletedAt`](/lifecycle/soft-deletes) field uses the same `deleted_at` column and hides those rows. GORM, in turn, doesn't treat `ant.DeletedAt` as a soft delete, so switch the field when the model's last GORM query goes, or give ant its own struct for the table until then.
 
-### Schema
-
-ant has no auto-migrate. `migrate diff` writes the change as a SQL file, which you review before `migrate up` applies it. It runs on all five databases. On MySQL and MariaDB a file that changes tables can't run in one transaction, so a failure partway leaves the file half applied for you to finish; see [troubleshooting](/migrations/troubleshooting). `EnsureCreated` creates tables straight from the structs, for tests and prototypes. [Migrations](/migrations/overview#next-to-gorm-ent-and-sqlc) compares the two approaches.
-
 ### Smaller differences
 
-- Associations: there is no `Association("Posts").Append`. Append to a loaded `user.Posts` and call `SaveChanges`; see [changing relations](/tracking/changing-relations).
+- Associations: for a many-to-many relation, `Association("Tags").Append` is `ant.Link` and `Association("Tags").Delete` is `ant.Unlink`: both write the join table only, and the tags stay. `ant.Remove` is a different thing, GORM's `Delete(&tag)`: it deletes the row. For a has-many relation such as `Posts`, append to a loaded `user.Posts` and call `SaveChanges`; see [changing relations](/tracking/changing-relations).
 - `Delete` of a row that isn't there is not an error in GORM. `DeleteByID` returns `ant.ErrNotFound`.
+- GORM's generics API and plugins, and its drivers for other databases, have no ant counterpart. ant supports PostgreSQL, MySQL, MariaDB, SQLite and SQL Server.
 - ant needs Go 1.27 or later, for generic methods.
 
 ## Move one model at a time
@@ -150,29 +242,19 @@ db, err := ant.Wrap[AppDB](postgres.Dialect, sqlDB)
 
 Close the pool once, through either library: ant's `Close` closes it too.
 
-### Use the same structs
+### Use the same tables {#use-the-same-structs}
 
-ant ignores `gorm` tags and GORM ignores `ant` tags. Both name tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), find a `[]Post` field with `Post.UserID` as a one-to-many relation, and set `CreatedAt` and `UpdatedAt`. A struct that embeds `gorm.Model` works in ant, apart from [soft deletes](#soft-deletes). Add the ant context and a probe for each model you move:
-
-```go
-type AppDB struct {
-	ant.Context
-	Users ant.Table[User]
-	Posts ant.Table[Post]
-}
-
-var Users = ant.Fields[User]()
-```
+Both libraries read the same rows, so a model you move keeps its table. Add a struct and a probe for it, as in [Models](#models).
 
 ### Move the queries
 
-Rewrite one call site at a time, using the table above. Both libraries read and write the same rows, so the rest of the code doesn't notice.
+Rewrite one call site at a time, using the table above. The rest of the code doesn't notice.
 
-Keep each transaction in one library where you can. When a GORM transaction has to include ant's writes, bind ant to it with [`ant.UseTx`](/transactions/connections#join-a-transaction-started-elsewhere). In a GORM transaction on a plain pool, `Statement.ConnPool` is the `*sql.Tx`:
+Keep each transaction in one library where you can. When a GORM transaction has to include ant's writes, the handle GORM gives you can be shared: `gtx.Statement.ConnPool` is the `*sql.Tx` on a plain pool, and it has `ExecContext` and `QueryContext` in any case. [`ant.UseExecutor`](/transactions/connections#use-executor) takes either, and joins it as [`ant.UseTx`](/transactions/connections#join-a-transaction-started-elsewhere) does:
 
 ```go no-check title="GORM transaction, ant inside it"
 err := gormDB.Transaction(func(gtx *gorm.DB) error {
-	bound, err := ant.UseTx(db, gtx.Statement.ConnPool.(*sql.Tx))
+	bound, err := ant.UseExecutor(db, gtx.Statement.ConnPool)
 	if err != nil {
 		return err
 	}
@@ -181,14 +263,18 @@ err := gormDB.Transaction(func(gtx *gorm.DB) error {
 })
 ```
 
+Outside a transaction `ConnPool` is the pool, and `UseExecutor` refuses it with `ant.ErrUnsupported` rather than run the write outside any transaction.
+
 If GORM rolls back, ant's insert rolls back with it. ant can't see how the transaction ends, so read [what that means](/transactions/connections#join-a-transaction-started-elsewhere) for its tracker.
 
 ### Hand the schema over
 
-Once ant's migrations own the schema, stop calling `AutoMigrate`: two tools changing one schema will disagree. [Adopting a database](/migrations/adopting) covers the steps: dump the schema, compare it with your models with `migrate drift` until nothing is left, then record a baseline.
+Stop calling `AutoMigrate` once ant's migrations own the schema, as [Migrations](#schema) describes.
 
 ## Next
 
-- [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc): when each one fits.
+- [Migrating from ent](/guides/migrating-from-ent), [sqlc](/guides/migrating-from-sqlc), [Bun](/guides/migrating-from-bun) and [sqlx](/guides/migrating-from-sqlx): the same steps for each library.
+- [GORM vs ent vs sqlc vs Bun vs ant](/guides/ant-vs-gorm-ent-sqlc): when each one fits.
+- [Adopting a database](/migrations/adopting): the schema step in full.
 - [Concepts](/concepts): probes, contexts and tracking.
 - [AI assistants](/tooling/ai-assistants): give an assistant the docs before it rewrites GORM calls.

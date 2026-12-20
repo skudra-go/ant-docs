@@ -1,6 +1,6 @@
 ---
 title: Multi-tenancy
-description: Keep customers apart in one database with a global filter that cannot be forgotten.
+description: "Multi-tenancy in Go with one database: a tenant filter on every model that no query can forget, what it doesn't cover, and row-level security behind it."
 ---
 
 Every query needs a tenant condition.
@@ -148,7 +148,9 @@ The [ledger example](https://github.com/skudra-go/ant-examples/tree/main/example
 - `ant.Raw` runs your SQL as written, so a raw query has to name the tenant itself.
 - Inserts aren't filtered. `InsertMany` and `PrepareBulk` run no hooks, so `BeforeInsert` doesn't set the tenant there: set `TenantID` on each row yourself, from the context. `InsertFrom` copies what its query selects, so select the tenant column too.
 - A save through a context with no tenant fails, as a query would. A job that writes across tenants uses a bulk `Update` or `Delete` with `IgnoreFilters`.
-- `q.IgnoreFilters()` turns filters off, for admin tools. Search for it in reviews.
+- `q.IgnoreFilters()` turns filters off, for admin tools. Search for it in reviews. `AllRows()` does not: it only lets a `Delete` or `Update` with no condition run, and the tenant filter still limits it to the tenant's rows.
+- A model with no tenant column of its own can still be filtered through a relation, such as `ant.HasOne(&Lines.Invoice, ant.Eq(&Invoices.TenantID, id))`. See [filter through a relation](/lifecycle/global-filters#filter-through-a-relation).
+- `Upsert` and `Merge` carry the filter: a conflict or a match on another tenant's row writes nothing.
 - Unique constraints are per table, so a value unique per tenant needs the tenant in the key.
 - The tenant comes from the context you pass. A call with a context that has no tenant fails, but one with the wrong tenant returns that tenant's rows.
 

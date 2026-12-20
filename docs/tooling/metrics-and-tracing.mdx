@@ -1,6 +1,6 @@
 ---
 title: Metrics and tracing
-description: Prometheus metrics with no dependencies, and OpenTelemetry tracing in a module of its own.
+description: "Prometheus metrics for ant with no extra dependencies, and OpenTelemetry tracing in a separate Go module, with one span for each statement."
 ---
 
 Both are [interceptors](/tooling/interceptors), so they see every statement a context runs, raw SQL included. Neither adds a dependency to ant's root module.
@@ -77,10 +77,14 @@ func main() {
 
 | | |
 | --- | --- |
-| Name | `db.` and the statement's operation in lower case: `db.select`, `db.insert`, `db.update`, `db.delete`, `db.merge`, or a savepoint command (`db.savepoint`, `db.rollback`, `db.release`, `db.save`). Every other statement is `db.query` |
+| Name | `db.` and the statement's operation in lower case: `db.select`, `db.insert`, `db.update`, `db.delete`, `db.merge`, a transaction control (`db.begin`, `db.commit`, `db.rollback`) or a savepoint command (`db.savepoint`, `db.release`, `db.save`). Every other statement is `db.query` |
 | Kind | Client |
 | `db.query.text` | The SQL, with placeholders. Values are never recorded |
-| Status | Error when the statement fails, with a value-free description such as `database error: SQLSTATE 23505 (conflict)`, since a database's own message can quote a value. `otel.WithErrorValues()` records the driver's full text instead |
+| `db.system`, `db.system.name` | The database, such as `postgresql` and `microsoft.sql_server` |
+| `db.operation.name` | The operation in upper case, such as `SELECT`. Left out for `db.query` |
+| `db.collection.name` | The statement's table. Left out for joins, CTEs, raw SQL and transaction controls, which name no one table |
+| `db.namespace` | The database name, only when you set it with `otel.WithNamespace("shop")` |
+| Status | Error when the statement fails, or when an error arrives while its rows are read, with a value-free description such as `database error: SQLSTATE 23505 (conflict)`, since a database's own message can quote a value. `otel.WithErrorValues()` records the driver's full text instead |
 
 The operation is the statement's first word, after any comments and opening parentheses, so a `/* tag */` comment or a hint does not change it. A `WITH` statement is named after the statement its common table expressions feed: `WITH a AS (...) DELETE ...` is `db.delete`. Any statement the tracer cannot name with certainty, such as `CREATE TABLE` or `PRAGMA`, is `db.query`, so span names stay a small, fixed set.
 
@@ -91,6 +95,8 @@ tracer := otel.New(provider.Tracer("ant"), otel.WithErrorValues())
 ```
 
 Pass the request's context to every ant call: the span is a child of the request's span only if the context carries it. With `otelhttp`, a request's trace then shows each statement.
+
+Transaction controls are statements too, so each transaction adds a `db.begin` and a `db.commit` or `db.rollback` span. The span ends when the rows close, so a span's time includes reading them.
 
 Spans set `db.system` to `postgresql` unless told otherwise. On another database, name it with `WithDialect`, which uses OpenTelemetry's spelling (`mysql`, `mariadb`, `sqlite`, `mssql`), or set any value with `WithSystem`:
 
@@ -126,7 +132,32 @@ ant_statement_seconds_sum{kind="SELECT"} 0.113
 ant_statement_seconds_count{kind="SELECT"} 42
 ```
 
-Duration ends when the database answers, before rows are read.
+Duration ends when the database answers, before rows are read. An error that arrives while rows are read still counts in the error total.
+
+### Split by table and report the pool
+
+`metrics.ByTable()` adds a `table` label, from the table of the model each statement was built for. `metrics.WithPool` also writes the connection pool's numbers. The pool has to exist before the interceptor, so open it yourself and give it to `ant.Wrap`:
+
+```go
+pool, err := sql.Open("pgx", dsn)
+
+m := metrics.NewWith(metrics.ByTable(), metrics.WithPool(pool))
+
+db, err := ant.Wrap[AppDB](postgres.Dialect, pool, ant.WithInterceptor(m))
+```
+
+```text
+ant_statements_total{kind="SELECT",table="users"} 38
+ant_statements_total{kind="COMMIT"} 4
+ant_pool_open_connections 6
+ant_pool_in_use_connections 2
+ant_pool_idle_connections 4
+ant_pool_max_open_connections 10
+ant_pool_wait_total 0
+ant_pool_wait_seconds_total 0
+```
+
+The table is empty for joins, CTEs, raw SQL and transaction controls, which keep only their kind. The number of series grows with the number of models, so leave `ByTable` off if you have hundreds. Each transaction also counts a `BEGIN` and a `COMMIT` or `ROLLBACK`.
 
 ### Read the numbers in code
 
@@ -138,7 +169,7 @@ for _, s := range m.Snapshot() {
 }
 ```
 
-A `metrics.Sample` encodes as `{"kind":"SELECT","count":42,"errors":0,"duration":113000000}`, with the duration in nanoseconds, as a `time.Duration` encodes, so a health endpoint can return `m.Snapshot()` as it is.
+A `metrics.Sample` encodes as `{"kind":"SELECT","count":42,"errors":0,"duration":113000000}`, with a `"table"` field when `ByTable` is on, with the duration in nanoseconds, as a `time.Duration` encodes, so a health endpoint can return `m.Snapshot()` as it is.
 
 ### Use both
 

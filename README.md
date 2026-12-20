@@ -136,9 +136,9 @@ Flags go in the fence's info string:
 
 ## A new ant release
 
-1. `cd tools/doccheck && go get github.com/skudra-go/ant@vX.Y.Z && go mod tidy`
-2. `npm run api`, so links and hover cards match it. The build refuses to run while `api.json` is for another version.
-3. `npm run check`, and fix what the release changed.
+1. `npm run bump vX.Y.Z` points doccheck at the release and runs `npm run api`, so links and hover cards match it. The build refuses to run while `api.json` is for another version.
+2. `npm run check`, and fix what the release changed.
+3. Update the announcement bar in `docusaurus.config.js` and the list in `docs/reference/compatibility.mdx`.
 4. Check that ant's skill still holds: `go run ./cmd/doccheck "$(go list -m -f '{{.Dir}}' github.com/skudra-go/ant)/skills"` from `tools/doccheck`, for a release that carries one.
 
 To check the docs against ant changes that aren't released yet, point doccheck at a local copy with a workspace, which git ignores:

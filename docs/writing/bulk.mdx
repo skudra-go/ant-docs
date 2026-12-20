@@ -1,9 +1,10 @@
 ---
-title: Bulk writes
-description: InsertMany, UpdateMany, InsertFrom, Truncate, and PostgreSQL's COPY and batches.
+title: "Bulk inserts, updates and COPY"
+sidebar_label: Bulk writes
+description: "Bulk writes in Go with ant: InsertMany and UpdateMany with validation, copying rows inside the database, truncating a table, PostgreSQL COPY and batches."
 ---
 
-These calls skip the model layer. They run no hooks, track nothing, and write relations only when you do it yourself.
+These calls skip most of the model layer. They run no hooks, track nothing, and write relations only when you do it yourself. They do check the model's [field rules](/lifecycle/validation), so a bad row is refused before anything is sent (see [validation](#validation)).
 
 ## Insert many rows
 
@@ -15,13 +16,29 @@ n, err := db.Users.InsertMany(ctx, users, ant.BatchSize(500))
 // INSERT INTO "users" (...) VALUES ($1, ...), ($7, ...), ... RETURNING "id"
 ```
 
-A batch holds 1,000 rows unless you set `ant.BatchSize`. ant also splits a batch to fit the database's [parameter limit](/reference/databases), so a size larger than one statement can take still works. Everything read back is set to zero again if the call fails.
+A batch holds 1,000 rows unless you set `ant.BatchSize`. SQL Server takes at most 1,000 rows in one statement, so a larger size is capped there. ant also splits a batch to fit the database's [parameter limit](/reference/databases), so a size larger than one statement can take still works. Everything read back is set to zero again if the call fails.
 
 A row that supplies its own key is read back with one `SELECT` per batch, found by that key. A row whose key the database fills from a default, such as `gen_random_uuid()`, has nothing else to find it by, so those rows go in one at a time, as `Insert` does. A database with no `RETURNING` refuses that case with `ant.ErrUnsupported`, as `Insert` does.
 
 Relations and hooks are skipped, so set a column a `BeforeInsert` hook would fill, such as a tenant, on each row. [Global filters](/lifecycle/global-filters) don't apply to inserts.
 
 `InsertMany` ignores relation fields. To save a graph, use [`Insert`](/writing/insert#insert-a-whole-graph).
+
+### Rules run before anything is sent {#validation}
+
+`InsertMany` runs every rule and the model's `Validate` method on every entity before the first statement. The first bad entity stops the call, with all of its failing fields, and nothing is written. A zero left to a column's `default=` isn't checked, as on `Insert`.
+
+```go
+rows := []*User{{Name: "Ann", Age: 30}, {Name: "Bob", Age: 999}}
+
+_, err := db.Users.InsertMany(ctx, rows)
+// no statement is sent: Age fails its rule on the second row
+if invalid, ok := errors.AsType[*ant.ValidationError](err); ok {
+	fmt.Println(invalid.Field)
+}
+```
+
+To load rows the rules would refuse, such as an old backfill, pass `ant.WithoutValidation(ctx)`. `ant.WithoutHooks(ctx)` skips the rules too, as it does elsewhere. `InsertFrom` and `PrepareBulk` read rows ant doesn't hold in Go, so they aren't checked.
 
 ### Skip rows that already exist
 
@@ -53,6 +70,8 @@ n, err := db.Users.UpdateMany(ctx, []*User{alice, bob}, ant.F(&Users.Age))
 
 When every row gets the same value or an expression, a [bulk `Update`](/writing/update-and-delete#update) is one statement.
 
+`UpdateMany` checks the rules of the columns it names on every entity, then the model's `Validate` method. That method sees the whole entity, so give it entities you loaded. If they hold only a key and the columns to write, load them first or pass `ant.WithoutValidation(ctx)`. See [validation](#validation).
+
 Tracked entities keep their snapshots, so use `SaveChanges` for them.
 
 ## Copy rows inside the database
@@ -82,7 +101,7 @@ n, err := db.Archives.InsertFrom(ctx, ant.Project[Archive](
 
 `InsertFrom` also fills the columns ant keeps for you when the projection leaves them out: `CreatedAt` and `UpdatedAt`, the version (at 1) and the model's discriminator. A mapping you give for one of them wins. So a target with `NOT NULL` on those columns needs no `ant.IntoExpr` for each.
 
-Mapping one column twice returns an error before anything runs. A column the projection doesn't map gets its default, so it needs one in the table: a `string` field with no `default=` is `NOT NULL` with none, and the insert fails with a not-null violation.
+Mapping one column twice returns an error before anything runs. A key made in Go with `ant.GenerateKey`, such as a UUID, must be mapped, since one statement inserts every row. Left out, `InsertFrom` returns an error and sends nothing. A key the database generates needs no mapping. A column the projection doesn't map gets its default, so it needs one in the table: a `string` field with no `default=` is `NOT NULL` with none, and the insert fails with a not-null violation.
 
 ### Skip rows the target already has {#insert-from-with-conflict}
 
@@ -148,7 +167,7 @@ type PageDB struct {
 
 ## Empty a table
 
-`Truncate` empties a table, faster than `Delete`. It fails on a table others still refer to. It doesn't clear the tracker, so call `db.ClearTracked(ctx)` if you hold these rows. SQLite has no `TRUNCATE` and returns a syntax error: use `db.Posts.Unfiltered().Delete(ctx)` there. MySQL and MariaDB commit the open transaction around it, so don't call it inside a `Tx` you mean to roll back.
+`Truncate` empties a table, faster than `Delete`. On PostgreSQL, MySQL, MariaDB and SQL Server it fails on a table others still refer to. It doesn't clear the tracker, so call `db.ClearTracked(ctx)` if you hold these rows. SQLite has no `TRUNCATE TABLE`, so there it runs `DELETE FROM`. A row in another table that refers to it is cascaded or set to NULL when its foreign key says so, not refused, and an `AUTOINCREMENT` counter isn't reset. MySQL and MariaDB commit the open transaction around it, so don't call it inside a `Tx` you mean to roll back.
 
 ```go
 // spot-next-line

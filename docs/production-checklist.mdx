@@ -1,0 +1,77 @@
+---
+title: Production checklist
+description: "What to set up before a Go service on ant goes live: pool limits, sessions, timeouts, retries, migrations, logging, metrics, tests and security."
+---
+
+Go through this before the first release of a service on ant. Each item says what to do and links to the page that explains it.
+
+## Connections
+
+- **Set the pool's limits.** `database/sql` opens as many connections as it's asked for, and a database has a limit. The instances of your service share it, so multiply.
+- **Open once.** Share the context from `ant.Open` in the whole program, and close it once, at shutdown.
+- **Pass the request's context to every call**, with a deadline. A query stops when its context does.
+
+```go
+// spot-start
+db.DB().SetMaxOpenConns(25)
+db.DB().SetMaxIdleConns(25)
+db.DB().SetConnMaxLifetime(5 * time.Minute)
+// spot-end
+```
+
+[Connections](/transactions/connections) covers the pool and read replicas.
+
+## Sessions and transactions
+
+- **One [`ant.Session`](/tracking/sessions) per request** that edits rows. Load and save through the same one.
+- **Read lists through the shared context**, or with `NoTracking`. A session keeps a copy of each row it loads.
+- **Retry what a deadlock cancels.** `ant.WithRetry` covers every transaction, and `ant.Attempts` one. The function runs again from the top, so send emails [after the commit](/lifecycle/hooks-and-observers#observers).
+- **Add a [version field](/lifecycle/optimistic-concurrency)** to models two people can edit at once, and answer `ErrConcurrency` with a 409.
+
+```go
+db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
+	// spot-start
+	ant.WithRetry(ant.Retry{Attempts: 3}),
+	ant.WithLogger(slog.Default(), ant.SlowThreshold(200*time.Millisecond)),
+	ant.WithDiagnostics(ant.Diagnostics{Budget: 500 * time.Millisecond}),
+	// spot-end
+)
+```
+
+## Migrations
+
+- **Replace `EnsureCreated`** with [migration files](/migrations/overview). It only creates missing tables, and never changes one.
+- **Run `migrate check` in CI**, so a changed struct can't merge with no migration.
+- **Apply migrations as [a step of their own](/migrations/deploying#as-a-separate-step)**, before the new version starts. Then run `migrate status --check`, which fails while one is pending.
+- **Read the [warnings about locks](/migrations/generated-sql#lock-warnings)** before changing a big table. `up` gives up on a lock after 5 seconds on PostgreSQL and SQL Server. `--lock-timeout` changes that.
+- **Keep old code working.** The old version still runs while the new schema is in place, so add a column in one release and drop the old one in a later one. There are no down migrations: to undo a change, write a new one.
+- **Run `migrate drift` on a schedule**, or after a deploy, to hear about changes made by hand.
+
+## Errors
+
+- **Map errors to statuses in one place**, with [`ant.KindOf`](/tooling/errors#answer-a-request-by-the-errors-kind). It gives the same kinds on all five databases.
+- **Never send `err.Error()` to a client.** A database can quote a value in it.
+
+## Logs, metrics and traces
+
+- **Leave `ant.LogValues` off.** Without it, logs hold the SQL and never a value. Mark passwords and tokens [`.Sensitive()`](/tooling/logging#keep-a-column-out-of-the-logs) as well.
+- **Log slow queries** with `ant.SlowThreshold`.
+- **Add [metrics or tracing](/tooling/metrics-and-tracing)**: Prometheus counters with no extra dependency, or an OpenTelemetry span per statement. `metrics.WithPool` reports the pool, where a service running out of connections shows first.
+- **Wrap each request in `ant.Watch`** with [diagnostics](/tooling/diagnostics#start-a-scope-for-each-request) on, so an N+1 query that only real data triggers is logged with its SQL.
+
+## Tests and CI
+
+- **Test on the database you run in production**, with [`anttest`](/testing). Each test rolls back, and fails on an N+1 read.
+- **Seed more than 10 rows** where a page lists them, or the N+1 check has nothing to count.
+- **Add [antvet](/tooling/antvet#set-it-up) to CI.** It reports the mistakes that compile.
+
+## Security
+
+- **Never build SQL from input.** Values in queries are always bound. The [calls that take raw SQL](/reference/security#calls-that-take-raw-sql) are the ones to review.
+- **Decode a request into an input struct**, [not into a model](/writing/from-a-request), or a client can set its own `id`.
+- **Don't rely on a [global filter](/lifecycle/global-filters) alone** to separate tenants. Raw SQL goes around it. [Multi-tenancy](/recipes/multi-tenancy) adds row-level security.
+- **Give the application its own database user**, without the right to change tables. Only the migration step needs that.
+
+## Upgrades
+
+Read the [release notes](https://github.com/skudra-go/ant/releases), then run `go build`, your tests, `migrate check` and `migrate drift`. The [core query API](/reference/compatibility#before-10) only grows from v0.9.0, and [Compatibility](/reference/compatibility#breaking-changes-so-far) lists every break so far.

@@ -1,6 +1,7 @@
 ---
-title: Transactions
-description: Closures, nesting, savepoints, isolation levels, and how SaveChanges and rollbacks work together.
+title: "Transactions, savepoints and isolation levels"
+sidebar_label: Transactions
+description: "Transactions in Go with ant: closures that commit or roll back, nesting with savepoints, isolation levels, read-only work, row locks and SaveChanges."
 ---
 
 `db.Tx` runs a function in a transaction. It commits if the function returns `nil`, and rolls back on an error or a panic. `tx` is your own context type, bound to that transaction.
@@ -21,6 +22,8 @@ err := db.Tx(ctx, func(tx *AppDB) error {
 ```
 
 The callback's error comes back as it is, so `err == ErrNotEnough` and `errors.Is` both hold. Only if the rollback itself fails is the rollback error joined to it. A panic propagates after the rollback.
+
+`Close` on `tx` does nothing and returns nil: ending the transaction is the function's return, and only the context `ant.Open` returned closes the pool. To join a transaction another library began, see [`UseTx` and `UseExecutor`](/transactions/connections#join-a-transaction-started-elsewhere).
 
 Use `tx` inside the function: anything you do on `db` runs outside the transaction, unless you give it a [bound `ctx`](#code-that-holds-db). Cancelling the context rolls the transaction back.
 
@@ -134,7 +137,7 @@ var ErrInsufficientFunds = errors.New("insufficient funds")
 
 ## SaveChanges in a transaction
 
-`SaveChanges` always runs in a transaction. Outside one it opens its own. Inside one it uses a savepoint, so a failed save undoes only itself. A transaction of a [session](/tracking/sessions) tracks as the session does; one of the context `ant.Open` returns doesn't, and `SaveChanges` there returns `ant.ErrNoTracking`.
+`SaveChanges` is all or nothing. Outside a transaction it opens its own, unless there is only one statement to send. Inside one it uses a savepoint, so a failed save undoes only itself. A transaction of a [session](/tracking/sessions) tracks as the session does; one of the context `ant.Open` returns doesn't, and `SaveChanges` there returns `ant.ErrNoTracking`.
 
 ```go
 session := ant.Session(db)

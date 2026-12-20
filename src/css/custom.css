@@ -499,6 +499,18 @@ button[class*='announcementBarClose_']:hover {
   --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01'/></svg>");
 }
 
+.nav-icon--signpost {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 3v3M12 12v9'/><path d='M5 6h12l3 3-3 3H5z'/></svg>");
+}
+
+.nav-icon--grid {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='3.5' width='7' height='7' rx='1.5'/><rect x='3.5' y='13.5' width='7' height='7' rx='1.5'/><rect x='13.5' y='13.5' width='7' height='7' rx='1.5'/></svg>");
+}
+
+.nav-icon--folder {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'/><path d='m10 11-2 2 2 2M14 11l2 2-2 2'/></svg>");
+}
+
 /* Chevrons, drawn to match the icons */
 
 .menu__link--sublist-caret::after,
@@ -921,7 +933,7 @@ button[class*='announcementBarClose_']:hover {
 }
 
 .hero-ant {
-  padding: 2.4rem 0 1.4rem;
+  padding: 1.2rem 0 1.4rem;
   position: relative;
 }
 
@@ -943,12 +955,12 @@ button[class*='announcementBarClose_']:hover {
 
 .markdown .hero-ant__title,
 .hero-ant__title {
-  font-size: clamp(2.5rem, 6.4vw, 4.2rem);
+  font-size: clamp(2.3rem, 5vw, 3.4rem);
   font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 1.04;
   margin: 0 0 1.1rem;
-  max-width: 13em;
+  max-width: 17em;
 }
 
 .hero-ant__lede {
@@ -956,13 +968,24 @@ button[class*='announcementBarClose_']:hover {
   font-size: 1.22rem;
   line-height: 1.5;
   margin-bottom: 1.5rem;
-  max-width: 34em;
+  max-width: 40em;
 }
 
 .hero-ant__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
+}
+
+.hero-ant__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0 0;
+}
+
+.hero-ant__badges img {
+  display: block;
 }
 
 .hero-ant__status a {
@@ -972,68 +995,144 @@ button[class*='announcementBarClose_']:hover {
   text-underline-offset: 3px;
 }
 
-.hero-ant__install {
-  align-items: center;
+/* The first commands: one to try ant, one to install it */
+
+.hero-start {
   background: var(--ant-stage);
-  border-radius: 10px;
-  display: inline-flex;
-  gap: 0.4rem;
-  margin: 0 0 1.1rem;
-  max-width: 100%;
-  padding: 0.3rem 0.3rem 0.3rem 0.9rem;
+  border: 1px solid var(--ant-stage-line);
+  border-radius: 12px;
+  color: var(--ant-stage-ink);
+  margin: 0 0 1.2rem;
+  max-width: 44rem;
+  overflow: hidden;
 }
 
-.hero-ant__install code {
+.hero-start__tabs {
+  background: var(--ant-stage-raised);
+  border-bottom: 1px solid var(--ant-stage-line);
+  display: flex;
+}
+
+.hero-start button {
   background: transparent;
-  color: #e6eaf2;
-  font-size: 0.88rem;
+  border: 0;
+  color: var(--ant-stage-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.hero-start button:hover {
+  color: var(--ant-stage-ink);
+}
+
+.hero-start button:focus-visible {
+  outline: 2px solid var(--ant-spot);
+  outline-offset: -2px;
+}
+
+.hero-start__tabs button {
+  border-bottom: 2px solid transparent;
+  padding: 0.5rem 1rem;
+}
+
+.hero-start__tabs button[aria-selected='true'] {
+  border-bottom-color: var(--ant-spot);
+  color: var(--ant-stage-ink);
+}
+
+.hero-start__command {
+  align-items: center;
+  display: flex;
+  gap: 0.6rem;
+  justify-content: space-between;
+  padding: 0.6rem 0.6rem 0.2rem 1rem;
+}
+
+.hero-start__command code {
+  background: transparent;
+  color: inherit;
+  font-size: 0.86rem;
   overflow-x: auto;
-  padding: 0;
+  padding: 0.15rem 0;
   white-space: nowrap;
 }
 
-.hero-ant__prompt {
+.hero-start__prompt {
   color: var(--ant-spot);
   margin-right: 0.6em;
   user-select: none;
 }
 
-.hero-ant__install button {
-  background: transparent;
+.hero-start__command button {
   border: 1px solid var(--ant-stage-line);
   border-radius: 7px;
-  color: #a9b3c4;
-  cursor: pointer;
-  font: inherit;
+  flex: none;
   font-size: 0.8rem;
-  font-weight: 600;
   min-width: 4.6rem;
   padding: 0.3rem 0.7rem;
-  transition: border-color 120ms ease, color 120ms ease;
 }
 
-.hero-ant__install button:hover {
+.hero-start__command button:hover {
   border-color: var(--ant-spot);
-  color: #e6eaf2;
+}
+
+.hero-start__output {
+  background: transparent;
+  color: var(--ant-stage-muted);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  margin: 0;
+  padding: 0.2rem 1rem 0.3rem;
+}
+
+.hero-start__note {
+  color: var(--ant-stage-muted);
+  font-size: 0.84rem;
+  margin: 0;
+  padding: 0.2rem 1rem 0.8rem;
 }
 
 @media (max-width: 480px) {
-  .hero-ant__install {
-    padding-left: 0.7rem;
+  .hero-start__command {
+    padding-left: 0.8rem;
   }
 
-  .hero-ant__install code {
+  .hero-start__command code {
     font-size: 0.76rem;
   }
 
-  .hero-ant__prompt {
-    margin-right: 0.45em;
-  }
-
-  .hero-ant__install button {
+  .hero-start__command button {
     min-width: 0;
-    padding: 0.3rem 0.55rem;
   }
+}
+
+/* What a Go developer asks first, under the buttons */
+
+.hero-facts {
+  border-top: 1px solid var(--ant-line);
+  display: grid;
+  gap: 0.9rem 1.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  list-style: none;
+  margin: 1.6rem 0 0;
+  padding: 1rem 0 0;
+}
+
+.hero-facts li {
+  line-height: 1.4;
+  margin: 0;
+}
+
+.hero-facts a {
+  font-weight: 600;
+}
+
+.hero-facts span {
+  color: var(--ant-ink-soft);
+  display: block;
+  font-size: 0.88rem;
 }
 
 .markdown a.ant-button,
@@ -1100,6 +1199,11 @@ button[class*='announcementBarClose_']:hover {
   margin: 1.2rem 0 1rem;
 }
 
+/* Four cards make two rows of two, never three and one. */
+.routes:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(auto-fit, minmax(max(230px, 40%), 1fr));
+}
+
 .markdown a.route,
 .route {
   border: 1px solid var(--ant-line);
@@ -1128,6 +1232,114 @@ button[class*='announcementBarClose_']:hover {
   display: block;
   font-size: 0.89rem;
   line-height: 1.4;
+}
+
+/* Feature cards: a title, a line on what it does, and the code it takes. The
+   title's link covers the card, and the code sits above that cover, so it can be
+   selected and copied. Code goes to the bottom, so a row of cards lines up. */
+
+.feature-grid {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 1.2rem 0 1rem;
+}
+
+@media (max-width: 720px) {
+  .feature-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.feature-card {
+  border: 1px solid var(--ant-line);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.95rem 1rem 1rem;
+  position: relative;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.feature-card:hover {
+  background: var(--ant-lavender-soft);
+  border-color: var(--ant-lavender);
+}
+
+.feature-card:has(.feature-card__link:focus-visible) {
+  border-color: var(--ant-accent);
+  outline: 2px solid var(--ant-accent);
+  outline-offset: 2px;
+}
+
+.markdown .feature-card__title {
+  font-size: 1.04rem;
+  line-height: 1.3;
+  margin: 0 0 0.3rem;
+}
+
+.markdown a.feature-card__link {
+  color: var(--ant-heading);
+  text-decoration: none;
+}
+
+.markdown a.feature-card__link:focus-visible {
+  outline: none;
+}
+
+.feature-card__link::after {
+  border-radius: 12px;
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+
+.feature-card__body {
+  color: var(--ant-ink-soft);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: 0.93rem;
+  line-height: 1.45;
+}
+
+.feature-card__body > p {
+  margin: 0 0 0.75rem;
+}
+
+.feature-card__body > :last-child {
+  margin-bottom: 0;
+}
+
+.feature-card .theme-code-block {
+  font-size: 0.8rem;
+  margin-top: auto;
+  position: relative;
+  z-index: 1;
+}
+
+.feature-card .theme-code-block pre {
+  padding: 0.7rem 0.85rem;
+}
+
+/* Command output wraps, so a long log line needs no sideways scroll in a card. */
+.feature-card .theme-code-block.language-text code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.markdown a.feature-card__source {
+  align-self: flex-start;
+  font-size: 0.86rem;
+  font-weight: 600;
+  margin-top: 0.7rem;
+  position: relative;
+  z-index: 1;
+}
+
+.feature-grid + p {
+  color: var(--ant-ink-soft);
 }
 
 /* Dark figures */
@@ -1729,36 +1941,6 @@ button[class*='announcementBarClose_']:hover {
   padding-top: 0.75rem;
 }
 
-/* Migration flow */
-
-.flow {
-  counter-reset: flow;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 1rem;
-  list-style: none;
-  margin: 1.2rem 0;
-  padding: 0;
-}
-
-.flow__step {
-  background: repeating-linear-gradient(90deg, var(--ant-lavender) 0 5px, transparent 5px 10px) top / 100% 1.5px no-repeat;
-  counter-increment: flow;
-  margin: 0;
-  padding-top: 0.65rem;
-}
-
-.flow__step strong {
-  display: block;
-}
-
-.flow__step span {
-  color: var(--ant-ink-soft);
-  display: block;
-  font-size: 0.89rem;
-  line-height: 1.4;
-}
-
 /* Admonitions: quiet, on the same dashed rule as the trail */
 
 .theme-admonition {
@@ -1943,8 +2125,11 @@ html[data-theme='dark'] {
   --verdict-bad-ink: #fda4af;
 }
 
+/* Positioned, so the text for screen readers in its cells scrolls with them and
+   doesn't widen the page. */
 .verdict {
   overflow-x: auto;
+  position: relative;
   margin-bottom: 1.5rem;
 }
 
@@ -2116,24 +2301,10 @@ html[data-theme='dark'] {
   background: var(--verdict-bad-ink);
 }
 
-/* CatchTable: icons only in the grid, like a feature matrix. */
-:root {
-  --catch-yes: #1f9d55;
-  --catch-tool: #d99a06;
-  --catch-no: #dc4a55;
-  --catch-dash: #b8c2d0;
-}
-
-html[data-theme='dark'] {
-  --catch-yes: #3fcf7d;
-  --catch-tool: #f0b429;
-  --catch-no: #f26d78;
-  --catch-dash: #3a4458;
-}
-
+/* CatchTable: a word in each cell, on the colour of how early the mistake is caught. */
 .markdown .verdict__table.catch {
-  min-width: 0;
   font-size: 0.9rem;
+  min-width: 760px;
 }
 
 .markdown .verdict__table.catch thead th {
@@ -2141,70 +2312,41 @@ html[data-theme='dark'] {
   padding-top: 0.2rem;
 }
 
-.markdown .verdict__table.catch td {
-  padding: 0.75rem 0.3rem;
-  vertical-align: middle;
-  line-height: 0;
-}
-
+.markdown .verdict__table.catch td,
 .markdown .verdict__table.catch tbody th {
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
-}
-
-.catch__mark {
-  width: 1.45rem;
-  height: 1.45rem;
+  padding-bottom: 0.6rem;
+  padding-top: 0.6rem;
   vertical-align: middle;
 }
 
-.catch__mark circle {
-  stroke: none;
-}
-
-.catch__mark path {
-  fill: none;
-  stroke: #fff;
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-html[data-theme='dark'] .catch__mark path {
-  stroke: var(--ant-paper);
-}
-
-.catch__mark--yes circle {
-  fill: var(--catch-yes);
-}
-
-.catch__mark--tool circle {
-  fill: var(--catch-tool);
-}
-
-.catch__mark--no circle {
-  fill: var(--catch-no);
-}
-
-.catch__dash {
+.catch__badge {
+  border-radius: 6px;
   display: inline-block;
-  width: 1.1rem;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--catch-dash);
-  vertical-align: middle;
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.3;
+  padding: 0.2rem 0.5rem;
+  white-space: nowrap;
 }
 
-.verdict__legend .catch__mark {
-  width: 1rem;
-  height: 1rem;
-  margin-right: 0.3rem;
-  vertical-align: -0.2rem;
+.catch__badge--yes {
+  background: var(--verdict-good-bg);
+  color: var(--verdict-good-ink);
 }
 
-.verdict__legend .catch__dash {
-  width: 0.8rem;
-  margin: 0 0.35rem 0 0.1rem;
+.catch__badge--tool {
+  background: var(--verdict-meh-bg);
+  color: var(--verdict-meh-ink);
+}
+
+.catch__badge--no {
+  background: var(--verdict-bad-bg);
+  color: var(--verdict-bad-ink);
+}
+
+.catch__badge--na {
+  color: var(--ant-ink-faint);
+  font-weight: 400;
 }
 
 .sr-only {
@@ -2319,4 +2461,15 @@ html[data-theme='dark'] .catch__mark path {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
+}
+
+/* Posts are read top to bottom, so their text keeps a shorter line than the docs.
+   Code, tables and figures keep the full width. */
+.blog-wrapper .theme-blog-post .markdown,
+.blog-post-page article .markdown {
+  font-size: 1.04rem;
+}
+
+.blog-post-page article .markdown > :is(p, ul, ol, blockquote) {
+  max-width: 40rem;
 }

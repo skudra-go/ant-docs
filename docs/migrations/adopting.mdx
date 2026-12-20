@@ -1,6 +1,6 @@
 ---
 title: Adopting a database
-description: Start from a schema you already have, with drift as the check.
+description: "Adopt an existing database in Go on PostgreSQL, MySQL, MariaDB, SQLite or SQL Server: dump the schema, write models until drift is clean, then baseline."
 ---
 
 ant doesn't generate structs from a database, because the mapping is ambiguous: a `text` column could be a `string`, a pointer, a named type or an enum, and foreign keys don't say which relations you want. You or an AI assistant write the models from a dump, and `drift` checks them. The database and whatever runs it today stay untouched until the last step.
@@ -11,9 +11,16 @@ ant doesn't generate structs from a database, because the mapping is ambiguous: 
 pg_dump --schema-only --no-owner --no-privileges "$DATABASE_URL" > schema.sql
 ```
 
-`--no-owner` and `--no-privileges` leave out the roles of the server you dumped, which another database, such as CI's or a teammate's, may not have.
+On PostgreSQL, `--no-owner` and `--no-privileges` leave out the roles of the server you dumped, which another database, such as CI's or a teammate's, may not have. The other databases:
 
-On MySQL and MariaDB use `mysqldump --no-data`, on SQLite the `.schema` command of the `sqlite3` shell, and on SQL Server your usual scripting tool. The commands below are the same on every database. Read the dump before you commit it: `adopt` takes any SQL file, and a new database will run what it holds.
+| Database | Dump with |
+| --- | --- |
+| MySQL | `mysqldump --no-data --skip-add-drop-table DB > schema.sql` |
+| MariaDB | `mariadb-dump --no-data --skip-add-drop-table DB > schema.sql` |
+| SQLite | `sqlite3 app.db .schema > schema.sql` |
+| SQL Server | your usual scripting tool, such as Generate Scripts in SSMS |
+
+`mysqldump` and `mariadb-dump` write a `DROP TABLE` before each table unless given `--skip-add-drop-table`. `adopt` leaves those out anyway, with the `DROP VIEW` and `DROP DATABASE` of a dump, and prints how many it left out, since a new database never needs them and running them on one that already has the schema would empty its tables. The commands below are the same on every database. Read the dump before you commit it: `adopt` takes any SQL file, and a new database will run what it holds.
 
 ## Write the models
 
@@ -74,6 +81,8 @@ func main() {
 }
 ```
 
+`drift` on MySQL and MariaDB makes temporary tables to see how the server spells your defaults and checks, so its user needs the `CREATE TEMPORARY TABLES` privilege. Without it `drift` still runs, and can report a difference that is only spelling. On SQLite, `drift` and `adopt` read a lone `INTEGER PRIMARY KEY`, the rowid alias, as `NOT NULL`, which is what SQLite does with it. An inline `INTEGER PRIMARY KEY DESC` or an `INT` key stays nullable.
+
 Repeat until `drift` prints:
 
 ```text
@@ -84,7 +93,7 @@ No drift: the database matches the models.
 
 ### From the dump
 
-This is usually the right choice: a new database gets everything, including what your models don't describe. `adopt` strips the psql commands recent `pg_dump` versions write, such as `\restrict`, and the lines that give tables to roles or grant to them (`OWNER TO`, `GRANT`, `REVOKE`), which a database owned by another role could not run. It says how many it left out, and records a snapshot from your models. Put the grants an application needs in a migration of their own.
+This is usually the right choice: a new database gets everything, including what your models don't describe. `adopt` strips the psql commands recent `pg_dump` versions write, such as `\restrict`, and the lines that give tables to roles or grant to them (`OWNER TO`, `GRANT`, `REVOKE`), which a database owned by another role could not run. It says how many of each it left out, and records a snapshot from your models. Put the grants an application needs in a migration of their own.
 
 ```bash
 go run ./cmd/migrate adopt schema.sql

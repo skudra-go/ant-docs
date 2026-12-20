@@ -1,0 +1,637 @@
+---
+slug: build-a-rest-api-in-go-with-ant
+title: "Build a REST API in Go with ant, step by step"
+description: "A Go REST API tutorial on net/http and the ant ORM: a todo service with create, list with paging, get, update with change tracking, delete, SQLite to start, PostgreSQL by a flag, and a handler test."
+authors: [borderss]
+tags: [go, orm, tutorial]
+keywords: [go rest api, golang rest api tutorial, golang orm tutorial, net/http orm, go orm, golang orm, go crud api, go 1.22 servemux, ant orm tutorial]
+---
+
+A Go REST API needs a router, a handler per route and something that talks to the database. Since Go 1.22 the router is in the standard library, so the third piece is the only one you have to pick.
+
+This tutorial builds a small todo API on `net/http` and ant v0.9.0, one step at a time. It starts on SQLite, so you need nothing but Go. Step 9 moves it to PostgreSQL by changing one setting. You need Go 1.27 or later, which ant requires.
+
+{/* truncate */}
+
+## 1. Create the project
+
+```bash
+mkdir todos && cd todos
+go mod init example.com/todos
+go get github.com/skudra-go/ant@v0.9.0 modernc.org/sqlite
+```
+
+`modernc.org/sqlite` is pure Go, so there is no C compiler to install.
+
+## 2. The model and the database type
+
+Two types describe the database. `Todo` is the row. `TodoDB` is the database: it embeds `ant.Context` and has one `ant.Table` per model. `Todos` is a probe, a value ant uses to name columns: `&Todos.Done` is the `done` column, and the compiler checks the name.
+
+```go
+type Todo struct {
+	ant.Base // ID, CreatedAt, UpdatedAt
+
+	Title string `json:"title"`
+	Done  bool   `json:"done"`
+}
+
+type TodoDB struct {
+	ant.Context
+
+	Todos ant.Table[Todo]
+}
+
+var Todos = ant.Fields[Todo]()
+```
+
+`ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`, and ant keeps the two timestamps up to date. It encodes as `id`, `createdAt` and `updatedAt`, so a `Todo` can go straight into a response.
+
+## 3. Open the database and start a server
+
+Create `main.go` with these imports. Later steps add more standard library imports, and I'll name them as they come.
+
+```go no-check
+import (
+	"context"
+	"encoding/json"
+	"log"
+	"net/http"
+
+	_ "modernc.org/sqlite" // the "sqlite" driver
+
+	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/dialect/sqlite"
+)
+```
+
+```go
+// SQLite needs three settings, and ant.Open refuses a DSN without them:
+// foreign keys on, a busy timeout, and immediate write transactions.
+func sqliteDSN(path string) string {
+	return "file:" + path +
+		"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"
+}
+
+func openSQLite(ctx context.Context, path string) (*TodoDB, error) {
+	// spot-next-line
+	db, err := ant.Open[TodoDB](ctx, sqlite.Dialect, sqliteDSN(path))
+	if err != nil {
+		return nil, err
+	}
+
+	// Creates the table if it's missing. Real projects use migrations.
+	// spot-next-line
+	if err := db.EnsureCreated(ctx); err != nil {
+		db.Close()
+
+		return nil, err
+	}
+
+	return db, nil
+}
+
+type server struct {
+	db *TodoDB
+}
+
+func (s *server) routes() *http.ServeMux {
+	mux := http.NewServeMux()
+
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Println("write response:", err)
+	}
+}
+
+func writeMessage(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// writeError turns a database error into a status.
+func writeError(w http.ResponseWriter, err error) {
+	// spot-start
+	switch ant.KindOf(err) {
+	case ant.KindNotFound:
+		writeMessage(w, http.StatusNotFound, "not found")
+	case ant.KindInvalid:
+		writeMessage(w, http.StatusBadRequest, "invalid request")
+	case ant.KindConflict:
+		writeMessage(w, http.StatusConflict, "conflict")
+	case ant.KindRetry, ant.KindUnavailable:
+		writeMessage(w, http.StatusServiceUnavailable, "try again")
+	case ant.KindCanceled:
+		// the client went away; nobody reads the response
+	default:
+		log.Println("internal error:", err)
+		writeMessage(w, http.StatusInternalServerError, "internal error")
+	}
+	// spot-end
+}
+
+func main() {
+	ctx := context.Background()
+
+	db, err := openSQLite(ctx, "todos.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	defer db.Close()
+
+	srv := &server{db: db}
+
+	log.Println("listening on :8080")
+	log.Fatal(http.ListenAndServe(":8080", srv.routes()))
+}
+```
+
+`ant.Open` checks every model once, at startup, and reports a model it can't map before the server takes a request. `ant.KindOf` sorts an error into one of a few kinds on every database, so `writeError` doesn't match on driver messages. It keeps the details of an internal error out of the response and in the log.
+
+The context from `Open` is shared and safe to use from many requests, and it does not track changes. Step 7 uses a session for that.
+
+```bash
+go run .
+```
+
+```text
+2026/12/19 02:10:20 listening on :8080
+```
+
+Nothing is routed yet, so any request answers `404 page not found`.
+
+## 4. Create a todo
+
+Decode the body into an input struct, not into `Todo`. A `Todo` decoded straight from a body would let the client set its `id` and timestamps, and ant writes them as given. [Write from a request](/writing/from-a-request) shows what each field does.
+
+```go
+type newTodo struct {
+	Title string `json:"title"`
+}
+
+func (s *server) create(w http.ResponseWriter, r *http.Request) {
+	var in newTodo
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeMessage(w, http.StatusBadRequest, "body must be JSON")
+
+		return
+	}
+
+	if in.Title == "" {
+		writeMessage(w, http.StatusBadRequest, "title is required")
+
+		return
+	}
+
+	// spot-start
+	todo := &Todo{Title: in.Title}
+
+	if err := s.db.Todos.Insert(r.Context(), todo); err != nil {
+		writeError(w, err)
+
+		return
+	}
+	// spot-end
+
+	w.Header().Set("Location", "/todos/"+strconv.FormatInt(todo.ID, 10))
+	writeJSON(w, http.StatusCreated, todo)
+}
+```
+
+This step uses `strconv`, so add it to the imports. `Insert` fills in the key and both timestamps, so `todo` is complete when it returns.
+
+Register the route in `routes`. The method is part of the pattern:
+
+```diff
+ 	mux := http.NewServeMux()
++
++	mux.HandleFunc("POST /todos", s.create)
+
+ 	return mux
+```
+
+Restart the server and create two todos:
+
+```bash
+curl -i -X POST localhost:8080/todos -d '{"title":"Buy milk"}'
+curl -X POST localhost:8080/todos -d '{"title":"Write the tutorial"}'
+```
+
+```text
+HTTP/1.1 201 Created
+Content-Type: application/json
+Location: /todos/1
+
+{"id":1,"createdAt":"2026-12-19T00:10:21.004978Z","updatedAt":"2026-12-19T00:10:21.004978Z","title":"Buy milk","done":false}
+{"id":2,"createdAt":"2026-12-19T00:10:21.981125Z","updatedAt":"2026-12-19T00:10:21.981125Z","title":"Write the tutorial","done":false}
+```
+
+## 5. List with paging and a filter
+
+A list endpoint needs a page, and usually a filter. Build the query from the table, add the `Where` only when the client asked for it, and finish with `Page`.
+
+```go
+// intParam reads a positive integer from the query string, or returns def.
+func intParam(r *http.Request, name string, def int) (int, error) {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return def, nil
+	}
+
+	return strconv.Atoi(raw)
+}
+
+func (s *server) list(w http.ResponseWriter, r *http.Request) {
+	number, err := intParam(r, "page", 1)
+	if err != nil {
+		writeMessage(w, http.StatusBadRequest, "page must be a number")
+
+		return
+	}
+
+	size, err := intParam(r, "size", 20)
+	if err != nil {
+		writeMessage(w, http.StatusBadRequest, "size must be a number")
+
+		return
+	}
+
+	size = min(size, 100)
+
+	// spot-start
+	query := s.db.Todos.OrderBy(&Todos.ID)
+
+	if raw := r.URL.Query().Get("done"); raw != "" {
+		done, err := strconv.ParseBool(raw)
+		if err != nil {
+			writeMessage(w, http.StatusBadRequest, "done must be true or false")
+
+			return
+		}
+
+		query = query.Where(ant.Eq(&Todos.Done, done))
+	}
+
+	page, err := query.NoTracking().Page(r.Context(), number, size)
+	// spot-end
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, page)
+}
+```
+
+Builder methods such as `Where` and `OrderBy` never return an error. The query runs at `Page`, which runs a count and then the page. A `page` or `size` below 1 returns `ant.ErrPaging`, which `ant.KindOf` reports as invalid, so `?page=0` is a 400 through `writeError` with no extra check. Only the `size` cap is mine: a client shouldn't choose how many rows one request reads.
+
+`NoTracking` skips change tracking, since a list isn't edited. `ant.Page` encodes as `items`, `total`, `number` and `size`.
+
+```diff
+ 	mux.HandleFunc("POST /todos", s.create)
++	mux.HandleFunc("GET /todos", s.list)
+```
+
+```bash
+curl 'localhost:8080/todos?size=1'
+```
+
+```text
+{"items":[{"id":1,"createdAt":"2026-12-19T00:10:21.004978Z","updatedAt":"2026-12-19T00:10:21.004978Z","title":"Buy milk","done":false}],"total":2,"number":1,"size":1}
+```
+
+`?done=false` lists the open ones, and `?page=2&size=1` the second.
+
+## 6. Get one todo
+
+`Find` reads a row by its key and returns `ant.ErrNotFound` when there is none. `writeError` turns that into a 404.
+
+```go
+// todoID reads the {id} path value. A bad one is a 404, as a missing row is.
+func todoID(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+
+	return id, err == nil
+}
+
+func (s *server) get(w http.ResponseWriter, r *http.Request) {
+	id, ok := todoID(r)
+	if !ok {
+		writeMessage(w, http.StatusNotFound, "not found")
+
+		return
+	}
+
+	// spot-next-line
+	todo, err := s.db.Todos.Find(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	writeJSON(w, http.StatusOK, todo)
+}
+```
+
+`Find` takes the key as an `int64`, the type of `ID`. A key of another type returns `ant.ErrKeyType`, so parse it to the right type before the call.
+
+```diff
+ 	mux.HandleFunc("GET /todos", s.list)
++	mux.HandleFunc("GET /todos/{id}", s.get)
+```
+
+```bash
+curl -i localhost:8080/todos/2
+curl -i localhost:8080/todos/99
+```
+
+```text
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"id":2,"createdAt":"2026-12-19T00:10:21.981125Z","updatedAt":"2026-12-19T00:10:21.981125Z","title":"Write the tutorial","done":false}
+
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+
+{"error":"not found"}
+```
+
+## 7. Update with change tracking
+
+For an update, load the row, change the fields the client sent and save. A session tracks what it loads, so `SaveChanges` knows which columns changed and writes only those. A session belongs to one request, so each call to `update` makes its own.
+
+```go
+// A pointer field is nil when the client left it out, so a PATCH body can set
+// done to false without that being mistaken for "not sent".
+type todoPatch struct {
+	Title *string `json:"title"`
+	Done  *bool   `json:"done"`
+}
+
+func (s *server) update(w http.ResponseWriter, r *http.Request) {
+	id, ok := todoID(r)
+	if !ok {
+		writeMessage(w, http.StatusNotFound, "not found")
+
+		return
+	}
+
+	var in todoPatch
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeMessage(w, http.StatusBadRequest, "body must be JSON")
+
+		return
+	}
+
+	if in.Title != nil && *in.Title == "" {
+		writeMessage(w, http.StatusBadRequest, "title can't be empty")
+
+		return
+	}
+
+	ctx := r.Context()
+
+	// spot-next-line
+	session := ant.Session(s.db)
+
+	// spot-next-line
+	todo, err := session.Todos.Find(ctx, id)
+	if err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	// spot-start
+	if in.Title != nil {
+		todo.Title = *in.Title
+	}
+
+	if in.Done != nil {
+		todo.Done = *in.Done
+	}
+
+	if err := session.SaveChanges(ctx); err != nil {
+		writeError(w, err)
+
+		return
+	}
+	// spot-end
+
+	writeJSON(w, http.StatusOK, todo)
+}
+```
+
+```sql
+UPDATE "todos" SET "done" = $1, "updated_at" = $2 WHERE "todos"."id" = $3
+```
+
+Only `done` and `updated_at` are in the statement, because `done` is the only field that changed. A body of `{}` changes nothing, writes nothing and returns the todo as it is. The SQL above is how it reads on PostgreSQL. SQLite uses `?` placeholders.
+
+Load and save through the same session: `SaveChanges` saves only what its own context tracks, and returns nil for an entity loaded anywhere else. [Sessions](/tracking/sessions) has the rules, including that one session serves one request at a time.
+
+```diff
+ 	mux.HandleFunc("GET /todos/{id}", s.get)
++	mux.HandleFunc("PATCH /todos/{id}", s.update)
+```
+
+```bash
+curl -X PATCH localhost:8080/todos/1 -d '{"done":true}'
+```
+
+```text
+{"id":1,"createdAt":"2026-12-19T00:10:21.004978Z","updatedAt":"2026-12-19T00:10:22.966834Z","title":"Buy milk","done":true}
+```
+
+## 8. Delete
+
+`DeleteByID` removes one row and returns `ant.ErrNotFound` when there is none, so a second delete of the same todo is a 404.
+
+```go
+func (s *server) remove(w http.ResponseWriter, r *http.Request) {
+	id, ok := todoID(r)
+	if !ok {
+		writeMessage(w, http.StatusNotFound, "not found")
+
+		return
+	}
+
+	// spot-next-line
+	if err := s.db.Todos.DeleteByID(r.Context(), id); err != nil {
+		writeError(w, err)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+```
+
+```diff
+ 	mux.HandleFunc("PATCH /todos/{id}", s.update)
++	mux.HandleFunc("DELETE /todos/{id}", s.remove)
+```
+
+```bash
+curl -i -X DELETE localhost:8080/todos/1
+curl -i -X DELETE localhost:8080/todos/1
+```
+
+```text
+HTTP/1.1 204 No Content
+
+HTTP/1.1 404 Not Found
+Content-Type: application/json
+
+{"error":"not found"}
+```
+
+The API is complete on SQLite.
+
+## 9. Run it on PostgreSQL
+
+Handlers only talk to `TodoDB`, so only the code that opens the database changes. Add the pgx driver and start PostgreSQL:
+
+```bash
+go get github.com/jackc/pgx/v5/stdlib
+docker run -d --name todos-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_PASSWORD=todos postgres:17
+```
+
+Add these imports, plus `os`, and replace `openSQLite` with `openDB`. It uses PostgreSQL when `DATABASE_URL` is set and SQLite otherwise:
+
+```go no-check
+import (
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/skudra-go/ant/dialect/postgres"
+)
+```
+
+```go
+func openDB(ctx context.Context) (*TodoDB, error) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		return openSQLite(ctx, "todos.db")
+	}
+
+	// spot-next-line
+	db, err := ant.Open[TodoDB](ctx, postgres.Dialect, dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	// spot-next-line
+	if err := db.EnsureCreated(ctx); err != nil {
+		db.Close()
+
+		return nil, err
+	}
+
+	return db, nil
+}
+```
+
+In `main`, call it:
+
+```diff
+-	db, err := openSQLite(ctx, "todos.db")
++	db, err := openDB(ctx)
+```
+
+```bash
+DATABASE_URL=postgres://postgres:todos@127.0.0.1:5432/postgres go run .
+```
+
+```text
+2026/12/19 02:10:32 listening on :8080
+```
+
+Run the same curl commands again. Nothing else changed: `Find`, `Page`, `SaveChanges` and `KindOf` do the same on both, and ant writes the SQL for each. The quick start shows the same switch for [MySQL, MariaDB and SQL Server](/quick-start).
+
+`EnsureCreated` is for a tutorial. It creates missing tables and never alters one, so the first time you add a column it won't help you. [Migrations](/migrations/overview) are the way once the schema changes.
+
+## 10. Test a handler
+
+`httptest` runs a handler without a network. The test opens a SQLite file in a temporary directory, which the test removes, and drives `routes` as the server does. It needs `net/http/httptest`, `path/filepath`, `strings` and `testing`.
+
+```go
+func TestCreateAndGet(t *testing.T) {
+	ctx := context.Background()
+
+	db, err := openSQLite(ctx, filepath.Join(t.TempDir(), "todos.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { db.Close() })
+
+	routes := (&server{db: db}).routes()
+
+	// spot-start
+	create := httptest.NewRecorder()
+	routes.ServeHTTP(create, httptest.NewRequest(
+		"POST",
+		"/todos",
+		strings.NewReader(`{"title":"Buy milk"}`),
+	))
+	// spot-end
+
+	if create.Code != http.StatusCreated {
+		t.Fatalf("create: status %d, body %s", create.Code, create.Body)
+	}
+
+	var created Todo
+	if err := json.NewDecoder(create.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
+
+	if created.ID == 0 || created.Title != "Buy milk" {
+		t.Fatalf("create returned %+v", created)
+	}
+
+	get := httptest.NewRecorder()
+	routes.ServeHTTP(get, httptest.NewRequest("GET", "/todos/"+strconv.FormatInt(created.ID, 10), nil))
+
+	if get.Code != http.StatusOK {
+		t.Fatalf("get: status %d, body %s", get.Code, get.Body)
+	}
+
+	missing := httptest.NewRecorder()
+	routes.ServeHTTP(missing, httptest.NewRequest("GET", "/todos/99", nil))
+
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("get missing: status %d, want 404", missing.Code)
+	}
+}
+```
+
+```bash
+go test ./...
+```
+
+```text
+ok  	example.com/todos	0.168s
+```
+
+The test fails if `routes` has no `POST /todos`, and it fails if `Find` stops mapping to a 404. Each test gets its own database file, so tests don't share rows. The [testing page](/testing) covers `anttest`, which isolates each test in a transaction on a shared database, and [Testing handlers](/app/testing-handlers) covers handler tests in an app.
+
+## What you built
+
+A todo API on `net/http` with create, a paged and filtered list, get, partial update and delete, on SQLite or PostgreSQL, with a handler test. The handlers share one `TodoDB`. The one that edits a row uses its own session, so concurrent requests never share tracked state.
+
+Things I left out that a real service needs: authentication, request logging, graceful shutdown on `SIGTERM`, and `http.MaxBytesReader` on bodies. `net/http` has all of them.
+
+Where to go next:
+
+- [Build an app](/app) covers what a real service adds: project structure, a session per request, errors to HTTP, list endpoints, the current user and background jobs.
+- The [conduit example](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit) is a larger API with users, articles, comments and tests.
+- [Write from a request](/writing/from-a-request) and [Sessions](/tracking/sessions) explain steps 4 and 7 in full.

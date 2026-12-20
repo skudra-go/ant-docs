@@ -1,6 +1,6 @@
 ---
 title: Soft deletes
-description: Mark rows as deleted instead of removing them, so a mistake can be undone.
+description: "Soft deletes in a Go ORM: mark rows deleted instead of removing them, read live or deleted rows, restore one, empty the trash, and reuse unique values."
 ---
 
 A soft delete sets a timestamp on the row and hides it from queries. Add a field of type `ant.DeletedAt` to a model to turn it on.
@@ -81,14 +81,20 @@ n, err := db.Notes.Where(ant.Eq(&Notes.Text, "draft")).Restore(ctx)
 
 It stamps `UpdatedAt` and moves a version on, as a delete does. On a model without a `DeletedAt` field, `Restore` returns `ant.ErrNotSoftDeleted`.
 
-## Delete for good
+## Delete for good {#delete-for-good}
 
-`ForceDelete` removes rows for real. Add `WithDeleted` to reach rows that are already marked.
+A hard delete is `ForceDelete`: it removes rows for real. Add `WithDeleted` to reach rows that are already marked.
 
 ```go
 n, err := db.Notes.WithDeleted().Where(ant.Eq(&Notes.Text, "draft")).ForceDelete(ctx)
 // DELETE FROM "notes" WHERE "notes"."text" = $1
 ```
+
+## Upsert and Merge {#upsert-and-merge}
+
+An `Upsert` whose conflict hits a soft-deleted row leaves it deleted. The default update leaves `DeletedAt` out, so a repeated import can't bring a deleted row back. To restore the row, name `DeletedAt` in the conflict's `DoUpdate`.
+
+`Merge` carries the model's filters, including the soft delete, into its matched clauses, and its `Delete` is a soft delete for a model with `DeletedAt`. See [upsert and merge](/writing/upsert-and-merge).
 
 ## Empty the trash
 

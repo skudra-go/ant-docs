@@ -1,7 +1,10 @@
 ---
-title: Troubleshooting
-description: What each migration failure means, and what to do about it.
+title: "Troubleshooting migrations"
+sidebar_label: Troubleshooting
+description: "What each error from ant's Go migration commands means and how to fix it: failed migrations, changed or missing files, drift you meant, refused renames."
 ---
+
+What to do when a migration fails, the history and the files disagree, or `check` complains.
 
 ## A migration failed
 
@@ -27,6 +30,10 @@ go run ./cmd/migrate baseline 0002
 ```
 
 Keep a risky change in a file of its own on these databases, so a failure leaves one statement to check.
+
+## `It waited 5s for a lock`
+
+Another session holds the table, often a transaction left open, so `up` gave up and rolled the migration back, on PostgreSQL and SQL Server. Nothing is left to repair. End that session or wait for it, then run `up` again, or set a longer wait with `--lock-timeout 1m`. [A migration waits for a lock](/migrations/deploying#a-migration-waits-for-a-lock) has the options. On MySQL and MariaDB a migration has no limit unless you set one, and one that gives up runs outside a transaction, so see the previous heading.
 
 ## `applied migration was changed`
 

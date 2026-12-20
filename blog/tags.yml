@@ -13,3 +13,9 @@ design:
 release:
   label: Release
   description: What changed in each ant release.
+tutorial:
+  label: Tutorial
+  description: Step-by-step guides that build something with ant.
+laravel:
+  label: Laravel
+  description: Using ant with Laravel Go.

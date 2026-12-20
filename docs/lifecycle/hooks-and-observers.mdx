@@ -1,6 +1,6 @@
 ---
 title: Hooks and observers
-description: Run code around writes with model methods, and after the commit with observers.
+description: "Run Go code before and after inserts, updates and deletes with model methods, refuse a write from a hook, and react to committed writes with observers."
 ---
 
 A hook is a method on your model that runs inside the write. An observer runs after the commit and cannot change the write.
@@ -204,6 +204,10 @@ err := ant.Observe(db, ant.Observer[Member]{
 	},
 })
 ```
+
+### Observer or `Events.Saved`
+
+[`ant.Events`](/tooling/interceptors#follow-the-unit-of-work) has a `Saved` callback too, and it fires at a different time. `Saved` runs after `SaveChanges` wrote. Outside a transaction that is after the commit. Inside a `Tx` it is when `SaveChanges` returns, before the transaction commits, so a later rollback leaves it having announced a write that never stuck. Send an email, publish a message or clear a cache from an observer, which waits for the outermost commit. Use `Saved` to count or log saves.
 
 ### Limits
 

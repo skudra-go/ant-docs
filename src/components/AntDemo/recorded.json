@@ -1,0 +1,580 @@
+{
+  "note": "Written by tools/demo/record.mjs. Do not edit by hand.",
+  "database": "PostgreSQL",
+  "compile": {
+    "plain|Age|18": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"age\" > $1",
+        "args": [
+          "18"
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7)",
+        "args": [
+          "1",
+          "2",
+          "4",
+          "6",
+          "7",
+          "8",
+          "10"
+        ]
+      }
+    ],
+    "plain|Email|\"18\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"email\" > $1",
+        "args": [
+          "\"18\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "args": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "plain|Email|\"Alice\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"email\" > $1",
+        "args": [
+          "\"Alice\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "args": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "plain|ID|18": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"id\" > $1",
+        "args": [
+          "18"
+        ]
+      }
+    ],
+    "plain|Name|\"18\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"name\" > $1",
+        "args": [
+          "\"18\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "args": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "plain|Name|\"Alice\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"name\" > $1",
+        "args": [
+          "\"Alice\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "args": [
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "renamed|Email|\"18\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"years_old\" FROM \"users\" WHERE \"users\".\"email\" > $1",
+        "args": [
+          "\"18\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "args": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "renamed|Email|\"Alice\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"years_old\" FROM \"users\" WHERE \"users\".\"email\" > $1",
+        "args": [
+          "\"Alice\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "args": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "renamed|ID|18": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"years_old\" FROM \"users\" WHERE \"users\".\"id\" > $1",
+        "args": [
+          "18"
+        ]
+      }
+    ],
+    "renamed|Name|\"18\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"years_old\" FROM \"users\" WHERE \"users\".\"name\" > $1",
+        "args": [
+          "\"18\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        "args": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "renamed|Name|\"Alice\"": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"years_old\" FROM \"users\" WHERE \"users\".\"name\" > $1",
+        "args": [
+          "\"Alice\""
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "args": [
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10"
+        ]
+      }
+    ],
+    "renamed|YearsOld|18": [
+      {
+        "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"years_old\" FROM \"users\" WHERE \"users\".\"years_old\" > $1",
+        "args": [
+          "18"
+        ]
+      },
+      {
+        "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7)",
+        "args": [
+          "1",
+          "2",
+          "4",
+          "6",
+          "7",
+          "8",
+          "10"
+        ]
+      }
+    ]
+  },
+  "tracking": {
+    "inc": {
+      "after": {
+        "age": "31",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-20 20:37:25"
+      },
+      "before": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-01 09:00:00"
+      },
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
+          "args": [
+            "1",
+            "1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" SET \"age\" = $1, \"updated_at\" = $2 WHERE \"users\".\"id\" = $3",
+          "args": [
+            "31",
+            "2026-12-20 20:37:25",
+            "1"
+          ]
+        }
+      ]
+    },
+    "inc+name": {
+      "after": {
+        "age": "31",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alicia\"",
+        "updated_at": "2026-12-20 20:37:25"
+      },
+      "before": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-01 09:00:00"
+      },
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
+          "args": [
+            "1",
+            "1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" SET \"name\" = $1, \"age\" = $2, \"updated_at\" = $3 WHERE \"users\".\"id\" = $4",
+          "args": [
+            "\"Alicia\"",
+            "31",
+            "2026-12-20 20:37:25",
+            "1"
+          ]
+        }
+      ]
+    },
+    "none": {
+      "after": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-01 09:00:00"
+      },
+      "before": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-01 09:00:00"
+      },
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
+          "args": [
+            "1",
+            "1"
+          ]
+        }
+      ]
+    },
+    "none+name": {
+      "after": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alicia\"",
+        "updated_at": "2026-12-20 20:37:25"
+      },
+      "before": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-01 09:00:00"
+      },
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
+          "args": [
+            "1",
+            "1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" SET \"name\" = $1, \"updated_at\" = $2 WHERE \"users\".\"id\" = $3",
+          "args": [
+            "\"Alicia\"",
+            "2026-12-20 20:37:25",
+            "1"
+          ]
+        }
+      ]
+    },
+    "zero": {
+      "after": {
+        "age": "0",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-20 20:37:25"
+      },
+      "before": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-01 09:00:00"
+      },
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
+          "args": [
+            "1",
+            "1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" SET \"age\" = $1, \"updated_at\" = $2 WHERE \"users\".\"id\" = $3",
+          "args": [
+            "0",
+            "2026-12-20 20:37:25",
+            "1"
+          ]
+        }
+      ]
+    },
+    "zero+name": {
+      "after": {
+        "age": "0",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alicia\"",
+        "updated_at": "2026-12-20 20:37:25"
+      },
+      "before": {
+        "age": "30",
+        "email": "\"alice@example.com\"",
+        "id": "1",
+        "name": "\"Alice\"",
+        "updated_at": "2026-12-01 09:00:00"
+      },
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
+          "args": [
+            "1",
+            "1"
+          ]
+        },
+        {
+          "sql": "UPDATE \"users\" SET \"name\" = $1, \"age\" = $2, \"updated_at\" = $3 WHERE \"users\".\"id\" = $4",
+          "args": [
+            "\"Alicia\"",
+            "0",
+            "2026-12-20 20:37:25",
+            "1"
+          ]
+        }
+      ]
+    }
+  },
+  "relations": {
+    "off": {
+      "names": [
+        "Alice",
+        "Ben",
+        "Cleo"
+      ],
+      "posts": [
+        null,
+        null,
+        null
+      ],
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" ORDER BY \"users\".\"name\" LIMIT $1",
+          "args": [
+            "10"
+          ]
+        }
+      ]
+    },
+    "on": {
+      "names": [
+        "Alice",
+        "Ben",
+        "Cleo"
+      ],
+      "posts": [
+        2,
+        0,
+        2
+      ],
+      "statements": [
+        {
+          "sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\" FROM \"users\" ORDER BY \"users\".\"name\" LIMIT $1",
+          "args": [
+            "10"
+          ]
+        },
+        {
+          "sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\" FROM \"posts\" WHERE \"posts\".\"user_id\" IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+          "args": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10"
+          ]
+        }
+      ]
+    }
+  },
+  "migrations": {
+    "": {
+      "file": null,
+      "sql": null,
+      "stdout": [
+        "No changes: the models match the snapshot."
+      ]
+    },
+    "role": {
+      "file": "migrations/versions/0002_add_role.up.sql",
+      "sql": "-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.\n\n-- WARNING: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.\nALTER TABLE \"users\" ADD COLUMN \"role\" text NOT NULL DEFAULT '';\nALTER TABLE \"users\" ALTER COLUMN \"role\" DROP DEFAULT;\n",
+      "stdout": [
+        "Wrote migrations/versions/0002_add_role.up.sql",
+        "  add column users.role",
+        "Warning: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.",
+        "Review it, then apply it with: up"
+      ]
+    },
+    "bio": {
+      "file": "migrations/versions/0002_add_bio.up.sql",
+      "sql": "-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.\n\nALTER TABLE \"users\" ADD COLUMN \"bio\" text;\n",
+      "stdout": [
+        "Wrote migrations/versions/0002_add_bio.up.sql",
+        "  add column users.bio",
+        "Review it, then apply it with: up"
+      ]
+    },
+    "role+bio": {
+      "file": "migrations/versions/0002_update_users.up.sql",
+      "sql": "-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.\n\n-- WARNING: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.\nALTER TABLE \"users\" ADD COLUMN \"role\" text NOT NULL DEFAULT '';\nALTER TABLE \"users\" ALTER COLUMN \"role\" DROP DEFAULT;\n\nALTER TABLE \"users\" ADD COLUMN \"bio\" text;\n",
+      "stdout": [
+        "Wrote migrations/versions/0002_update_users.up.sql",
+        "  add column users.role",
+        "  add column users.bio",
+        "Warning: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.",
+        "Review it, then apply it with: up"
+      ]
+    },
+    "index": {
+      "file": "migrations/versions/0002_index_users_name.up.sql",
+      "sql": "-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.\n\n-- WARNING: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.\nCREATE INDEX \"users_name_idx\" ON \"users\" (\"name\");\n",
+      "stdout": [
+        "Wrote migrations/versions/0002_index_users_name.up.sql",
+        "  create index users_name_idx on users",
+        "Warning: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.",
+        "Review it, then apply it with: up"
+      ]
+    },
+    "role+index": {
+      "file": "migrations/versions/0002_update_users.up.sql",
+      "sql": "-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.\n\n-- WARNING: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.\nALTER TABLE \"users\" ADD COLUMN \"role\" text NOT NULL DEFAULT '';\nALTER TABLE \"users\" ALTER COLUMN \"role\" DROP DEFAULT;\n\n-- WARNING: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.\nCREATE INDEX \"users_name_idx\" ON \"users\" (\"name\");\n",
+      "stdout": [
+        "Wrote migrations/versions/0002_update_users.up.sql",
+        "  add column users.role",
+        "  create index users_name_idx on users",
+        "Warning: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.",
+        "Warning: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.",
+        "Review it, then apply it with: up"
+      ]
+    },
+    "bio+index": {
+      "file": "migrations/versions/0002_update_users.up.sql",
+      "sql": "-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.\n\nALTER TABLE \"users\" ADD COLUMN \"bio\" text;\n\n-- WARNING: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.\nCREATE INDEX \"users_name_idx\" ON \"users\" (\"name\");\n",
+      "stdout": [
+        "Wrote migrations/versions/0002_update_users.up.sql",
+        "  add column users.bio",
+        "  create index users_name_idx on users",
+        "Warning: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.",
+        "Review it, then apply it with: up"
+      ]
+    },
+    "role+bio+index": {
+      "file": "migrations/versions/0002_update_users.up.sql",
+      "sql": "-- Generated by ant from your models. This is plain SQL: review it, and edit it if you need to.\n\n-- WARNING: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.\nALTER TABLE \"users\" ADD COLUMN \"role\" text NOT NULL DEFAULT '';\nALTER TABLE \"users\" ALTER COLUMN \"role\" DROP DEFAULT;\n\nALTER TABLE \"users\" ADD COLUMN \"bio\" text;\n\n-- WARNING: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.\nCREATE INDEX \"users_name_idx\" ON \"users\" (\"name\");\n",
+      "stdout": [
+        "Wrote migrations/versions/0002_update_users.up.sql",
+        "  add column users.role",
+        "  add column users.bio",
+        "  create index users_name_idx on users",
+        "Warning: existing rows of users get '' in role. Change the DEFAULT below to fill them differently.",
+        "Warning: writes to users wait while users_name_idx is built. On a large table, give the index Concurrently() in the model.",
+        "Review it, then apply it with: up"
+      ]
+    }
+  }
+}

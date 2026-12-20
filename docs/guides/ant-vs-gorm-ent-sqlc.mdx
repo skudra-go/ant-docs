@@ -1,22 +1,27 @@
 ---
-title: ant vs GORM, ent, Bun and sqlc
-sidebar_label: ant vs GORM, ent, Bun, sqlc
-description: GORM vs ent vs sqlc vs Bun vs ant, the Go ORMs and SQL tools compared on checked queries, code generation, migrations and speed, and when to pick each.
+title: "GORM vs ent vs sqlc vs Bun vs ant: Go ORMs and SQL tools compared"
+sidebar_label: ant vs GORM, ent, sqlc, Bun
+description: GORM vs ent vs sqlc vs Bun vs ant, plus sqlx, Jet and Bob, compared on checked columns, code generation, migrations, change tracking and maturity, and when each one fits.
 # GORM's calls sit beside ant's: link only names written with their package.
 api_links: qualified
 ---
 
-All five are solid ways to talk to a SQL database from Go. They differ in when a mistake shows up, what you have to keep in step, and what the library does for you after a row is loaded. This page sums that up and says when each one fits, ant included. [Why ant](/why-ant) has the longer, side-by-side version.
+These are solid ways to talk to a SQL database from Go. They differ in when a mistake shows up, what you have to keep in step, and what the library does for you after a row is loaded. ant's aim is compile-time checked columns without code generation: type-safe queries like ent and sqlc, with plain Go structs and no code generation. This page compares them on the points that decide a choice, says where ant loses, and says when each one fits. [Why ant](/why-ant) has the longer, side-by-side version.
 
 ## At a glance
 
-|  | ant | GORM | Bun | ent | sqlc |
-| --- | --- | --- | --- | --- | --- |
-| You write | Go structs | Go structs | Go structs | A schema in ent's Go DSL | SQL |
-| Columns in queries | Field pointers | Strings | Strings | Generated methods | Your SQL |
-| Code generation | None | None, or an optional CLI | None | `go generate` | `sqlc generate` |
-| Saving changes | Changed columns, found by tracking | `Save` writes every column | `Update` on a model writes every column unless you name them | Setters on an update builder | One statement per shape of update |
-| Migrations | SQL files from a diff of your structs, on all five databases | `AutoMigrate`, or Atlas for versioned files | Its own runner for Go and SQL migrations | Automatic, or Atlas for versioned SQL files | None: it reads your migration tool's files |
+|  | ant | GORM 1.31 | ent 0.14 | sqlc 1.30 | Bun 1.3 | sqlx 1.4 | Jet / Bob |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Checked columns | Field pointers such as `&Users.Age`, checked by the compiler. A field of the wrong model needs [antvet](/tooling/antvet) | Strings. An optional [CLI](https://github.com/go-gorm/cli) generates typed helpers | Generated methods and predicates | Your SQL, checked against the schema when you generate | Strings | Strings, inside your SQL | Generated from the database schema |
+| Code generation | None | None, or an optional CLI | `go generate` from a schema in Go | `sqlc generate` from your SQL | None | None | Yes, from the database |
+| Migrations | SQL files from a diff of your structs | `AutoMigrate`, or Atlas for versioned files | Automatic, or Atlas for versioned files | None: it reads your migration tool's files | Its own runner for Go and SQL migrations | None | The schema lives in the database |
+| Change tracking | `SaveChanges` writes the changed columns | None: `Save` writes every column, and `Updates` with a struct skips zero values | None: setters on an update builder | None: one statement per shape of update | None: `Update` writes every column unless you name them | None | None |
+| Relations | `Include` and `Load`, and `Link` and `Unlink` for many-to-many | `Preload`, `Joins` and associations | Edges, eager loading and graph traversal | None: you write the joins | `Relation` loading, including many-to-many | None | Joins in the builder. Bob's optional ORM adds relations |
+| Databases | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, for queries, writes and migrations. [PostgreSQL has the most features](/reference/databases) | Many, through drivers | PostgreSQL, MySQL, MariaDB, SQLite | PostgreSQL, MySQL, SQLite | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server | Any `database/sql` driver | Jet: PostgreSQL, MySQL, MariaDB, SQLite |
+| Maturity and stability | Pre-1.0: v0.9.0, first released 2026-11-02; the core API only grows until v2 ([details](/reference/compatibility#before-10)) | The most mature, with the largest ecosystem | 0.x | 1.x | 1.x | 1.x | See each project's releases |
+| Speed | [Measured](/reference/benchmarks) | Measured | Measured | Plain `database/sql` stands in | Measured | Not measured | Not measured |
+
+Speed is measured in [benchmarks](/reference/benchmarks), and [Benchmarking Go ORMs](/blog/benchmarking-go-orms) explains how. Jet, Bob and sqlx aren't in them.
 
 ## What the compiler catches
 
@@ -24,7 +29,7 @@ The same mistakes, made in each library's version of one query:
 
 <CatchTable />
 
-Each cell was tested by compiling the mistake, or for sqlc by running `sqlc generate` 1.30. GORM's optional [CLI](https://github.com/go-gorm/cli) generates typed field helpers.
+Each cell was tested by compiling the mistake, or for sqlc by running `sqlc generate` 1.30. The ant + antvet column adds what [antvet](/tooling/antvet) reports when you run `go vet` or golangci-lint. A wrong-model field, a pointer that isn't a probe field and a wrong key type in `Find` compile in plain ant and return `ErrWrongModel`, `ErrNotProbe` or `ErrKeyType` when the query runs. ent, sqlc and Jet catch the wrong-model case at compile time by generating code. GORM's optional [CLI](https://github.com/go-gorm/cli) generates typed field helpers.
 
 ## Speed
 
@@ -41,7 +46,7 @@ Each cell was tested by compiling the mistake, or for sqlc by running `sqlc gene
 
 ### GORM
 
-The most widely used Go ORM, with the most answers online, plugins, and drivers for databases beyond these five. Pick it when your team already knows it, when you need a database ant doesn't support, or when you can't move to Go 1.27. Its [generics API](https://gorm.io/docs/the_generics_way.html) and optional CLI add some of the checks the others have.
+The most widely used and most mature Go ORM, with the most answers online, plugins, and drivers for databases beyond these five. Pick it when your team already knows it, when you need a database ant doesn't support, or when you can't move to Go 1.27. Its [generics API](https://gorm.io/docs/the_generics_way.html) and optional CLI add some of the checks the others have.
 
 ### Bun
 
@@ -49,11 +54,19 @@ A query builder that stays close to SQL, and among the fastest on small queries 
 
 ### ent
 
-Schemas as Go code, generated query methods, and the strongest compile-time checks of the five: it also catches a column from the wrong model, which ant leaves to [antvet](/tooling/antvet). Pick it when your data is graph-shaped, or when you want those checks and don't mind running `go generate` after every schema change.
+Schemas as Go code, generated query methods, and the strongest compile-time checks of these libraries: it also catches a column from the wrong model, which ant leaves to [antvet](/tooling/antvet). Pick it when your data is graph-shaped, or when you want those checks and don't mind running `go generate` after every schema change.
 
 ### sqlc
 
 You write SQL, and sqlc generates typed Go functions for it, as fast as hand-written code. Pick it when your team thinks in SQL and doesn't want relations loaded for it or changes tracked. A new shape of update needs a new statement.
+
+### sqlx
+
+Extensions to `database/sql`: it scans rows into structs and named parameters into queries, and adds no query builder. Pick it when you want to write SQL as strings, keep the code thin, and have no model layer to learn.
+
+### Jet and Bob
+
+Typed SQL builders generated from your database schema, so the generated code follows the tables you already have. Pick one when the database is the source of truth and you want typed queries that read like SQL. Both run a code generation step, as ent and sqlc do.
 
 ### ant
 
@@ -62,16 +75,25 @@ Queries the compiler checks without generated code, change tracking that writes 
 ## When ant is the wrong choice
 
 - **You can't use Go 1.27.** ant needs generic methods.
-- **You need a stable API today.** ant is pre-1.0, and a release can still break the API. Each release lists what it broke.
+- **You need maximum stability today.** ant is pre-1.0 and a young project, first released 2026-11-02. The [core query API](/reference/compatibility#before-10) only grows from v0.9.0, but the rest can still break. Each release lists what it broke. GORM, sqlc, Bun and sqlx are 1.x and have years of use behind them.
+- **You write a lot of hand-tuned SQL.** sqlc fits better: the SQL stays the source of truth, and each query becomes a typed function. ant has `ant.Raw` and `ant.SQLCond`, but they are the exception, not the design.
+- **You need the ecosystem.** GORM has years of plugins, answers and people who know it. ant is new.
 - **You need all of ant on another database than PostgreSQL.** PostgreSQL has every feature. The other four lack a few, such as `MERGE` on MySQL, MariaDB and SQLite, or `UpdateReturning` on MySQL and MariaDB, and [databases](/reference/databases) lists them.
 - **Your database isn't one of the five.** ant supports PostgreSQL, MySQL, MariaDB, SQLite and SQL Server.
-- **You want SQL to be the source of truth.** sqlc fits that better.
-- **You need the ecosystem.** GORM has years of plugins, answers and people who know it. ant is new.
-- **Some mistakes still compile.** A field pointer from another model's probe compiles, and fails when the query runs or in `go vet` with antvet. ent and sqlc catch it earlier.
+- **Some mistakes still compile.** A field pointer from another model's probe compiles, and fails when the query runs or in `go vet` with antvet. ent, sqlc and Jet catch it earlier.
+
+## Moving to ant
+
+Each guide takes one library's calls and shows the ant version, and each moves one model at a time on a shared `*sql.DB`.
+
+- [Migrating from GORM](/guides/migrating-from-gorm)
+- [Migrating from ent](/guides/migrating-from-ent)
+- [Migrating from sqlc](/guides/migrating-from-sqlc)
+- [Migrating from Bun](/guides/migrating-from-bun)
+- [Migrating from sqlx](/guides/migrating-from-sqlx)
 
 ## Next
 
 - [Why ant](/why-ant): the same query in four libraries, and four problems compared in code.
 - [Benchmarks](/reference/benchmarks): every number, and how they were measured.
-- [Migrating from GORM](/guides/migrating-from-gorm): each GORM call and its ant equivalent.
 - [Type-safe SQL in Go](/guides/type-safe-sql-in-go): the approaches behind these libraries.

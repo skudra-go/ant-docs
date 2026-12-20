@@ -1,6 +1,7 @@
 ---
-title: Upsert and merge
-description: Insert or update on a conflict with Upsert, and MERGE for what an upsert cannot do.
+title: "Upsert (ON CONFLICT) and MERGE"
+sidebar_label: Upsert and merge
+description: "Upsert in Go with ON CONFLICT: choose what changes, skip existing rows, keys on several columns, many rows, MySQL and MariaDB, and MERGE for the rest."
 ---
 
 `Upsert` inserts a row, or applies your conflict instructions when a unique constraint finds it already there. `Merge` covers what an upsert can't, such as deleting rows in the same statement.
@@ -24,6 +25,8 @@ type PageDB struct {
 	Docs    ant.Table[Doc]
 	Stock   ant.Table[Stock]
 	Staged  ant.Table[Staged]
+
+	Products ant.Table[Product]
 }
 
 var member *Member
@@ -49,7 +52,7 @@ wrote, err := db.Users.Upsert(ctx, user, ant.OnConflict(&Users.Email))
 // RETURNING "id", "created_at", "updated_at", "name", "email", "age", "bio"
 ```
 
-`OnConflict` names the unique column. By default every column except the key, the constraint's own, `CreatedAt` and an [`immutable`](/models/field-roles#write-a-value-once) field is overwritten, and your struct receives the stored row, key included. A zero value overwrites too, also in a field with a `default`: the insert leaves that zero to the database's default, and the update writes the zero, as `Update` does, so a sync that sends `Active: false` turns the flag off. `UpdatedAt` takes the current time on the update branch of every upsert, unless the clause assigns it.
+`OnConflict` names the unique column. By default every column except the key, the constraint's own, `CreatedAt`, `DeletedAt` and an [`immutable`](/models/field-roles#write-a-value-once) field is overwritten, and your struct receives the stored row, key included. A zero value overwrites too, also in a field with a `default`: the insert leaves that zero to the database's default, and the update writes the zero, as `Update` does, so a sync that sends `Active: false` turns the flag off. `UpdatedAt` takes the current time on the update branch of every upsert, unless the clause assigns it.
 
 When the column is unique through a [partial index](/lifecycle/soft-deletes#reuse-a-unique-value), the model's index gives the condition, and the statement repeats it: `ON CONFLICT ("email") WHERE deleted_at IS NULL`.
 
@@ -58,6 +61,34 @@ Running it twice leaves one row, so a feed can be reapplied after a crash and ch
 An upsert offers your struct as a new row, so it checks the [validation rules](/lifecycle/validation) and runs `Validate`, `BeforeInsert` and `AfterInsert` whichever way the database goes, as GORM runs its create hooks. If the transaction around it rolls back, the struct loses the key it was given and stops being tracked, as after a rolled-back `Insert`.
 
 `Upsert` writes one row and ignores relation fields, as `InsertMany` does: `Posts` on the struct is not saved, and no error says so. To save a graph, use [`Insert`](/writing/insert#insert-a-whole-graph).
+
+### A soft-deleted row stays deleted {#soft-deleted-rows}
+
+The default update leaves `DeletedAt` out, so a feed that upserts by SKU doesn't bring back a product the shop deleted. The row's other columns are still updated and it stays deleted. To restore it on purpose, name the column:
+
+```go
+// spot-next-line
+restore := ant.OnConflict(&Products.SKU).DoUpdate(ant.F(&Products.Name), ant.F(&Products.DeletedAt))
+
+wrote, err := db.Products.Upsert(ctx, product, restore)
+```
+
+{/*
+```go
+type Product struct {
+	ant.Base
+	SKU       string `ant:"unique"`
+	Name      string
+	DeletedAt ant.DeletedAt
+}
+
+var Products = ant.Fields[Product]()
+
+var product *Product
+```
+*/}
+
+With a [partial unique index](/lifecycle/soft-deletes#reuse-a-unique-value), the deleted row doesn't hold the value, so the upsert inserts a new row instead.
 
 ### Another tenant's row is left alone {#another-tenants-row}
 
@@ -268,7 +299,22 @@ changed, err := ant.Merge(&db.Stock, db.Staged.Query(), ant.EqCol(&Stocks.SKU, &
 // WHEN NOT MATCHED THEN INSERT ("sku", "count") VALUES ("stageds"."sku", "stageds"."count")
 ```
 
-`Exec` returns the rows changed. A merge is a bulk write: it loads no entities, so no hooks or validation rules run.
+`Exec` returns the rows changed. A merge is a bulk write: it loads no entities, so no hooks run. The values you give a clause with `Set` or `SetExpr` of a Go value are checked against the model's [field rules](/lifecycle/validation), as in a bulk `Update`.
+
+### A matched clause needs a condition {#merge-guards}
+
+A matched clause with nothing to exclude a row would change every row of the table, so `Merge` refuses it with `ant.ErrNoCondition` before it sends anything, as a [bulk `Update`](/writing/update-and-delete#the-no-condition-guard) does. Put the condition in the `ON` clause or in `WhenMatchedIf`. `ant.ErrReadOnly` comes back for a `readonly` model.
+
+```go
+_, err := ant.Merge(&db.Stock, db.Staged.Query(), ant.And()).
+	WhenMatched(ant.Set(&Stocks.Count, 0)).
+	Exec(ctx)
+// errors.Is(err, ant.ErrNoCondition): the clause would touch every row
+```
+
+### Merge keeps to the model's rows {#merge-filters}
+
+Each matched clause carries the model's [global filters](/lifecycle/global-filters), its discriminator and its soft delete. A merge through `Dogs` leaves cats alone, a tenant's merge leaves other tenants' rows alone, and a soft-deleted row that matches is left as it is, and not inserted again. `Delete` on a model with `DeletedAt` is a soft delete: it sets `DeletedAt`, `UpdatedAt` and the version. A hard delete through `Merge` needs raw SQL.
 
 ### What Merge fills in
 

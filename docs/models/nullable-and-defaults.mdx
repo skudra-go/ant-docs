@@ -1,6 +1,6 @@
 ---
 title: Nullable columns and defaults
-description: Pointers and sql.Null for NULL, and ant:"default" for database defaults.
+description: "NULL and defaults in Go models: pointers and sql.Null for nullable columns, querying for NULL and setting it, and ant:\"default\" for database defaults."
 ---
 
 A plain field can't hold `NULL`, so ant writes a zero value as it is. Use a pointer or `sql.Null[T]` for a nullable column. The exception is a field tagged `default`.
@@ -27,7 +27,13 @@ profile := &Profile{
 
 A pointer to an empty string is an empty string, not `NULL`.
 
-Reading `NULL` into a plain field is an error. If a column holds `NULL`, make the field a pointer or `sql.Null`. For a custom type, use a pointer to the type.
+Reading `NULL` into a plain field is an error that names the model, the field and the fix, and wraps the `database/sql` error:
+
+```text
+ant: User.Name is NULL in the database but the field is a string: make it *string or sql.Null[string]: ...
+```
+
+Make the field a pointer or `sql.Null`. For a custom type, use a pointer to the type. A query that [projects](/queries/projections) into a struct reads `NULL` from an aggregate as the zero value instead.
 
 ## Querying for NULL
 

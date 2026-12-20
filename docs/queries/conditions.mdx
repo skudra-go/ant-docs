@@ -1,6 +1,7 @@
 ---
-title: Conditions
-description: Filtering rows with Where, from simple comparisons to combined and multi-column conditions.
+title: "Where conditions"
+sidebar_label: Conditions
+description: "Filter rows with Where in Go with ant: comparisons, search by what a user typed, IN lists, NULL, And, Or, Not, value pairs and dates, all type-checked."
 ---
 
 `Where` takes `ant.Cond` values built from a [field pointer](/models/field-probes) and a value. The compiler checks that the value has the column's type.
@@ -31,7 +32,8 @@ users, err := db.Users.
 | `ant.Between(&Users.Age, 18, 65)` | `age BETWEEN $1 AND $2` (both ends included) |
 | `ant.In(&Users.Age, 18, 21)` | `age IN ($1, $2)` |
 | `ant.NotIn(&Users.Age, 18, 21)` | `age NOT IN ($1, $2)` |
-| `ant.Like(&Users.Name, "A%")` | `name LIKE $1` |
+| `ant.Contains(&Users.Name, "a_b")` | `name LIKE $1 ESCAPE '!'`, the text matched as written, see [search](#search-text) |
+| `ant.Like(&Users.Name, "A%")` | `name LIKE $1`, a pattern you wrote |
 | `ant.ILike(&Users.Name, "a%")` | `name ILIKE $1` (case-insensitive) |
 | `ant.IsNull(&Users.Bio)`, `ant.IsNotNull(&Users.Bio)` | `bio IS NULL`, `bio IS NOT NULL` |
 
@@ -45,6 +47,28 @@ users, err := db.Users.Where(ant.Gte(&Users.Bio, new("M"))).OrderBy(&Users.Bio).
 On a nullable field, the orderings follow SQL: `Gt`, `Lt`, `Between` and the rest never match a NULL row, and given a nil pointer they match no rows.
 
 `ant.Eq(&Users.Age, 0)` matches rows where the age is 0. Zero values are never dropped from the query.
+
+## Search for what a user typed {#search-text}
+
+`Contains`, `StartsWith` and `EndsWith` match the text as written. A `%` or `_` in it is a percent sign or an underscore, not a wildcard, so a search box can go straight into the query. `IContains`, `IStartsWith` and `IEndsWith` ignore case.
+
+```go
+term := r.URL.Query().Get("q") // "100%"
+
+users, err := db.Users.Where(ant.Contains(&Users.Name, term)).All(ctx)
+// SELECT ... FROM "users" WHERE "users"."name" LIKE $1 ESCAPE '!'   -- $1 = '%100!%%'
+
+users, err = db.Users.Where(ant.IStartsWith(&Users.Name, term)).All(ctx)
+// SELECT ... FROM "users" WHERE "users"."name" ILIKE $1 ESCAPE '!'  -- $1 = '100!%%'
+```
+
+{/*
+```go
+var r *http.Request
+```
+*/}
+
+`ant.Like(&Users.Name, "%"+term+"%")` would read the `%` in `100%` as "any text" and match `100 Percent` too. Use `Like` only for a pattern you wrote yourself. A NULL value matches nothing, and the field can be of any Go type that holds text. Whether case matters without the `I` forms follows the column's collation, as with `Like`.
 
 ## Match one of several values
 
@@ -160,7 +184,7 @@ users, err := db.Users.Where(ant.AnyOf("bob", &Users.Name, &Users.Email)).All(ct
 | `ant.AllOf(v, &Users.Name, &Users.Email)` | `(name = $1 AND email = $2)` |
 | `ant.NoneOf(v, &Users.Name, &Users.Email)` | `NOT ((name = $1 OR email = $2))` |
 
-For partial matches, combine `Like` conditions with `Or` instead.
+For partial matches, combine `Contains` conditions with `Or` instead.
 
 ## Match pairs of values
 

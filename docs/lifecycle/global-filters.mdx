@@ -1,6 +1,6 @@
 ---
 title: Global filters
-description: A condition added to every query of a model, built from the call's context.
+description: "Add a condition to every query of a Go model, built from the request's context, for tenants or published rows, and switch it off where you need to."
 ---
 
 A global filter adds a condition to every query of a model. It follows the model into joins, `Include`, `Has`, subqueries, bulk writes and the writes of `SaveChanges`. ant builds it when the query runs, so it can read values from the request's context.
@@ -45,7 +45,9 @@ var Docs = ant.Fields[Doc]()
 ```go
 type DocsDB struct {
 	ant.Context
-	Docs ant.Table[Doc]
+	Docs    ant.Table[Doc]
+	Clubs   ant.Table[Club]
+	Players ant.Table[Player]
 }
 
 var one context.Context
@@ -123,6 +125,39 @@ What the filters don't cover:
 - **The soft delete.** It isn't applied to writes by key, so saving an entity you read `WithDeleted` works.
 - **A context the filter rejects.** A save with no tenant fails, as a query would. For a job that writes across tenants, use a bulk `Update` or `Delete` with `IgnoreFilters`.
 
+## Filter through a relation {#filter-through-a-relation}
+
+A filter can read a relation, so a player drops out of every query when the player's club is not active:
+
+```go
+type Club struct {
+	ID     int64
+	Name   string
+	Active bool
+}
+
+type Player struct {
+	ID     int64
+	ClubID int64
+	Club   *Club
+	Name   string
+}
+
+func (Player) Configure(b *ant.ModelBuilder[Player]) {
+	// spot-next-line
+	b.Filter("active_club", func(context.Context) ant.Cond {
+		return ant.HasOne(&Players.Club, ant.Eq(&Clubs.Active, true))
+	})
+}
+
+var (
+	Clubs   = ant.Fields[Club]()
+	Players = ant.Fields[Player]()
+)
+```
+
+The filter also applies where a query reaches `Player` through another model, such as `ant.Has(&Clubs.Players)`. A filter on a model's own relation, such as a directory hidden when its parent directory is archived, looks one level up: the parent query is not filtered again inside the filter, so it can't loop.
+
 ## Switch filters off
 
 `IgnoreFilters` switches off the named filters for one query, or all of them when you name none. `Include` queries keep their own filters.
@@ -136,6 +171,8 @@ everything, err := db.Docs.IgnoreFilters().All(ctx)
 ```
 
 Search for `IgnoreFilters` in code review: it is how rows leak across tenants.
+
+`AllRows()` is a different switch. A bulk `Update` or `Delete` with no condition returns `ant.ErrNoCondition`, and `AllRows` allows it to touch every row the query sees. The filters still apply, so `db.Docs.AllRows().Delete(one)` deletes the tenant's visible documents and no one else's. To also lift the filters, add `IgnoreFilters`. `AllRows` replaces `Unfiltered`, which still works but read as if it lifted filters.
 
 :::danger[A convenience, not a security boundary]
 

@@ -15,18 +15,50 @@ const section = (label, icon, items) => ({
 /** @type {import('@docusaurus/plugin-content-docs').SidebarsConfig} */
 const sidebars = {
   docs: [
-    group('Get started'),
+    group('Start'),
     page('index', 'home'),
     page('quick-start', 'bolt'),
     page('concepts', 'bulb'),
     page('why-ant', 'layers'),
-    section('Guides', 'compass', [
+    page('choose-your-path', 'signpost'),
+
+    group('Guides'),
+    section('Build an app', 'layers', [
+      'app/index',
+      'app/project-structure',
+      'app/session-per-request',
+      'app/errors-to-http',
+      'app/list-endpoints',
+      'app/current-user',
+      'app/many-to-many',
+      'app/optimistic-concurrency',
+      'app/background-jobs',
+      'app/testing-handlers',
+      'app/migrations-on-deploy',
+    ]),
+    section('Switch or compare', 'compass', [
       'guides/migrating-from-gorm',
+      'guides/migrating-from-ent',
+      'guides/migrating-from-sqlc',
+      'guides/migrating-from-bun',
+      'guides/migrating-from-sqlx',
       'guides/ant-vs-gorm-ent-sqlc',
       'guides/type-safe-sql-in-go',
+      'guides/migrations-in-go',
+      'guides/uuid-primary-keys',
+      'guides/existing-database',
     ]),
+    section('Recipes', 'book', [
+      'recipes/multi-tenancy',
+      'recipes/auditing',
+      'recipes/encrypted-fields',
+      'recipes/partitioned-tables',
+      'recipes/several-databases',
+      'recipes/commit-failures',
+    ]),
+    page('examples', 'folder'),
 
-    group('Build'),
+    group('Using ant'),
     section('Models', 'box', [
       'models/defining-models',
       'models/field-probes',
@@ -49,6 +81,7 @@ const sidebars = {
       'queries/subqueries-and-sets',
       'queries/window-functions',
       'queries/composing',
+      'queries/json',
       'queries/raw-sql',
       'queries/locks-and-hints',
     ]),
@@ -86,7 +119,7 @@ const sidebars = {
       'lifecycle/optimistic-concurrency',
     ]),
 
-    group('Ship'),
+    group('Migrations and testing'),
     section('Migrations', 'layers', [
       'migrations/overview',
       'migrations/models-to-tables',
@@ -100,6 +133,7 @@ const sidebars = {
       'migrations/commands',
       'migrations/troubleshooting',
     ]),
+    page('testing', 'flask'),
     section('Tooling', 'wrench', [
       'tooling/inspecting-queries',
       'tooling/logging',
@@ -110,18 +144,12 @@ const sidebars = {
       'tooling/antvet',
       'tooling/ai-assistants',
     ]),
-    page('testing', 'flask'),
+    page('production-checklist', 'list'),
 
-    group('More'),
-    section('Recipes', 'book', [
-      'recipes/multi-tenancy',
-      'recipes/auditing',
-      'recipes/encrypted-fields',
-      'recipes/partitioned-tables',
-      'recipes/several-databases',
-      'recipes/commit-failures',
-    ]),
-    section('Reference', 'list', [
+    group('Reference'),
+    page('features', 'grid'),
+    page('mistakes-ant-catches', 'eye'),
+    section('Databases and API', 'list', [
       {type: 'link', label: 'API on pkg.go.dev', href: api.packages.ant.url},
       'reference/databases',
       'reference/benchmarks',

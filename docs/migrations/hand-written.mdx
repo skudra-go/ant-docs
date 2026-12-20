@@ -1,6 +1,6 @@
 ---
 title: Hand-written changes
-description: Views, functions, data migrations, seeds, and statements outside a transaction.
+description: "Write migrations by hand next to the generated ones: views, functions, data changes in Go code, seed data, and statements that can't run in a transaction."
 ---
 
 {/*
@@ -38,6 +38,8 @@ Wrote migrations/versions/0018_enable_citext.up.sql
 
 CREATE EXTENSION IF NOT EXISTS citext;
 ```
+
+`up` sends a file to the database one statement at a time, so a file with several statements works on every database, and an error names the line of the statement that failed. A SQL Server file can separate batches with `GO` lines, and a MySQL file can use `DELIMITER` for a routine, as `sqlcmd` and the `mysql` client read them.
 
 ## Views and functions
 

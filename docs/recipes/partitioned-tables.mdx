@@ -1,6 +1,6 @@
 ---
 title: Partitioned tables
-description: Monthly PostgreSQL partitions for append-mostly data with a retention rule.
+description: "Monthly PostgreSQL partitions from Go models for append-mostly data kept for a set time: declare the model, create and drop months, and relate two tables."
 ---
 
 Queries that filter on the partition column skip the other partitions. Dropping a partition frees its space at once, where deleting the same rows would take hours and leave the table bloated. Use it for append-mostly data kept for a fixed time, such as events or logs. It needs PostgreSQL.

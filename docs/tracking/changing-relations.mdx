@@ -1,6 +1,6 @@
 ---
 title: Changing relations
-description: Edit a loaded relation like a slice, and SaveChanges inserts, updates, deletes, unlinks and moves the rows.
+description: "Change a loaded relation in Go like a slice, and SaveChanges inserts, updates, deletes, unlinks or moves rows: children, parents, has-one, many-to-many."
 ---
 
 Load a relation with `Include`, change the slice or pointer, and call `SaveChanges`. ant compares each relation with the rows it held at load, by key, so `append`, `slices.Delete` and reordering are safe.

@@ -1,0 +1,122 @@
+---
+title: Errors to HTTP statuses
+description: Map ant errors such as ErrNotFound, ErrConcurrency, unique violations and ValidationError to HTTP status codes in one function, without leaking SQL.
+---
+
+If each handler picks its own status, the same error gets different answers and someone eventually writes `err.Error()` into a response. Conduit has handlers return their error and has one function turn it into a response.
+
+## One function
+
+```go
+func status(err error) (int, string) {
+	switch {
+	case errors.Is(err, ant.ErrNotFound):
+		return http.StatusNotFound, "not found"
+	case errors.Is(err, ant.ErrConcurrency):
+		return http.StatusConflict, "was changed by someone else"
+	case ant.IsUniqueViolation(err):
+		return http.StatusConflict, "has already been taken"
+	case isInvalid(err):
+		return http.StatusUnprocessableEntity, "is invalid"
+	}
+
+	// spot-start
+	switch ant.KindOf(err) {
+	case ant.KindRetry, ant.KindUnavailable:
+		return http.StatusServiceUnavailable, "try again"
+	case ant.KindCanceled:
+		return 499, "" // the client stopped waiting
+	}
+	// spot-end
+
+	return http.StatusInternalServerError, "internal error"
+}
+```
+
+```go
+func isInvalid(err error) bool {
+	_, ok := errors.AsType[*ant.ValidationError](err)
+
+	return ok
+}
+```
+
+Order matters: the specific checks come first, `KindOf` sorts what is left. `ant.KindOf` gives the same answer on all five databases, from the SQLSTATE or the sentinel, so the function needs no list of driver errors. Conduit uses `KindOf` for the whole decision, and keeps the specific checks for the fields it can name.
+
+## Say which value is taken {#which-value-is-taken}
+
+`ant.IsUniqueViolation` says a unique constraint failed, not which one. `ant.ConstraintName` returns the constraint's name, so a signup handler can answer "email already taken" and a username clash differently:
+
+```go
+func takenField(err error) (string, bool) {
+	if !ant.IsUniqueViolation(err) {
+		return "", false
+	}
+
+	switch ant.ConstraintName(err) {
+	// spot-start
+	case "users_email_key":
+		return "email", true
+	case "users_name_key":
+		return "name", true
+		// spot-end
+	}
+
+	return "", false
+}
+```
+
+The handler answers `{"errors": {"email": ["has already been taken"]}}` with a 409 when `takenField` finds a field, and the plain 409 of `status` when it doesn't.
+
+Compare it with the names your migrations created, such as `users_email_key` on PostgreSQL. SQLite names no unique constraint, so `ConstraintName` is empty there: read `ant.ConstraintColumns(err)` instead, which lists the columns of the unique constraint. On MySQL, MariaDB and SQL Server the name comes from the message's English text, so on a server that answers in another language it is empty: treat an empty name as a plain 409. The name is a schema detail and never holds the row's values, but don't put it in a response as it is.
+
+## Handlers return errors
+
+```go
+type handlerFunc func(w http.ResponseWriter, r *http.Request) error
+
+func handle(h handlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		err := h(w, r)
+		if err == nil {
+			return
+		}
+
+		code, message := status(err)
+
+		if code == http.StatusInternalServerError {
+			// spot-next-line
+			log.Printf("request failed: %s", ant.SafeErrorText(err))
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(map[string]any{"errors": map[string][]string{"resource": {message}}})
+	}
+}
+```
+
+A handler that finds nothing returns the error as it is. `Find`, `First` and `Single` give `ant.ErrNotFound`, which becomes a 404. Where the body should name the resource (`"article": ["not found"]`), the handler turns the sentinel into its own error first, as conduit's `orNotFound` does.
+
+## Which status for what
+
+| Error | Status | Why |
+| --- | --- | --- |
+| `ant.ErrNotFound` | 404 | the row does not exist, or a global filter hides it |
+| `ant.ErrConcurrency` | 409, or 412 for an `If-Match` | someone saved first, see [optimistic concurrency](/app/optimistic-concurrency) |
+| `ant.IsUniqueViolation` | 409 | a race the handler's own check lost |
+| `*ant.ValidationError` | 422 | a model rule failed, see [validation](/lifecycle/validation) |
+| `KindRetry`, `KindUnavailable` | 503 | nothing was committed |
+| anything else | 500 | log it, show nothing |
+
+Check for a taken value before the insert if you want the 422 with the field name, and keep the unique index to settle the race: two requests can both pass the check, and the loser gets the 409.
+
+## Do not leak SQL
+
+A database error carries the statement and sometimes the bound values. Never write `err.Error()` into a response. Log `ant.SafeErrorText(err)` instead: it is ant's classification of the error, which cannot quote a value bound to the statement. `ant.FailedSQL(err)` is empty for errors that did not come from a statement, so conduit logs `err.Error()` for those. The client of a 500 gets a fixed message.
+
+Input that fails your own checks never reaches ant, so it is a 422 you build yourself. Conduit collects messages by field in a `fieldErrors` map and uses the [`validate`](/lifecycle/validation) package for the rules.
+
+See [errors](/tooling/errors) for every sentinel and for `KindOf`.
+
+See it in conduit: [internal/httpapi/errors.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/errors.go), [internal/httpapi/validation.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/validation.go), [internal/httpapi/server.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/server.go)

@@ -1,6 +1,7 @@
 ---
-title: Configuration
-description: The migrate.Config fields, with their defaults, and how to replace storage, file names and the SQL text.
+title: "Migration configuration"
+sidebar_label: Configuration
+description: "The migrate.Config fields for ant's Go migrations, with their defaults: read migrations from elsewhere, name files your way, and change the SQL written."
 ---
 
 Pass `migrate.Config` to `migrate.Main` for the command line tool, or to `migrate.Up` to apply migrations from your own code. Every field has a default, so `migrate.Config{}` works.
@@ -21,6 +22,7 @@ Pass `migrate.Config` to `migrate.Main` for the command line tool, or to `migrat
 | `OutOfOrder` | off | Let an older pending migration run |
 | `Ignore` | none | Names for `drift` to overlook, such as `legacy_*` or `users.handmade_idx`: see [adopting](/migrations/adopting#leave-tables-out) |
 | `NoLock` | off | Turn off the migration lock |
+| `LockTimeout` | 5 seconds in a transaction, on PostgreSQL and SQL Server | How long a statement waits for a lock. `0` is no limit. The `--lock-timeout` flag and `ANT_LOCK_TIMEOUT` come first: [a migration waits for a lock](/migrations/deploying#a-migration-waits-for-a-lock) |
 | `SeedHooks` | off | Run model hooks while seeding |
 | `Out`, `OnApply` | quiet in `Up` | Progress text, and a callback per migration |
 
@@ -43,7 +45,7 @@ type Source interface {
 
 ## Change the SQL that is written
 
-`Render` receives the plan and can wrap the default. This one sets a lock timeout in every generated file:
+`Render` receives the plan and can wrap the default. It runs once for each file `diff` writes, which can be two or three when an online index or a new enum value needs a file of its own. This one sets a lock timeout in every generated file:
 
 ```go
 config := migrate.Config{

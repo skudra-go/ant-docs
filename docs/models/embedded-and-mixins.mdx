@@ -1,7 +1,9 @@
 ---
 title: Embedded structs and mixins
-description: Group columns in a struct, and share indexes, checks and filters between models.
+description: "Share fields between Go models with embedded structs, group columns under a prefix, and reuse indexes, checks and filters across models with mixins."
 ---
+
+Put the fields that many models share in one struct, and embed it.
 
 ## Share fields with an embedded struct
 
@@ -21,6 +23,8 @@ type Shop struct {
 ```
 
 `shops` gets a `created_by` column.
+
+A `Configure` method on the embedded struct runs on every model that embeds it, at any depth, before the model's own. Use it to set a key generator, column types or indexes once, as in [a UUID key on every model](/models/keys#a-uuid-key-on-every-model). Relations declared on a base are not mapped.
 
 ### Embed an unexported struct {#embed-an-unexported-struct}
 

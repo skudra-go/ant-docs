@@ -1,18 +1,36 @@
 ---
 title: antvet
-description: A go vet analyzer that finds ant mistakes the compiler cannot see.
+description: "antvet is a go vet analyzer that finds ant mistakes the Go compiler can't, such as a field from another model's probe or a Find key of the wrong type."
 ---
 
-`antvet` finds ant mistakes that compile but fail when the query runs, such as a condition on the wrong model.
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
 
-## Run it
+`antvet` finds ant mistakes that compile but fail when the query runs, such as a condition on the wrong model. It reports what the compiler cannot: a field of the wrong model, a field of an ordinary variable, a wrong key type.
 
-Install it, then pass it to `go vet`:
+<a id="run-it"></a>
+
+## Set it up
+
+Pick where you want the reports: in a terminal, next to your other linters, in your editor, or on pull requests.
+
+<Tabs groupId="antvet-setup">
+<TabItem value="go-vet" label="go vet">
+
+With Go 1.24 or later, add antvet to your module as a tool, then run it through `go vet`:
 
 ```bash
-go install github.com/skudra-go/ant/tools/antvet/cmd/antvet@latest
-go vet -vettool=$(which antvet) ./...
+go get -tool github.com/skudra-go/ant/tools/antvet/cmd/antvet@latest
+go vet -vettool="$(go tool -n antvet)" ./...
 ```
+
+In PowerShell, quote the whole flag:
+
+```powershell
+go vet "-vettool=$(go tool -n antvet)" ./...
+```
+
+The `tool` line in your `go.mod` pins the version, so everyone who builds the module runs the same antvet. `go get -tool ...@<version>` upgrades it. Until antvet has a release tag, `@latest` is a pseudo-version of `main`.
 
 ```text
 main.go:31:13: ant.Gt needs a field of a probe from ant.Fields, not of an ordinary variable
@@ -21,7 +39,125 @@ main.go:33:19: OrderBy on a field of User in a query of Post
 main.go:34:21: Find key is string, and User has a key of type int64
 ```
 
-Add the vet line to CI to fail the build on a report.
+go vet exits with 1 when antvet reports, so the line fails a build.
+
+</TabItem>
+<TabItem value="golangci-lint" label="golangci-lint">
+
+golangci-lint loads a module plugin only into a golangci-lint built with it. Add `.custom-gcl.yml` next to your `go.mod`, with the version of golangci-lint you use and the antvet release to build in:
+
+```yaml
+version: v2.15.0
+plugins:
+  - module: github.com/skudra-go/ant/tools/antvet
+    import: github.com/skudra-go/ant/tools/antvet/plugin
+    version: latest # or a version, to pin it
+```
+
+Then build it. `golangci-lint custom` writes the binary `./custom-gcl`, which runs everything golangci-lint does, plus antvet:
+
+```bash
+golangci-lint custom
+```
+
+Enable antvet in `.golangci.yml`. The block's name must be `antvet`, the name the plugin registers:
+
+```yaml
+version: "2"
+linters:
+  enable:
+    - antvet
+  settings:
+    custom:
+      antvet:
+        type: module
+        description: checks ant code for what the compiler cannot see
+```
+
+```bash
+./custom-gcl run ./...
+```
+
+```text
+main.go:32:31: condition on User in a query of Post (antvet)
+main.go:33:28: Find key is string, and User has a key of type int64 (antvet)
+```
+
+antvet has no settings, and a `settings:` block under `antvet` must be empty. `//nolint:antvet` works as for any linter, beside antvet's own `//antvet:ignore`. Add `custom-gcl` to `.gitignore`, and rebuild it when you change either version in `.custom-gcl.yml`.
+
+</TabItem>
+<TabItem value="vscode" label="VS Code">
+
+gopls runs only the analyzers built into it, and cannot load antvet. VS Code shows antvet's reports through golangci-lint instead, with the `custom-gcl` built in the golangci-lint tab. With the Go extension (tested with v0.58), in `.vscode/settings.json`:
+
+```json
+{
+  "go.lintTool": "golangci-lint-v2",
+  "go.alternateTools": {
+    "golangci-lint-v2": "/absolute/path/to/your/project/custom-gcl"
+  }
+}
+```
+
+`go.alternateTools` takes an absolute path, or the name of a binary in `GOBIN`, `GOPATH/bin` or `PATH`; it does not expand `${workspaceFolder}`. The extension lints the package on each save (`go.lintOnSave`, `package` by default) and shows the reports as warnings in the file and the Problems panel. `go.vetFlags` with `-vettool` does not help: the extension runs `go vet` only when gopls is off.
+
+</TabItem>
+<TabItem value="goland" label="GoLand">
+
+GoLand has golangci-lint built in. Build `custom-gcl` as in the golangci-lint tab, then in *Settings > Tools > Golangci-lint*, set the executable to `custom-gcl`.
+
+Neovim, Helix, Zed and other LSP editors can run golangci-lint through [golangci-lint-langserver](https://github.com/nametake/golangci-lint-langserver). Give it `custom-gcl` in place of `golangci-lint` in its `command` setting.
+
+</TabItem>
+<TabItem value="ci" label="CI">
+
+`tools/antvet` is a composite GitHub Action. It builds antvet from the ref you use it at, runs it through `go vet`, and marks each report on its line in the pull request. It needs Go set up first:
+
+```yaml
+name: antvet
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  antvet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: skudra-go/ant/tools/antvet@main # or a commit SHA, or a tools/antvet/vX.Y.Z tag
+```
+
+Pin a commit SHA or a `tools/antvet/vX.Y.Z` tag rather than `main`: the ref fixes the antvet you get, so a change to antvet cannot fail your build on its own.
+
+Without the action, add a plain step that runs the go vet command from the first tab:
+
+```yaml
+      - run: go vet -vettool="$(go tool -n antvet)" ./...
+```
+
+With the golangci-lint plugin, CI runs the same `custom-gcl` the editor does:
+
+```yaml
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15
+          install-only: true
+      - run: golangci-lint custom --version "v$(golangci-lint version --short)"
+      - run: ./custom-gcl run ./...
+```
+
+`--version` builds the plugin into the golangci-lint the action installed, whatever `.custom-gcl.yml` says.
+
+</TabItem>
+</Tabs>
+
+### Fixes
+
+When a field pointer comes from an ordinary variable and exactly one probe of its model is in sight, in the same package or in a package the file already imports, the report carries a fix that swaps the variable for the probe: `&u.Age` becomes `&Users.Age`. antvet adds no import, and offers no fix when no probe or several are in sight. `go vet` prints the fix, `golangci-lint run --fix` applies it, and editors that run golangci-lint offer it as a quick fix. A variable the fix leaves unused is yours to delete.
 
 ## What it reports
 
@@ -82,4 +218,4 @@ An end-of-line comment covers that line only.
 
 ## What it does not check
 
-It does not look inside strings passed to `ant.Raw`, `ant.SQL` and the like. A model that has a type parameter is checked where it is instantiated. A field reached through a pointer held in a struct field, as in `&holder.U.Age`, is not judged.
+It does not read raw SQL. A string passed to `ant.Raw`, `ant.SQL`, `db.Raw` or the like is yours: antvet does not compare its columns or tables with the models, so a typo in it fails when the query runs. A model that has a type parameter is checked where it is instantiated. A field reached through a pointer held in a struct field, as in `&holder.U.Age`, is not judged.

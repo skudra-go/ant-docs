@@ -1,0 +1,129 @@
+---
+title: Testing handlers
+description: Test net/http handlers against a real PostgreSQL in Go with ant, one rolled-back transaction per test with anttest.Isolate and httptest.
+sidebar_label: Testing handlers
+---
+
+A handler test should run the real handler, on the real database, and leave nothing behind. ant's [testing page](/testing) covers `anttest.Isolate`, factories and fixtures. This page wires them to `net/http` the way conduit does.
+
+{/*
+```go
+var shared *AppDB
+
+var skipReason string
+
+func newHandler(db *AppDB) http.Handler { return http.NewServeMux() }
+```
+*/}
+
+## Connect once, skip when there is no database
+
+`TestMain` opens one pool for the whole run, applies the migrations, and keeps the reason when the database is not reachable, so every test can skip with it. The DSN comes from an environment variable with a default for the local compose database.
+
+```go
+func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	ctx := context.Background()
+
+	dsn := os.Getenv("CONDUIT_TEST_DSN")
+	if dsn == "" {
+		dsn = "postgres://conduit:conduit@127.0.0.1:55444/conduit?sslmode=disable"
+	}
+
+	pool, err := sql.Open("pgx", dsn)
+	if err == nil {
+		pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err = pool.PingContext(pingCtx)
+
+		cancel()
+		pool.Close()
+	}
+
+	if err != nil {
+		// Not a failure of the code under test.
+		skipReason = err.Error()
+
+		return m.Run()
+	}
+
+	db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn)
+	if err != nil {
+		return 1
+	}
+
+	defer db.Close()
+
+	// spot-next-line
+	err = migrate.Up(ctx, db, migrate.Config{FS: migrations.Files})
+	if err != nil {
+		return 1
+	}
+
+	shared = db
+
+	return m.Run()
+}
+```
+
+Running the migrations here means a broken migration fails the tests before it reaches production, and the schema is the one the server gets. `os.Exit(run(m))` keeps the deferred `Close`, which `os.Exit` inside `TestMain` would skip.
+
+The ping has a deadline so an absent database costs three seconds, not a hang. The `pgx` driver is registered by the blank import `_ "github.com/jackc/pgx/v5/stdlib"` in the test file.
+
+## One transaction per test
+
+Each test builds the handler on `anttest.Isolate(t, shared)`. The returned context is bound to a transaction that rolls back when the test ends, so tests share a database and see nothing of each other.
+
+```go
+func newAPI(t *testing.T) http.Handler {
+	t.Helper()
+
+	if shared == nil {
+		t.Skipf("PostgreSQL is not reachable (%s): start it, or set CONDUIT_TEST_DSN", skipReason)
+	}
+
+	// spot-next-line
+	db := anttest.Isolate(t, shared)
+
+	return newHandler(db)
+}
+```
+
+Say why in the skip message. A skipped test is not a passing one, so watch the skip count in CI.
+
+## Call the handler with httptest
+
+`httptest.NewRequestWithContext` and `httptest.NewRecorder` run the whole handler chain, middleware included, with no listener.
+
+```go
+func TestListTags(t *testing.T) {
+	handler := newAPI(t)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/tags", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+}
+```
+
+Conduit wraps this in a small `api` type with `request(method, path, token, body)` and helpers such as `register` and `publish`, so each test reads as a story: sign up, publish, favorite, check the count.
+
+## Code that opens its own transaction
+
+The handler under test may call `db.Tx`, or `SaveChanges`, which opens one. Inside the isolated transaction both become savepoints: a `Tx` inside a `Tx` is a savepoint, and `SaveChanges` inside one uses a savepoint too. A failed inner step rolls back only itself, as in production, and the rollback at the end of the test undoes the rest. See [nest transactions](/transactions#nest-transactions).
+
+What an isolated test cannot see is a real commit. Code that uses a second connection, or a test of what happens after `COMMIT`, such as a unique violation between two requests, needs a database of its own. An isolated context is one connection, so do not call it from goroutines together. Sequences do not roll back, so an ID in a test is not predictable; assert on what you created, not on `1`.
+
+A handler test also fails on [N+1 reads](/testing#n-plus-one-fails-the-test): a list handler that loads each row's author in a loop trips the check once the fixture has more than 10 rows. Each `ant.Session` is counted by itself, so a test may send as many requests as it likes when each request has its own session. Handlers that use the isolated context directly share one count. Fix the handler with `Include`, or pass `anttest.NoDiagnostics()` where the loop is on purpose.
+
+For a handler that saves through a session, isolate a session: `anttest.Isolate(t, ant.Session(shared))`.
+
+## See it in conduit
+
+[`internal/httpapi/main_test.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/main_test.go) has `TestMain`, `newAPI` and the request helpers, and the `*_test.go` files beside it use them, for example [`articles_test.go`](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/articles_test.go).

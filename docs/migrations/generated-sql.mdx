@@ -1,6 +1,6 @@
 ---
 title: Generated SQL
-description: What diff writes for each kind of change, which changes it warns about, and how to edit the result.
+description: "What ant's Go migration diff writes for each schema change: warnings on data loss and locks, renames, type changes, NULL fills, enums and online indexes."
 ---
 
 `diff` writes a starting point, and the file is yours to edit. It orders the statements so the database accepts them, warns about anything that can lose data or fail, and leaves a comment when a choice is yours to make. The examples are real output, from PostgreSQL unless a heading says otherwise. [What changes on the other databases](#other-databases) comes after them.
@@ -22,6 +22,20 @@ Review it, then apply it with: up
 ```
 
 `grep WARNING` over a new file is a quick review.
+
+### Warnings about locks {#lock-warnings}
+
+On PostgreSQL, `diff` also warns about a change that keeps others from a table while it reads or writes all of it, and says what to do on a large table. These get one: a plain index, a unique constraint, a check, a foreign key, a type change that rewrites the table, and an enum rebuild.
+
+```sql
+-- WARNING: this fails if any row of states breaks the check. Reads and writes of states wait while every row is checked. On a large table, end the statement with NOT VALID, and run VALIDATE CONSTRAINT states_label in a migration after this one.
+ALTER TABLE "states" ADD CONSTRAINT "states_label" CHECK (state <> 'parked' OR label <> '');
+
+-- WARNING: writes to states wait while states_label_idx is built. On a large table, give the index Concurrently() in the model.
+CREATE INDEX "states_label_idx" ON "states" ("label") WHERE state = 'open';
+```
+
+A table made in the same file has no readers yet, so its constraints and indexes get no warning. A change that takes a lock only for a moment, such as adding a nullable column, has none. If the lock is held by someone else when the migration runs, `up` gives up after 5 seconds: see [a migration waits for a lock](/migrations/deploying#a-migration-waits-for-a-lock).
 
 ## Add a required column to a table with rows
 
@@ -54,6 +68,8 @@ Existing rows get the field's zero value: `0`, `''`, `false`. To fill them diffe
 | `money` | `0` |
 | `bit(3)` | `B'000'` |
 | an enum | its first value |
+| `json` on MySQL, MariaDB and SQLite | `'null'`, the JSON null |
+| `uniqueidentifier` on SQL Server | the zero UUID, `'00000000-0000-0000-0000-000000000000'` |
 
 For an enum, the value is the first one the migration itself can use.
 
@@ -94,6 +110,37 @@ type Maker struct {
 */}
 
 Left as it is, the file fails on a table with rows with `column "maker_id" contains null values`, which says why.
+
+## Make a column required
+
+A column that may hold `NULL` and becomes required fails on a table with such rows. If the column has a default, `diff` fills the `NULL`s with it before the change, on all five databases:
+
+`Note` was a `*string` and becomes a `string` with a default:
+
+```go
+type Parcel struct {
+	ID   int64
+	// spot-next-line
+	Note string
+}
+
+var Parcels = ant.Fields[Parcel]()
+
+func (Parcel) Configure(b *ant.ModelBuilder[Parcel]) {
+	// spot-next-line
+	b.Column(&Parcels.Note).Default("'none'")
+}
+```
+
+```sql
+ALTER TABLE "parcels" ALTER COLUMN "note" SET DEFAULT 'none';
+UPDATE "parcels" SET "note" = 'none' WHERE "note" IS NULL;
+ALTER TABLE "parcels" ALTER COLUMN "note" SET NOT NULL;
+```
+
+The summary line `diff` prints says `fill NULL with 'none'`. On MySQL, MariaDB and SQL Server the `UPDATE` comes first, then the `ALTER`, and on SQLite the table rebuild copies the rows with `COALESCE("note", 'none')`. The same applies when a column changes type and becomes required in one change.
+
+With no default, nothing says what to fill with, so the file warns `parcels.code becomes NOT NULL, which fails if any row holds NULL`, and fails on a `NULL` unless you add the `UPDATE` yourself. A column that is unique on its own gets no fill either, since one value for every row would break the constraint: [fill a new column from existing data](#fill-a-new-column-from-existing-data) shows that case.
 
 ## Fill a new column from existing data
 
@@ -356,26 +403,42 @@ func (Ticket) Configure(b *ant.ModelBuilder[Ticket]) {
 ALTER TYPE "ticket_status" ADD VALUE IF NOT EXISTS 'waiting' BEFORE 'closed';
 ```
 
-PostgreSQL lets a transaction use a value it added only after the value is committed. When the same file uses the new value, in a default, a check, a generated column or an index, the file runs without a transaction and says so:
+PostgreSQL lets a transaction use a value it added only after the value is committed. When the same diff also uses the new value, in a default, a check, a generated column or an index, `diff` writes two files, and the value goes first. Each keeps its transaction:
 
-```sql
--- ant:no-transaction
--- WARNING: a statement below cannot run in a transaction, so this file runs without one.
--- If it fails partway, finish it by hand. Consider keeping such statements in a file of their own.
-
--- WARNING: this migration uses the new value waiting of enum ticket_status, which PostgreSQL allows only once the value is committed, so the file runs without a transaction. To keep one, add the value in a migration of its own.
-ALTER TYPE "ticket_status" ADD VALUE IF NOT EXISTS 'waiting' BEFORE 'closed';
-
-ALTER TABLE "tickets" ALTER COLUMN "status" SET DEFAULT 'waiting';
+```text
+-- File 1 of 2: 0002_business_values.up.sql
+-- File 2 of 2: 0003_business.up.sql
 ```
 
-To keep the transaction, add the value in one migration and use it in the next.
+```sql title="0002_business_values.up.sql"
+ALTER TYPE "seat_class" ADD VALUE IF NOT EXISTS 'business';
+```
 
-PostgreSQL can't remove an enum value or reorder the existing ones. `diff` writes a warning and no statement, so the models and the database part ways until someone rebuilds the type:
+```sql title="0003_business.up.sql"
+ALTER TABLE "seats" ALTER COLUMN "class" SET DEFAULT 'business';
+```
+
+`up` commits the first file before it runs the second. `diff --dry-run` prints both files and writes none. If a `Config.Name` gives both files the same version, they stay one file, which runs without a transaction and says so in a warning.
+
+## Remove or reorder enum values {#remove-or-reorder-enum-values}
+
+PostgreSQL can't remove an enum value or reorder the existing ones, so `diff` makes the type again, inside the migration's transaction. It renames the old type, creates the new one, moves each column over through text, and drops the old type. Checks, partial indexes, foreign keys, defaults and generated columns that use the enum are dropped first and made again after.
 
 ```sql
--- WARNING: PostgreSQL cannot reorder the values of enum ticket_status to waiting, open, closed. Rebuild the type by hand: create a new one, move the columns over, and drop the old one.
+-- WARNING: value closed of enum state_kind was removed and lost was added. If this is a rename, keep the data by
+-- replacing the rebuild of the enum below with:
+--   ALTER TYPE "state_kind" RENAME VALUE 'closed' TO 'lost';
+
+-- WARNING: this fails if a row still holds closed in state_refs.state or states.state. Give those rows another value first, with an UPDATE above it. It rewrites each table with such a column, and reads and writes of it wait until that is done.
+ALTER TYPE "state_kind" RENAME TO "ant_old_state_kind";
+CREATE TYPE "state_kind" AS ENUM ('parked', 'open', 'lost');
+ALTER TABLE "state_refs" ALTER COLUMN "state" TYPE state_kind USING "state"::text::state_kind;
+ALTER TABLE "states" ALTER COLUMN "state" DROP DEFAULT;
+ALTER TABLE "states" ALTER COLUMN "state" TYPE state_kind USING "state"::text::state_kind;
+DROP TYPE "ant_old_state_kind";
 ```
+
+A row that still holds a removed value stops the migration, which rolls back and leaves the type as it was. Add an `UPDATE` above the rebuild that gives those rows another value. The rebuild rewrites every table with such a column under a lock, so on a large table run it in a quiet window. It stops with an error if a view, a function or a table outside the models uses the enum.
 
 ## Rename an enum value
 
@@ -414,18 +477,25 @@ ALTER SEQUENCE "org_numbers" START WITH 2000;
 
 ## Build an index without blocking writes
 
-`Concurrently()` on an index builds it with `CREATE INDEX CONCURRENTLY`, which can't run in a transaction. The file gets `-- ant:no-transaction`, and runs one statement at a time:
+`Concurrently()` on an index builds it with `CREATE INDEX CONCURRENTLY`, which can't run in a transaction. `diff` puts such indexes in a second file of their own, so the rest of the diff keeps its transaction and a failure there leaves nothing half applied:
+
+```text
+-- File 1 of 2: 0002_number.up.sql
+-- File 2 of 2: 0003_number_indexes.up.sql
+```
+
+The second file gets `-- ant:no-transaction`, and runs one statement at a time:
 
 ```sql
 -- ant:no-transaction
 -- WARNING: a statement below cannot run in a transaction, so this file runs without one.
--- If it fails partway, finish it by hand. Consider keeping such statements in a file of their own.
+-- If it fails partway, fix the cause, then run repair and up: it can run again from the start.
 
 DROP INDEX CONCURRENTLY IF EXISTS "tickets_qty_idx";
 CREATE INDEX CONCURRENTLY "tickets_qty_idx" ON "tickets" ("qty");
 ```
 
-A concurrent build that fails, on duplicate rows or a cancelled statement, leaves an invalid index of its name. The `DROP` takes it away first, so the file runs again once the cause is fixed, and `drift` lists an invalid index as one to drop and build again. A table created in the same file has no writers yet, so its indexes are built plainly. If such a file fails partway, see [troubleshooting](/migrations/troubleshooting#a-no-transaction-migration-failed-partway).
+A concurrent build that fails, on duplicate rows or a cancelled statement, leaves an invalid index of its name. The `DROP` takes it away first, so the file runs again once the cause is fixed, and `drift` lists an invalid index as one to drop and build again. A table created in the same diff has no writers yet, so its indexes are built plainly in the first file. If the second file fails partway, see [troubleshooting](/migrations/troubleshooting#a-no-transaction-migration-failed-partway). Names with only one version between them stay one file, as with enum values, and `Config.Render` runs once for each file.
 
 ## Change how a table is partitioned
 
@@ -503,6 +573,8 @@ PRAGMA legacy_alter_table = OFF;
 ```
 
 `-- ant:defer-foreign-keys` makes `up` turn foreign keys off before the file's transaction, check every row before it commits, and turn them back on. A row that breaks a key fails the file. A rebuild copies every row, so on a large table it takes a while and holds the write lock.
+
+A rebuild would lose what the new table doesn't carry: a trigger, an index the models don't have, and the `STRICT` or `WITHOUT ROWID` option of the table. Rather than lose them without a word, the file checks first and stops with a message that names the one it found. Drop the trigger or the index before the rebuild in the same file and make it again after, or add the option to the `CREATE TABLE`.
 
 When a rebuild adds a column that is required and unique, the file has the same `UPDATE` placeholder as [above](#fill-a-new-column-from-existing-data), before the rows are copied.
 

@@ -1,6 +1,6 @@
 ---
 title: AI assistants
-description: Give a coding assistant the ant docs and skill, so it writes ant instead of guessing from GORM.
+description: "Give Claude, Codex, Cursor or Copilot the ant docs and skill, so the assistant writes ant code for your Go project instead of guessing from GORM."
 ---
 
 ant is newer than most LLM models training data. An assistant that hasn't seen it writes what it knows from other ORMs, such as `db.Where("age > ?", 18)` or `Preload("Posts")`, and none of that exists in ant. Give it the docs.
@@ -49,5 +49,8 @@ This project uses the ant ORM (github.com/skudra-go/ant), not GORM. Before writi
 The compiler catches most mistakes, since columns are field pointers. [antvet](/tooling/antvet) catches the ones it can't, such as a condition on another model's field, so run it in the assistant's loop or in CI:
 
 ```bash
-go vet -vettool=$(which antvet) ./...
+go get -tool github.com/skudra-go/ant/tools/antvet/cmd/antvet@latest
+go vet -vettool="$(go tool -n antvet)" ./...
 ```
+
+antvet also runs inside golangci-lint, in the editor and as a GitHub Action: see [antvet](/tooling/antvet#set-it-up).

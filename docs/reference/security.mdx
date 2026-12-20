@@ -1,6 +1,6 @@
 ---
 title: Security
-description: How ant handles SQL, logs and secrets, and its known limits.
+description: "How ant keeps a Go app's database access safe: SQL injection, values kept out of logs and errors, secrets, tenant isolation, migrations and dependencies."
 ---
 
 To report a vulnerability, email the maintainers privately and don't open a public issue.
@@ -16,6 +16,8 @@ A review of ant on 2026-10-31 covered how it builds SQL, what it logs and how it
 | `OrderBy`, `Where`, joins | Take field pointers, so a request can't name a column |
 | Query comments and hints | Every adjacent `*/` and `/*` pair is spaced apart, so no delimiter survives to close or nest the comment, and spacing can't recombine characters into a new one. Covered by tests |
 | JSON paths in `postgres.JSONText` and `JSONSet` | Bound as a parameter, and each part is quoted, so a key can't add to the path. Covered by a test |
+| JSON keys in a field pointer such as `&Users.Meta.V.Address.City`, `ant.JSONText` and `JSONHasKey` | The key path is written quoted for the database, and a value never is. A key ant can't express safely (a control character, a leading `-`, one `encoding/json` escapes) is refused with `ant.ErrJSONPath` on every database. On MySQL and MariaDB a key with a backslash or a double quote is bound instead. Covered by tests |
+| Search terms in `ant.Contains`, `StartsWith`, `EndsWith` and their `I` forms | The term is matched as typed: a `%` or `_` in it is escaped, so a user can't turn it into a wildcard |
 | Migration scripts | Identifiers are quoted, and text is escaped. A guarded script picks a dollar quote its content doesn't hold |
 
 ### Calls that take raw SQL
@@ -27,7 +29,7 @@ These take raw SQL by design. Never build their SQL from input; pass values as a
 - `b.Check`, `.Default`, `.Generated`, `.Type`, and `.Where` on indexes, which developers write into migrations
 - `q.Hint`, `q.Tag`, and the name given to `ant.Func`
 
-[antvet](/tooling/antvet) doesn't check these, so reviews should. A helper that takes a column or sort order from a request should map it through a fixed list.
+[antvet](/tooling/antvet) doesn't read raw SQL, so it can't catch a misspelled column or a built-up string in these. Reviews should. A helper that takes a column or sort order from a request should map it through a fixed list.
 
 ```go
 var sortable = map[string]*string{
@@ -48,6 +50,7 @@ func list(ctx context.Context, db *AppDB, sort string) ([]*User, error) {
 ## Logs and errors
 
 - Values stay out of logs unless `ant.LogValues` is set. A test proves this.
+- A `NotFoundError` leaves out the key of a model with a sensitive key column.
 - `.Sensitive()` keeps a column out even then, on inserts, updates, `Set` and conditions. A test proves this. `ant.SQL` arguments aren't covered, since ant can't tell which column they belong to.
 - Query errors hold the SQL with its placeholders, for `ant.FailedSQL`. `WithDetailedErrors` adds the SQL to the message, so leave it off where errors reach users.
 - Known limit: the error your code gets back still carries the database's message, which can quote a value, as in `invalid input syntax for type integer: "abc"`. Don't return `err.Error()` to users. The examples map errors to fixed messages.
@@ -63,11 +66,13 @@ func list(ctx context.Context, db *AppDB, sort string) ([]*User, error) {
 
 ## Tenancy
 
-A global filter is not a security boundary: `ant.Raw` and `IgnoreFilters` bypass it. `SaveChanges` updates and deletes and an upsert's conflict update carry the model's filters, but inserts don't, so set the tenant on each row. See [multi-tenancy](/recipes/multi-tenancy) for filters that fail closed, and [global filters](/lifecycle/global-filters).
+A global filter is not a security boundary: `ant.Raw` and `IgnoreFilters` bypass it. `SaveChanges` updates and deletes, an upsert's conflict update and a `Merge`'s matched clauses carry the model's filters, but inserts don't, so set the tenant on each row. See [multi-tenancy](/recipes/multi-tenancy) for filters that fail closed, and [global filters](/lifecycle/global-filters).
 
 ## Migrations
 
 - `reset` needs the database's name, typed or passed with `--confirm`, and refuses otherwise.
+- `up` gives up on a lock after 5 seconds on PostgreSQL and SQL Server, so a migration can't hold up the application behind a lock without anyone noticing. See [deploying](/migrations/deploying#a-migration-waits-for-a-lock).
+- `adopt` leaves out the `DROP` statements and the grants of a dump, so a dump read by mistake does not empty a database that already has the schema.
 - A checksum stops an applied file changing unnoticed. It detects mistakes, not attackers: someone who can edit the history table can change it.
 - Migration files are code. Treat access to them, and to the embedded binary, like access to the database.
 

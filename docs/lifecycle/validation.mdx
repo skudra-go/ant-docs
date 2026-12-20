@@ -1,9 +1,28 @@
 ---
 title: Validation
-description: Check entities before they are inserted or updated.
+description: "Validate Go structs before ant inserts or updates them: rules on fields and across fields, reading the error, and returning a 422 that names each field."
 ---
 
-Validation runs before every insert and update, an `Upsert` included. A failure stops the write. It runs with [hooks](/lifecycle/hooks-and-observers), so bulk writes and `ant.WithoutHooks` skip it.
+Validation runs before every write that stores a value, and a failure stops the write before any SQL is sent. `Insert`, `Upsert`, `SaveChanges`, `InsertMany` and `UpdateMany` check each entity. `Update(ctx, ant.Set(...))` checks the value you set, and so does a value given to a conflict or a `Merge`. What only the database works out is not checked: `ant.Inc`, `SetExpr`, `InsertFrom`, `Raw`.
+
+A bulk write checks every row before it sends any, so one bad row stops the whole batch with an error that names it:
+
+```go
+rows := []*Signup{{Name: "Ann", Age: 30}, {Name: "Bo", Age: 999}}
+
+// spot-next-line
+n, err := db.Signups.InsertMany(ctx, rows)
+// n == 0, nothing sent: entity 2 of 2: ant: Signup.age: must be from 0 to 150
+```
+
+To write rows the rules would refuse, such as a backfill of old data, skip the rules for that call with `ant.WithoutValidation(ctx)`. Other hooks still run. `ant.WithoutHooks` skips validation with them.
+
+```go
+// spot-next-line
+n, err := db.Signups.InsertMany(ant.WithoutValidation(ctx), []*Signup{{Name: "Old", Age: 200}})
+```
+
+`UpdateMany` checks the columns you name, then the `Validate` method, which sees the whole entity. Give it whole entities, or skip the checks, because a method that reads other fields judges an entity holding only its key and one column wrongly.
 
 ## Add a rule to a field
 
@@ -102,9 +121,7 @@ err := db.Signups.Insert(ctx, &Signup{Email: "not-an-email", Age: 999})
 // ant: Signup.age: must be from 0 to 150
 
 // spot-start
-var invalid *ant.ValidationError
-
-if errors.As(err, &invalid) {
+if invalid, ok := errors.AsType[*ant.ValidationError](err); ok {
 	fmt.Println(invalid.Model, invalid.Field, invalid.Err) // Signup name is required
 }
 // spot-end
@@ -112,7 +129,7 @@ if errors.As(err, &invalid) {
 errors.Is(err, validate.ErrRequired) // true
 ```
 
-`errors.As` finds the first failure. The error is joined even when only one rule fails, so a type assertion such as `err.(*ant.ValidationError)` never matches: use `errors.As`. To read every failure, walk the error tree. This helper collects them by field, through the join and through any `fmt.Errorf("...: %w", err)` your own code adds:
+`errors.AsType` finds the first failure. The error is joined even when only one rule fails, so a type assertion such as `err.(*ant.ValidationError)` never matches: use `errors.AsType`. To read every failure, walk the error tree. This helper collects them by field, through the join and through any `fmt.Errorf("...: %w", err)` your own code adds:
 
 ```go
 // FieldErrors returns the message of each failed field rule in err, by field name.

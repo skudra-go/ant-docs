@@ -1,9 +1,9 @@
 ---
 title: Compatibility
-description: Supported Go and database versions, what counts as the API, and how to upgrade.
+description: "Which Go and database versions ant supports, what counts as its public API, the breaking changes so far, and how to upgrade a project between releases."
 ---
 
-ant hasn't reached 1.0, so anything can change between releases. Each release's [release notes](https://github.com/skudra-go/ant/releases) list its breaking changes.
+From v0.9.0 the [core query API](#before-10) changes only by addition. ant hasn't reached 1.0, so the rest can change between releases. Each release's [release notes](https://github.com/skudra-go/ant/releases) list its breaking changes.
 
 ## Go
 
@@ -21,15 +21,52 @@ ant needs Go 1.27 or later, because its API uses generic methods. Each release s
 | Database | Status |
 | --- | --- |
 | PostgreSQL 13 to 18 | Supported: the whole suite passes on each, as of 2026-11-01 |
-| MySQL 8.4, MariaDB 11.8, SQLite (modernc 1.61), SQL Server 2022 | Supported: the conformance and concurrency suites pass, and the feature suite's migrations section. Each lacks some of PostgreSQL's features |
+| MySQL 8.4, MariaDB 11.8, SQLite (modernc 1.64), SQL Server 2022 | Supported: the feature, conformance and concurrency suites pass. Each lacks some of PostgreSQL's features |
 
 `MERGE` needs PostgreSQL 15. Everything else works from 13. PostgreSQL 12 and older are out of support upstream and untested here. The comments in each dialect name the oldest versions expected to work, from their documentation, but only the versions above have been run.
 
 ant runs on the `pgx` driver through `database/sql`. `pgxext` needs pgx. See [databases](/reference/databases) for what each database lacks.
 
+## How ant is tested
+
+[![Coverage](https://codecov.io/gh/skudra-go/ant/graph/badge.svg)](https://codecov.io/gh/skudra-go/ant)
+
+![Sunburst graph of ant's test coverage: the module's packages as rings, each slice coloured by how much of its code the tests run](https://codecov.io/gh/skudra-go/ant/graphs/sunburst.svg)
+
+CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over the whole module so the root package counts though its tests live in `tests/`, and it measures the nested modules (antvet, antfmt and contrib/otel) separately. The matrix in `tests/matrix` checks a grid of source, condition, order, paging and terminal against a Go oracle, about 40,000 checks per database, with SQL snapshots per dialect, and the conformance tests run on all five databases through `testdb.ForEach`. A covered line is not a checked behaviour, and the MySQL, MariaDB and SQL Server runs happen in CI but are not in the number.
+
 ## Breaking changes so far
 
-The latest release is v0.8.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0 and v0.7.0.
+The latest release is v0.9.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0 and v0.8.0.
+
+### v0.9.0
+
+The core query API is frozen from here on, and more mistakes are refused:
+
+| Before | Now |
+| --- | --- |
+| `MediaIDs` mapped to `media_i_ds`, and `IPv4Address` to `i_pv4_address` | `media_ids` and `ipv4_address`, and a model called `Settings` keeps the table `settings`. Rename such a column in a migration, or keep it with `ant:"column=media_i_ds"`. `migrate drift` lists every mismatch, so run it before you deploy |
+| `Update`, `UpdateMany` and `InsertMany` skipped the rules set with `b.Validate` | They check them before sending anything. `ant.WithoutValidation(ctx)` opts out. See [bulk writes](/writing/bulk#validation) |
+| `ant.CountOf(&Posts.ID)` was an expression | `ant.CountOf(ctx, q, &Posts.ID)` runs a query, as `SumOf` does. The expression is `ant.CountNonNull(&Posts.ID)` |
+| `Naming.Table` and `Naming.Column` took the Go name | They take ant's default name too: `func(goName, defaultName string) string` |
+| `err == ant.ErrNotFound` matched | Only `errors.Is` does. The error is an `*ant.NotFoundError`, such as `ant: not found: User 42` |
+| `Upsert` brought a soft-deleted row back, and `Merge` deleted rows for good | `Upsert` leaves it deleted unless `DoUpdate` names `DeletedAt`, and `Merge`'s `Delete` is a soft delete on a model with `DeletedAt`. See [upsert and merge](/writing/upsert-and-merge) |
+| `Merge` with a matched clause and no condition touched every row | It returns `ErrNoCondition` |
+| `migrate up` waited for a lock without end | It gives up after 5 seconds on PostgreSQL and SQL Server and rolls back. See [a migration waits for a lock](/migrations/deploying#a-migration-waits-for-a-lock) |
+| `anttest.Isolate` only rolled back | It also fails a test that reads row by row. See [N+1 fails the test](/testing#n-plus-one-fails-the-test) |
+| Interceptors saw queries and savepoints | They see `BEGIN`, `COMMIT` and `ROLLBACK` too |
+| SQLite rounded a decimal with more than 15 significant digits | It is refused. Times are stored in a form SQLite's own date functions read |
+| `Close` on a session or a transaction closed the pool | It does nothing. Close the context from `Open` |
+
+The rest are additions and fixes:
+
+- Field pointers reach [inside a JSON column](/queries/json) on every database.
+- `ant.Contains`, `StartsWith` and `EndsWith` match text as it was typed. `ant.ConstraintName` [names the constraint a write broke](/tooling/errors#tell-the-user-which-constraint-a-write-broke). `ant.UseExecutor` [joins a framework's transaction](/transactions/connections#use-executor).
+- An embedded base struct can have its own `Configure`, for [one UUID key setup](/models/keys#a-uuid-key-on-every-model) on every model.
+- `AllRows()` replaces `Unfiltered()`, which still works. `ant.UnixMilli` is a time stored as milliseconds.
+- [antvet](/tooling/antvet) runs in golangci-lint, editors and GitHub Actions, and suggests fixes. Spans carry the table name, and [metrics](/tooling/metrics-and-tracing#split-by-table-and-report-the-pool) can be split by table.
+- `diff` fills NULLs when a column becomes required, puts an online index in its own file, warns about changes that lock a table, and rebuilds a PostgreSQL enum that loses a value.
+- A retried transaction no longer applies an edit once per attempt, and a write whose read-back fails is rolled back.
 
 ### v0.8.0
 
@@ -196,6 +233,20 @@ v0.2.0 made the first breaking change: the helpers that read or mark the change 
 The context lets ant tell a hook that runs inside an operation from another goroutine using the same tracking context, which gets `ErrConcurrentUse`. Pass the context your hook or handler received. A call made with an unrelated context while another operation holds the tracker is refused.
 
 `go build ./...` finds every call to change.
+
+## Before 1.0
+
+From v0.9.0, the core query API changes only by addition, in every 0.x and 1.x release. A break waits for v2. A core name that is being replaced keeps working with a `// Deprecated:` comment that points to its successor, until the next major release. A test in ant fails if any line of the core list disappears.
+
+Everything else can still change in 0.x, and the release notes say so. Internal packages, the exact SQL, the text of error messages, and the `dialect` and `qb` packages are outside the promise, as they are from 1.0. The [decision](https://github.com/skudra-go/ant/blob/main/docs/decisions/230-the-core-query-api-changes-only-by-addition.md) has the reasons. The core is the 134 declarations in [`core.txt`](https://github.com/skudra-go/ant/blob/main/tests/api/testdata/core.txt):
+
+- `Open`, `Wrap`, `Session`, `Begin` and `Fields`.
+- The `Table[T]` and `Query[T]` starters, the chain methods and the terminals.
+- The conditions, from `Eq` to `HasOne`.
+- Ordering and paging, with `Page` and `After`.
+- `Include`, `IncludeOne` and `Load`.
+- `SaveChanges`, `Commit`, `Rollback` and `Close`.
+- The types `Cond`, `Context`, `Handle`, `Option`, `Page`, `CursorPage`, `Query`, `Sort` and `Table`, and `ErrNotFound`.
 
 ## From 1.0
 

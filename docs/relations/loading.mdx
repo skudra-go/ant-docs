@@ -1,7 +1,9 @@
 ---
 title: Loading relations
-description: Load related rows with Include, shape what loads, load later, and count related rows.
+description: "Eager loading in Go with Include: tell not loaded from empty, filter and order what loads, several levels, load later, count related rows, encode as JSON."
 ---
+
+`Include` loads a relation for every row in one query. Without it the field stays `nil`, and reading it never runs a query. The [demo](/#demo-relations) shows both statements.
 
 ## Load a relation with Include
 
@@ -27,6 +29,8 @@ posts, err := db.Posts.
 
 fmt.Println(posts[0].User.Name)
 ```
+
+Without `Include`, reading a relation for each row in a loop is an N+1: one query for the parents and one for every parent. ant warns when a statement repeats past ten reads in one request ([diagnostics](/tooling/diagnostics)), and `anttest.Isolate` fails a test that does, or one that joins several one-to-many relations at once, so the loop is found in CI. `Include` is the fix.
 
 `Include` works with `All`, `First`, `Single`, `Find`, and `Chunk`. `Each` streams rows, so it can't batch a second query and returns `ant.ErrIncludeInEach`. When no parent comes back, the second query doesn't run. Posts with the same author share one `*User`.
 

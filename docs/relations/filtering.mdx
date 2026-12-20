@@ -1,6 +1,6 @@
 ---
 title: Filtering by relations
-description: Has, HasNone, and HasOne match rows by the rows they relate to, without loading anything.
+description: "Filter Go queries by related rows with Has, HasNone and HasOne: rows that have or lack related rows, or whose owner matches, without loading anything."
 ---
 
 `ant.Has` and its relatives filter rows by their related rows. Each becomes an `EXISTS` in the same query and loads nothing. To load the related rows too, use [`Include`](/relations/loading).
@@ -70,7 +70,7 @@ same, err := db.Users.Where(ant.Not(ant.Has(&Users.Posts))).Count(ctx)
 
 They work on [many-to-many](/relations/many-to-many#read-through-the-join-table) and through relations too.
 
-A [global filter](/lifecycle/global-filters) on the related model still applies, and so does a [scope](/relations/advanced#scoped-relations-and-latest-of-many) on the relation.
+A [global filter](/lifecycle/global-filters) on the related model still applies, and so does a [scope](/relations/advanced#scoped-relations-and-latest-of-many) on the relation. A global filter can itself use `Has` or `HasOne`, including a relation of its own model: ant names the inner subqueries apart, and doesn't apply the filter again inside its own condition.
 
 :::warning[Build it at run time]
 

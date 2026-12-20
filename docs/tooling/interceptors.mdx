@@ -1,6 +1,6 @@
 ---
 title: Interceptors and events
-description: Hook into every statement, every save, and every change of state.
+description: "Hook into every statement, save and state change in a Go app: write an interceptor, log slow queries, refuse a statement, watch saves and units of work."
 ---
 
 An interceptor sees every statement a context runs, bulk writes and raw SQL included. Logging, metrics and tracing are interceptors. An `ant.Option` can install one, which is how plugins are written.
@@ -26,7 +26,30 @@ func (Timer) After(ctx context.Context, s *ant.Statement, o ant.Outcome) {
 db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn, ant.WithInterceptor(Timer{}))
 ```
 
-`s.Replica` says whether the statement ran on a replica, and `o.Err` is the failure, if any. `o.Duration` ends when the database answers, before rows are read. `s.Args` holds real values. Several interceptors run in the order given, and `After` runs in reverse order.
+`s.Replica` says whether the statement ran on a replica, and `s.Table` names the one table the statement reads or writes, taken from the model ant built it for. `s.Table` is empty for raw SQL, transaction controls and a statement that names several tables, such as a join or a CTE, so use it to label a metric or an audit row and not to decide what a statement is allowed to do. `o.Err` is the failure, if any. `s.Args` holds real values. Several interceptors run in the order given, and `After` runs in reverse order.
+
+## When After runs
+
+For a statement that returns rows, `After` runs once the rows are read and closed, so `o.Err` also holds an error that arrived while reading them: a scan failure, a duplicate key reported by MariaDB's `RETURNING` or SQL Server's `OUTPUT`, or a failure on a later row. `o.Duration` still ends when the database answered, so a slow reader of rows does not count as a slow query. A statement that writes without returning rows gets `After` when it finishes.
+
+The schema reads of `EnsureCreated` are not intercepted. Its DDL is.
+
+## Transaction boundaries
+
+Interceptors see `BEGIN`, `COMMIT` and `ROLLBACK` of a top-level transaction as statements of their own, with an empty `s.Table`. A log, a span or a counter therefore gains two events per transaction. A nested `Tx` is a savepoint and shows as savepoint statements, such as `SAVEPOINT ant_sp_1` (`SAVE TRANSACTION` on SQL Server), and a transaction opened with `ant.UseTx` is not begun or ended by ant, so its `BEGIN` and `COMMIT` are not seen.
+
+A failed `COMMIT` or `ROLLBACK` reaches `After` in `o.Err`, and `ant.FailedSQL` returns `COMMIT`.
+
+```go
+type Commits struct{ Timer }
+
+func (Commits) After(ctx context.Context, s *ant.Statement, o ant.Outcome) {
+	// spot-next-line
+	if s.SQL == "COMMIT" && o.Err != nil {
+		slog.ErrorContext(ctx, "commit failed", "error", ant.SafeErrorText(o.Err))
+	}
+}
+```
 
 ## Log slow queries
 
