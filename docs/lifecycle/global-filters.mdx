@@ -172,7 +172,7 @@ everything, err := db.Docs.IgnoreFilters().All(ctx)
 
 Search for `IgnoreFilters` in code review: it is how rows leak across tenants.
 
-`ant.AllRows()` is a different switch. A bulk `Update` or `Delete` with no condition returns `ant.ErrNoCondition`, and `AllRows` allows it to touch every row the query sees. The filters still apply, so `db.Docs.AllRows().Delete(one)` deletes the tenant's visible documents and no one else's. To also lift the filters, add `IgnoreFilters`. `AllRows` replaces `Unfiltered`, which still works but read as if it lifted filters.
+`AllRows()` is a different switch. A bulk `Update` or `Delete` with no condition returns `ant.ErrNoCondition`, and `AllRows` allows it to touch every row the query sees. The filters still apply, so `db.Docs.AllRows().Delete(one)` deletes the tenant's visible documents and no one else's. To also lift the filters, add `IgnoreFilters`. `AllRows` replaces `Unfiltered`, which still works but read as if it lifted filters.
 
 :::danger[A convenience, not a security boundary]
 

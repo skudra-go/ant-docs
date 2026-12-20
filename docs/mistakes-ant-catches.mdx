@@ -1,0 +1,112 @@
+---
+title: Mistakes ant catches
+description: "Every mistake the ant Go ORM catches, sorted by when you hear about it: at compile time, in go vet, at startup, in a test, before a query runs or in a migration."
+---
+
+A mistake costs less the earlier you hear about it. This page lists what ant catches, in the order it can tell you: in the editor, in `go vet`, when the program starts, in a test, before a statement is sent, and when a migration is written. [What still gets through](#what-still-gets-through) is at the end.
+
+## When you compile
+
+A [field pointer](/models/field-probes) such as `&Users.Age` is ordinary Go, so your editor and `go build` check it. Nothing is generated.
+
+| Mistake | Example |
+| --- | --- |
+| A misspelled or renamed field | `ant.Gt(&Users.Agee, 18)` |
+| A value of the wrong type | `ant.Gt(&Users.Age, "18")` |
+| A misspelled relation | `Include(&Users.Post)` |
+| A relation that isn't one | `Include(&Users.Name)` |
+| A wrong path inside a [JSON column](/queries/json) | `ant.Eq(&Customers.Settings.V.Adress.City, "Riga")` |
+
+```go compile-fail
+// spot-next-line
+adults, err := db.Users.Where(ant.Gt(&Users.Age, "18")).All(ctx)
+```
+
+```text title="go build"
+cannot use "18" (untyped string constant) as int value in argument to ant.Gt
+```
+
+## When you run go vet
+
+Some mistakes have the right Go type. [antvet](/tooling/antvet) finds them in `go vet`, golangci-lint, your editor or CI, and suggests a fix where it can.
+
+| Mistake | Example |
+| --- | --- |
+| A field of another model | `db.Posts.Where(ant.Gt(&Users.Age, 18))` |
+| A pointer that isn't a probe's | `ant.Gt(&user.Age, 18)` |
+| A `Find` key of the wrong type | `db.Users.Find(ctx, "1")` |
+| A change saved through a session that didn't load it | `user` from `db.Users.Find`, then `session.SaveChanges(ctx)` |
+
+antvet is optional. Without it, ant refuses the first three when the query runs, before anything is sent: `ErrWrongModel`, `ErrNotProbe` and `ErrKeyType`. The fourth saves nothing and returns no error, which is the best reason to run antvet.
+
+## When the program starts
+
+`ant.Open` reads every model and the connection string, and reports every broken model at once.
+
+| Mistake | What Open says |
+| --- | --- |
+| A misspelled tag, such as `ant:"uniqe"`, or a GORM tag | `ErrBadSchema`, with ant's spelling |
+| A relation with no foreign key | `ErrNoForeignKey`, with the fields it looked for |
+| Two fields on one column | `ErrBadSchema`, naming both |
+| A field type the database can't store | `ErrNoColumnType`, naming the field |
+| A SQLite DSN without `foreign_keys`, `busy_timeout` or `_txlock` | Which setting is missing. SQLite ignores foreign keys by default, and concurrent writers fail with `database is locked` |
+| A MySQL or MariaDB DSN without `parseTime=true`, or with a local `loc` | Which setting to change. Times would come back as bytes, or shifted |
+
+[What Open refuses](/models/defining-models#what-open-refuses) has the full list, and [Import a driver](/reference/databases#import-a-driver) the DSN settings.
+
+## When a test runs
+
+`anttest.Isolate` gives each test a transaction that rolls back. It also [fails the test](/tooling/diagnostics#fail-a-test-on-an-n1-read) on two slow patterns that return correct rows:
+
+- **N+1 reads.** The same read runs more than 10 times, which is what a query in a loop looks like.
+- **Joins that multiply rows.** One query joins several one-to-many relations, so 20 posts and 30 comments come back as 600 rows.
+
+```text
+--- FAIL: TestPostsPerUser
+    anttest: statement ran over 10 times, which looks like N+1: consider Include
+        sql: SELECT ... FROM "posts" WHERE "posts"."user_id" = $1
+```
+
+## Before a statement is sent
+
+These return an error, and the database never sees the statement.
+
+| Mistake | Error |
+| --- | --- |
+| A bulk `Update` or `Delete` with no condition | `ErrNoCondition`. [`AllRows()`](/writing/update-and-delete#the-no-condition-guard) says you mean it |
+| A `Merge` that would touch every matched row | `ErrNoCondition` |
+| A value that breaks a [field rule](/lifecycle/validation), also in `InsertMany`, `UpdateMany` and a bulk `Update` | One `*ant.ValidationError` per field, with the JSON name the client sent |
+| An insert with an empty string or UUID key | `ErrZeroKey` |
+| `SaveChanges` on the shared context | `ErrNoTracking` |
+| One session used by two goroutines at once | `ErrConcurrentUse` |
+| A feature this database lacks | `ErrUnsupported` |
+
+A search term is safe too: `ant.Contains(&Users.Name, "100%")` looks for a percent sign, where a `Like` pattern would read it as a wildcard.
+
+## When a write meets the database
+
+| What happened | What you get |
+| --- | --- |
+| Someone changed the row since you loaded it | `ErrConcurrency`, on a model with an [`ant:"version"`](/lifecycle/optimistic-concurrency) field |
+| A save reached a row its [global filter](/lifecycle/global-filters) hides, such as another tenant's | `ErrConcurrency`, and nothing is written |
+| A taken email | `ant.IsUniqueViolation(err)`, and [`ant.ConstraintName(err)`](/tooling/errors#tell-the-user-which-constraint-a-write-broke) says which constraint |
+| A deadlock or a serialization failure | `ant.IsRetryable(err)`, or let [`ant.Attempts`](/transactions/retries) run it again |
+
+## When a migration is written or applied
+
+| Mistake | What catches it |
+| --- | --- |
+| A struct changed, and nobody wrote a migration | [`migrate check`](/migrations/overview#check-in-ci), in CI, with no database |
+| Someone changed a table by hand | [`migrate drift`](/migrations/commands#look-at-the-database) lists every difference |
+| A change that loses data or locks a big table | A [warning in the generated file](/migrations/generated-sql#read-the-warnings), with a safer way |
+| A change the database can't make | `diff` refuses it with the reason, when it writes the file |
+| A migration stuck behind a long transaction | `up` [gives up after 5 seconds](/migrations/deploying#a-migration-waits-for-a-lock) on PostgreSQL and SQL Server, and rolls back |
+
+## What still gets through
+
+- **Raw SQL.** The string in `ant.Raw`, `ant.SQL` or `ant.SQLCond` goes to the database as you wrote it. Nothing checks its column names, so cover it with a test.
+- **A relation you didn't load.** It's `nil`, which looks like an empty list. ant never loads it behind your back, so add `Include`.
+- **Two people changing the same field.** The last write wins, unless the model has a version field.
+- **A loop that opens a session per row.** Each `ant.Session` is counted on its own, so the N+1 check doesn't see it.
+
+ent and sqlc catch a field of the wrong model at build time, by generating code. [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc#what-the-compiler-catches) has the table.

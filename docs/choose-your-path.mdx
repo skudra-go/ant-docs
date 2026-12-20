@@ -1,6 +1,6 @@
 ---
 title: Choose your path
-description: Where to start with ant, the Go ORM, for a first try, a new project, data kept for a set time, money, an existing database or your own migration tool.
+description: Where to start with ant, the Go ORM, for a first try, a new project, money, an existing database, several databases, Laravel Go or your own migration tool.
 ---
 
 Find the situation closest to yours. Each one points to an example project that does the same thing, and to the pages you'll need first.
@@ -17,13 +17,16 @@ It saves a user with two posts, loads them back and saves a changed age. The [Qu
 
 ## Starting a new project
 
-Read the [blog](/examples#blog) example, a JSON API with users, posts, comments and tags. Its README explains the folder layout and why it is laid out that way. The migration history was made with the real commands, one model change at a time, from the first table to a rename on a table that already has data.
+Copy [starter](/examples#starter) with `gonew`. It has models, a migrate command and one test, and nothing to delete.
 
-Start on PostgreSQL if you can, since migrations run only there so far. Then read:
+For a bigger one to read, [blog](/examples#blog) is a JSON API on MySQL with users, posts, comments and tags. Its README explains the folder layout and why it is laid out that way. The migration history was made with the real commands, one model change at a time, from the first table to a rename on a table that already has data. [Build an app](/app) goes through a whole PostgreSQL API, one part per page.
+
+ant runs on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server, with migrations on all five. If you have no reason to pick another, take PostgreSQL, which has every feature. Then read:
 
 - [Migrations overview](/migrations/overview): `diff` writes SQL from your structs, and `up` applies it.
 - [Sessions](/tracking/sessions): one per request, so `SaveChanges` knows what that request loaded.
-- [Testing](/testing): each test in a transaction that rolls back.
+- [Testing](/testing): each test in a transaction that rolls back, and fails on an N+1 read.
+- [Mistakes ant catches](/mistakes-ant-catches) and the [production checklist](/production-checklist), before the first release.
 
 ## Keeping a lot of data for a set time
 
@@ -49,13 +52,13 @@ ant doesn't generate structs from a database. A `text` column could be a `string
 - [Adopting a database](/migrations/adopting) is the reference, with a prompt to give your assistant.
 - [pagila](/examples#pagila) does it on a well-known sample database, and [listmonk](/examples#listmonk) on a real application's schema. Both list what didn't fit.
 
-On MySQL, MariaDB, SQLite and SQL Server there's no history to adopt. Write structs that match your tables and query them.
+It works the same on MySQL, MariaDB, SQLite and SQL Server. [Migrations on each database](/reference/databases#migrations) lists what differs.
 
 ## Keeping your migration tool
 
 `diff` and `check` need no database, and `diff` writes plain SQL in a common layout. golang-migrate runs the `.up.sql` files as they are, so ant can write the SQL while your tool keeps running it. `script --plain` joins every file into one, for any other tool. [Database migrations in Go](/guides/migrations-in-go) compares the tools and shows where ant fits with each.
 
-On the other four databases ant has no migrations, so your tool keeps the schema and ant only reads and writes.
+You don't have to use ant's files at all. Queries don't depend on migrations, so your tool can keep the schema while ant only reads and writes. Run [`drift`](/migrations/commands#look-at-the-database) in CI to hear when the structs and the tables disagree.
 
 ## Building a web service
 
@@ -65,6 +68,14 @@ On the other four databases ant has no migrations, so your tool keeps the schema
 - [Return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client)
 - [UUID primary keys in Go](/guides/uuid-primary-keys)
 
+## Supporting more than one database
+
+[catalog](/examples#catalog) is one program that runs on all five databases, with one set of tests for them. Only the driver and the DSN change. [Databases](/reference/databases) lists what each one lacks.
+
+## Using Laravel Go
+
+[laravel-go](/examples#laravel-go) runs ant next to Laravel's own `model` package, on Laravel's connection pool and in its transactions. [Laravel Go ORM](/blog/laravel-go-orm) compares the two, and says when Laravel's own models are the better pick.
+
 ## Moving from GORM
 
-[Migrating from GORM](/guides/migrating-from-gorm) pairs each GORM call with ant's, and shows how to move one model at a time while both libraries share a connection pool.
+[Migrating from GORM](/guides/migrating-from-gorm) pairs each GORM call with ant's, and shows how to move one model at a time while both libraries share a connection pool. [gorm-to-ant](/examples#gorm-to-ant) is the same small service before and after.

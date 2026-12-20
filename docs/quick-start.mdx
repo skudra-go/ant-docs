@@ -35,19 +35,7 @@ It needs Go 1.27 or later. The first run takes about 30 seconds, mostly compilin
 
 ## Set up
 
-To see the finished program run first, with nothing to set up but Go:
-
-```bash
-go run github.com/skudra-go/ant-examples/examples/hello@latest
-```
-
-```text
-Created Alice
-Alice is 30 and has 2 posts
-Happy birthday, Alice
-```
-
-To write it yourself:
+To write the same program yourself:
 
 <Tabs groupId="database" queryString>
 <TabItem value="sqlite" label="SQLite" default>
@@ -1065,13 +1053,12 @@ docker rm -f hello-db
 ## Next
 
 - [Concepts](/concepts): the ideas behind the program above.
+- [Mistakes ant catches](/mistakes-ant-catches): what you hear about in the editor, at startup and in tests.
 - [Migrations](/migrations/overview): replace `EnsureCreated` with SQL files you review.
 - [Example projects](https://github.com/skudra-go/ant-examples): this program, a blog API, an audit service and a ledger.
 - [Migration guides](/guides/migrating-from-gorm): coming from GORM, [ent](/guides/migrating-from-ent), [sqlc](/guides/migrating-from-sqlc), [Bun](/guides/migrating-from-bun) or [sqlx](/guides/migrating-from-sqlx). [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc) compares them.
 - [AI assistants](/tooling/ai-assistants): give Claude, Codex, Cursor or Copilot the docs, so they write ant and not GORM.
 - [Set up antvet](/tooling/antvet#set-it-up): catch a field of the wrong model or a wrong key type before the code runs.
-
-From v0.9.0 the core query API changes only by addition until v2, as [Before 1.0](/reference/compatibility#before-10) explains.
-[Choose your path](/choose-your-path) suggests what to read next for what you're building: a new service, an existing database, data kept for a set time, or a move from GORM. To have Claude, Codex, Cursor or Copilot write ant and not GORM, give them [the docs](/tooling/ai-assistants).
+- [Choose your path](/choose-your-path): what to read for a new service, an existing database, or a move from GORM.
 
 <StarBox text="It worked? Star ant on GitHub, or open an issue if it didn't." next={{to: 'https://github.com/skudra-go/ant/issues/new/choose', label: 'Open an issue'}} />

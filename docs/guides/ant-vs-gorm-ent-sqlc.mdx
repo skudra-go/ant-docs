@@ -10,7 +10,7 @@ These are solid ways to talk to a SQL database from Go. They differ in when a mi
 
 ## At a glance
 
-|  | ant | GORM 1.31 | ent 0.14 | sqlc 1.30 | Bun 1.2 | sqlx 1.4 | Jet / Bob |
+|  | ant | GORM 1.31 | ent 0.14 | sqlc 1.30 | Bun 1.3 | sqlx 1.4 | Jet / Bob |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Checked columns | Field pointers such as `&Users.Age`, checked by the compiler. A field of the wrong model needs [antvet](/tooling/antvet) | Strings. An optional [CLI](https://github.com/go-gorm/cli) generates typed helpers | Generated methods and predicates | Your SQL, checked against the schema when you generate | Strings | Strings, inside your SQL | Generated from the database schema |
 | Code generation | None | None, or an optional CLI | `go generate` from a schema in Go | `sqlc generate` from your SQL | None | None | Yes, from the database |
@@ -18,7 +18,7 @@ These are solid ways to talk to a SQL database from Go. They differ in when a mi
 | Change tracking | `SaveChanges` writes the changed columns | None: `Save` writes every column, and `Updates` with a struct skips zero values | None: setters on an update builder | None: one statement per shape of update | None: `Update` writes every column unless you name them | None | None |
 | Relations | `Include` and `Load`, and `Link` and `Unlink` for many-to-many | `Preload`, `Joins` and associations | Edges, eager loading and graph traversal | None: you write the joins | `Relation` loading, including many-to-many | None | Joins in the builder. Bob's optional ORM adds relations |
 | Databases | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, for queries, writes and migrations. [PostgreSQL has the most features](/reference/databases) | Many, through drivers | PostgreSQL, MySQL, MariaDB, SQLite | PostgreSQL, MySQL, SQLite | PostgreSQL, MySQL, MariaDB, SQLite, SQL Server | Any `database/sql` driver | Jet: PostgreSQL, MySQL, MariaDB, SQLite |
-| Maturity and stability | Pre-1.0: v0.8.0, first released 2026-11-02; core API frozen until v2 from v0.9.0 ([details](/reference/compatibility#before-10)) | The most mature, with the largest ecosystem | 0.x | 1.x | 1.x | 1.x | See each project's releases |
+| Maturity and stability | Pre-1.0: v0.9.0, first released 2026-11-02; the core API only grows until v2 ([details](/reference/compatibility#before-10)) | The most mature, with the largest ecosystem | 0.x | 1.x | 1.x | 1.x | See each project's releases |
 | Speed | [Measured](/reference/benchmarks) | Measured | Measured | Plain `database/sql` stands in | Measured | Not measured | Not measured |
 
 Speed is measured in [benchmarks](/reference/benchmarks), and [Benchmarking Go ORMs](/blog/benchmarking-go-orms) explains how. Jet, Bob and sqlx aren't in them.
@@ -75,7 +75,7 @@ Queries the compiler checks without generated code, change tracking that writes 
 ## When ant is the wrong choice
 
 - **You can't use Go 1.27.** ant needs generic methods.
-- **You need maximum stability today.** ant is pre-1.0 and a young project (v0.8.0, first released 2026-11-02), and a release can still break the API. Each release lists what it broke. GORM, sqlc, Bun and sqlx are 1.x and have years of use behind them.
+- **You need maximum stability today.** ant is pre-1.0 and a young project, first released 2026-11-02. The [core query API](/reference/compatibility#before-10) only grows from v0.9.0, but the rest can still break. Each release lists what it broke. GORM, sqlc, Bun and sqlx are 1.x and have years of use behind them.
 - **You write a lot of hand-tuned SQL.** sqlc fits better: the SQL stays the source of truth, and each query becomes a typed function. ant has `ant.Raw` and `ant.SQLCond`, but they are the exception, not the design.
 - **You need the ecosystem.** GORM has years of plugins, answers and people who know it. ant is new.
 - **You need all of ant on another database than PostgreSQL.** PostgreSQL has every feature. The other four lack a few, such as `MERGE` on MySQL, MariaDB and SQLite, or `UpdateReturning` on MySQL and MariaDB, and [databases](/reference/databases) lists them.

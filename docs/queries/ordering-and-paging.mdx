@@ -109,22 +109,20 @@ fmt.Println(page.Pages())   // pages in all
 fmt.Println(page.HasNext()) // is there another?
 ```
 
-```go
-page, err := db.Users.OrderBy(&Users.Name).Page(ctx, pageNumber, 20)
-if errors.Is(err, ant.ErrPaging) {
-	http.Error(w, "bad page", http.StatusBadRequest)
+To answer a bad page number with a 400:
 
-	return
+```go
+func listUsers(w http.ResponseWriter, r *http.Request, number int) {
+	page, err := db.Users.OrderBy(&Users.Name).Page(r.Context(), number, 20)
+	if errors.Is(err, ant.ErrPaging) {
+		http.Error(w, "bad page", http.StatusBadRequest)
+
+		return
+	}
+
+	_ = page // ... write the page
 }
 ```
-
-{/*
-```go
-var pageNumber int
-
-var w http.ResponseWriter
-```
-*/}
 
 Order the query, or pages may overlap. The count ignores the ordering. Counting and skipping rows gets slow on large tables; use a cursor there.
 

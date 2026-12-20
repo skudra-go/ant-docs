@@ -9,10 +9,10 @@ A plain field can't hold `NULL`, so ant writes a zero value as it is. Use a poin
 
 ```go
 type Profile struct {
-	ID int64
+	ID      int64
 	// spot-start
-	Bio *string
-	Age sql.Null[int64]
+	Bio     *string
+	Age     sql.Null[int64]
 	// spot-end
 	Website string
 }
@@ -74,7 +74,7 @@ _, err := db.Users.Where(ant.Eq(&Users.ID, id)).Update(ctx, ant.Set(&Users.Bio, 
 
 ```go
 type Account struct {
-	ID int64
+	ID     int64
 	// spot-next-line
 	Status string `ant:"default='new'"`
 }

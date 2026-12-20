@@ -25,6 +25,8 @@ type PageDB struct {
 	Docs    ant.Table[Doc]
 	Stock   ant.Table[Stock]
 	Staged  ant.Table[Staged]
+
+	Products ant.Table[Product]
 }
 
 var member *Member
@@ -66,8 +68,25 @@ The default update leaves `DeletedAt` out, so a feed that upserts by SKU doesn't
 
 ```go
 // spot-next-line
-wrote, err := db.Users.Upsert(ctx, user, ant.OnConflict(&Users.Email).DoUpdate(ant.F(&Users.DeletedAt)))
+restore := ant.OnConflict(&Products.SKU).DoUpdate(ant.F(&Products.Name), ant.F(&Products.DeletedAt))
+
+wrote, err := db.Products.Upsert(ctx, product, restore)
 ```
+
+{/*
+```go
+type Product struct {
+	ant.Base
+	SKU       string `ant:"unique"`
+	Name      string
+	DeletedAt ant.DeletedAt
+}
+
+var Products = ant.Fields[Product]()
+
+var product *Product
+```
+*/}
 
 With a [partial unique index](/lifecycle/soft-deletes#reuse-a-unique-value), the deleted row doesn't hold the value, so the upsert inserts a new row instead.
 

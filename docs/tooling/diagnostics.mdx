@@ -43,6 +43,8 @@ func TestPostsPerUser(t *testing.T) {
 
 That fails only once the test data has more than 10 users, so seed the rows a real page would show. If a test reads row by row on purpose, pass `anttest.NoDiagnostics()` to `Isolate`, or `anttest.Diagnostics(ant.Diagnostics{...})` to change the limits. Only reads count. Inserting rows one by one in a loop is not an N+1.
 
+Each `ant.Session` made from the isolated context is a scope of its own, as one request is in the app, so a test can send many requests and each is checked by itself. A loop that opens a session for every row isn't caught.
+
 To count the statements of any context yourself, `ant.Diagnose(db, ant.Diagnostics{...})` returns a context whose statements all count as one scope.
 
 ## Warn in the running app

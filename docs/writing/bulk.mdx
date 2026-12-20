@@ -38,12 +38,6 @@ if invalid, ok := errors.AsType[*ant.ValidationError](err); ok {
 }
 ```
 
-{/*
-```go
-var db *AppDB
-```
-*/}
-
 To load rows the rules would refuse, such as an old backfill, pass `ant.WithoutValidation(ctx)`. `ant.WithoutHooks(ctx)` skips the rules too, as it does elsewhere. `InsertFrom` and `PrepareBulk` read rows ant doesn't hold in Go, so they aren't checked.
 
 ### Skip rows that already exist

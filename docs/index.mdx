@@ -15,7 +15,7 @@ import FeatureCard, {FeatureGrid, ProjectCard} from '@site/src/components/Featur
 
 ## Overview
 
-Type-safe queries like ent and sqlc, with plain Go structs and no code generation. Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query.
+Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query. Other mistakes are caught when the program starts, in your tests or when a migration is written: [Mistakes ant catches](/mistakes-ant-catches) lists each one.
 
 Coming from GORM, ent, sqlc, Bun or sqlx: [GORM](/guides/migrating-from-gorm), [ent](/guides/migrating-from-ent), [sqlc](/guides/migrating-from-sqlc), [Bun](/guides/migrating-from-bun), [sqlx](/guides/migrating-from-sqlx). To choose between them, read [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc).
 
@@ -146,6 +146,21 @@ type Article struct {
 
 var Articles = ant.Fields[Article]()
 
+type Address struct {
+	City string `json:"city"`
+}
+
+type Settings struct {
+	Address Address `json:"address"`
+}
+
+type Customer struct {
+	ID       int64
+	Settings ant.JSON[Settings]
+}
+
+var Customers = ant.Fields[Customer]()
+
 var shared *AppDB
 
 func signUp(tx *AppDB) error {
@@ -157,9 +172,10 @@ func signUp(tx *AppDB) error {
 
 type AppDB struct {
 	ant.Context
-	Users    ant.Table[User]
-	Posts    ant.Table[Post]
-	Invoices ant.Table[Invoice]
+	Users     ant.Table[User]
+	Posts     ant.Table[Post]
+	Invoices  ant.Table[Invoice]
+	Customers ant.Table[Customer]
 }
 ```
 */}
@@ -223,12 +239,14 @@ type Patient struct {
 ```
 
 </FeatureCard>
-<FeatureCard title="N+1 warnings" to="/tooling/diagnostics">
+<FeatureCard title="N+1 queries fail your tests" to="/tooling/diagnostics">
 
-With diagnostics on and each request wrapped in `ant.Watch`, a query repeated in a loop is logged once, with its SQL and the fix.
+A test on `anttest.Isolate` fails when one read runs more than 10 times, with its SQL and the fix. The running app can log the same warning.
 
 ```text
-WARN ant: statement ran over 10 times, which looks like N+1: consider Include kind=repeated sql="SELECT ... FROM \"posts\" WHERE \"posts\".\"user_id\" = $1"
+--- FAIL: TestPostsPerUser
+    anttest: statement ran over 10 times, which looks like N+1: consider Include
+        sql: SELECT ... FROM "posts" WHERE "posts"."user_id" = $1
 ```
 
 </FeatureCard>
@@ -239,6 +257,16 @@ Each test runs in a transaction that rolls back when the test ends, so tests can
 ```go
 db := anttest.Isolate(t, shared) // rolls back at the end
 err := db.Users.Insert(t.Context(), user)
+```
+
+</FeatureCard>
+<FeatureCard title="Typed JSON columns" to="/queries/json">
+
+A field pointer reaches inside a document, so the compiler checks the path. It works on all five databases.
+
+```go
+inRiga := ant.Eq(&Customers.Settings.V.Address.City, "Riga")
+customers, err := db.Customers.Where(inRiga).All(ctx)
 ```
 
 </FeatureCard>
@@ -304,12 +332,12 @@ ant needs Go 1.27 or later, because it uses generic methods.
 
 ## Feedback
 
-ant is pre-1.0, and the API is still open to change. If something reads awkwardly, is missing, or doesn't work with your database, [open an issue](https://github.com/skudra-go/ant/issues/new/choose). Questions and ideas go in [Discussions](https://github.com/skudra-go/ant/discussions).
+The core query API, the 134 names most code uses, [only grows from v0.9.0](/reference/compatibility#before-10). The rest of ant is pre-1.0 and can still change. If something reads awkwardly, is missing, or doesn't work with your database, [open an issue](https://github.com/skudra-go/ant/issues/new/choose). Questions and ideas go in [Discussions](https://github.com/skudra-go/ant/discussions).
 
 ## Next
 
 <Routes>
-  <Route to="/quick-start" title="Quick start">A program that saves and queries a user, on SQLite or PostgreSQL.</Route>
+  <Route to="/quick-start" title="Quick start">A program that saves and queries a user, on any of the five databases.</Route>
   <Route to="/choose-your-path" title="Choose your path">Where to start for a new project, an existing database, or money.</Route>
   <Route to="/why-ant" title="Why ant">What ant fixes, what it costs, and its limits.</Route>
   <Route to="/guides/migrating-from-gorm" title="Guides">Moving from GORM, comparing Go ORMs, migrations, and UUID keys.</Route>

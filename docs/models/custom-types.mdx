@@ -16,7 +16,7 @@ type Status string
 const Paid Status = "paid"
 
 type Invoice struct {
-	ID int64
+	ID     int64
 	// spot-next-line
 	Status Status
 }
@@ -158,7 +158,7 @@ type Prefs struct {
 }
 
 type Device struct {
-	ID int64
+	ID    int64
 	// spot-next-line
 	Prefs ant.JSON[Prefs]
 }
@@ -195,11 +195,11 @@ A pointer into `V` is a field inside the document, read as its Go type. The comp
 ```go
 // spot-start
 dark := ant.Eq(&Devices.Prefs.V.Theme, "dark")
-// PostgreSQL: ("devices"."prefs" -> 'theme' ->> ...) = $1
+// PostgreSQL: ("devices"."prefs" ->> 'theme') = $1
 // MySQL: JSON_UNQUOTE(NULLIF(JSON_EXTRACT(`devices`.`prefs`, '$."theme"'), CAST('null' AS JSON))) = ?
 
 hasGo := ant.JSONContains(&Devices.Prefs.V.Tags, []string{"go"})
-// PostgreSQL: ("devices"."prefs" -> 'tags') @> $1::jsonb
+// PostgreSQL: ("devices"."prefs" -> 'tags') @> CAST($1 AS jsonb)
 
 hasTheme := ant.JSONHas(&Devices.Prefs.V.Theme)
 // the key is there, even when it holds null
@@ -288,7 +288,7 @@ See [databases](/reference/databases) for the rest.
 
 ```go
 type Item struct {
-	ID int64
+	ID     int64
 	// spot-start
 	Labels postgres.Array[string] // text[]
 	Scores postgres.Array[int]    // bigint[]
@@ -308,7 +308,7 @@ Go types that PostgreSQL has a column for take that column, as [models to tables
 
 ```go
 type Job struct {
-	ID int64
+	ID      int64
 	// spot-start
 	Timeout time.Duration  // interval
 	Tags    []string       // text[]

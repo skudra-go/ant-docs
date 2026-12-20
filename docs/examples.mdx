@@ -1,6 +1,6 @@
 ---
 title: Example projects
-description: Seven runnable Go projects built on ant, from a one-file SQLite start to a blog API, an audit log, a multi-tenant ledger and two existing databases.
+description: "Runnable Go projects built on the ant ORM: a starter to copy, REST APIs on PostgreSQL and MySQL, one program on five databases, a ledger and a Laravel Go app."
 ---
 
 The projects live in [ant-examples](https://github.com/skudra-go/ant-examples), each in its own Go module on an ant release. Each README lists what to try, and the bigger ones write down what didn't fit.
@@ -8,12 +8,18 @@ The projects live in [ant-examples](https://github.com/skudra-go/ant-examples), 
 | Project | What it shows | Needs |
 | --- | --- | --- |
 | [hello](#hello) | ant in one file: models, a relation, a typed query, `SaveChanges` | Go |
-| [blog](#blog) | A JSON API started from nothing, with its whole migration history | Docker |
+| [starter](#starter) | A project to copy with `gonew`: server, migrations, tests, Dockerfile | Docker |
+| [catalog](#catalog) | One program and one set of tests on all five databases | Go |
+| [conduit](#conduit) | The RealWorld API on `net/http`, the source of [Build an app](/app) | Docker |
+| [blog](#blog) | A JSON API on MySQL, with its whole migration history | Docker |
 | [audit](#audit) | Tables split by month, composite keys, retention, a high write rate | Docker |
 | [ledger](#ledger) | Money for several tenants: locks, retries, an outbox, encrypted fields | Docker |
 | [pagila](#pagila) | ant adopted on an existing database, checked by `drift` | PostgreSQL |
 | [listmonk](#listmonk) | A real application's data layer ported, query by query | PostgreSQL, Docker |
 | [azugo](#azugo) | A web service setup, and a playground of awkward business rules | PostgreSQL |
+| [laravel-go](#laravel-go) | The same API with Laravel's `model` package and with ant | Docker |
+| [gorm-to-ant](#gorm-to-ant) | One small service on GORM, then on ant | Go |
+| [dialect-parts](#dialect-parts) | Parts of SQLite's migration support replaced | Go |
 
 ## hello
 
@@ -31,19 +37,63 @@ Happy birthday, Alice
 
 It writes `hello.db` in the current folder, so a second run finds Alice and makes her a year older. The [Quick start](/quick-start) explains each step. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/hello)
 
-## blog
+## starter
 
-A JSON API for a blog, started from nothing: users, posts, comments and tags, with relations, change tracking and soft deletes. Above all it shows migrations. The history was made with the real commands, one model change at a time, from the first table to a rename on a table with data in it, and the README explains the folder layout.
+A small JSON API laid out the way a service grows: models, a migrate command with a first migration, a server with a session per request, errors mapped to statuses, tests that roll back, a Dockerfile and a Makefile. `gonew` copies it under your own module path:
+
+```bash
+go run golang.org/x/tools/cmd/gonew@latest github.com/skudra-go/ant-examples/starter example.com/myapp
+cd myapp
+docker compose up -d --wait   # PostgreSQL on 127.0.0.1:55432
+make migrate
+make test
+make run                      # the API on port 8080
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/starter)
+
+## catalog
+
+A product catalog that runs on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. The models and queries name no database. One file picks the dialect and the driver, and the same tests pass on all five. It also shows [typed queries inside a JSON column](/queries/json), search text taken as it was typed, finding out which constraint a write broke, and a bulk import that checks its rows.
+
+It starts on SQLite, so it needs only Go:
+
+```bash
+git clone https://github.com/skudra-go/ant-examples
+cd ant-examples/examples/catalog
+go run .
+go test ./...
+```
+
+The README has the command for each of the other databases. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/catalog)
+
+## conduit
+
+The [RealWorld](https://github.com/gothinkster/realworld) "Conduit" API: users, profiles, articles, comments, favorites, tags and a feed, on Go's `net/http`. Its README points to where each ant feature lives, and [Build an app](/app) explains the code one part at a time. RealWorld's own test files pass against it.
 
 Needs Docker:
 
 ```bash
-git clone https://github.com/skudra-go/ant-examples
+cd ant-examples/examples/conduit
+make up      # PostgreSQL on 127.0.0.1:55444
+make run     # the API on port 8080
+make test
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit)
+
+## blog
+
+A JSON API for a blog on MySQL, started from nothing: users, posts, comments and tags, with relations, change tracking and soft deletes. Above all it shows migrations. The history was made with the real commands, one model change at a time, from the first table to a rename on a table with data in it, and the README explains the folder layout.
+
+Needs Docker:
+
+```bash
 cd ant-examples/examples/blog
 docker compose up --build
 ```
 
-That starts PostgreSQL, applies the migrations, adds demo data and serves the API on port 8080. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/blog)
+That starts MySQL, applies the migrations, adds demo data and serves the API on port 8080. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/blog)
 
 ## audit
 
@@ -116,3 +166,41 @@ TEST_DATABASE_URL="$DATABASE_URL" go test ./...
 ```
 
 The README has the server's settings and requests to try. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/azugo)
+
+## laravel-go
+
+A [Laravel Go](https://laravel.com/go) app that serves the same posts API twice, with Laravel's own `model` package and with ant. A small adapter runs ant on Laravel's connection pool and in its transactions, gives each request a session, and puts ant's migrations into `laravel migrate`. It's an unofficial proof of concept, and `FINDINGS.md` lists the gaps. [Laravel Go ORM](/blog/laravel-go-orm) tells the story.
+
+Needs Docker:
+
+```bash
+cd ant-examples/examples/laravel-go
+make up        # PostgreSQL on 127.0.0.1:55443
+make migrate
+make serve     # the app on port 8000
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/laravel-go)
+
+## gorm-to-ant
+
+One small JSON service in two folders, `before` on GORM and `after` on ant, with the same routes and the same JSON. A test runs both libraries on one connection pool, which is how a real move can go model by model. [Migrating from GORM](/guides/migrating-from-gorm) has the full mapping.
+
+```bash
+cd ant-examples/examples/gorm-to-ant/after
+go test ./...
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/gorm-to-ant)
+
+## dialect-parts
+
+A SQLite shop that replaces two parts of ant's [migration support](/migrations/custom-dialect): tables with a UUID key are written `WITHOUT ROWID`, and a money type of its own gets a column type. Start here to change what `diff` writes, or to add a database.
+
+```bash
+cd ant-examples/examples/dialect-parts
+go run ./cmd/migrate up
+go run .
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/dialect-parts)

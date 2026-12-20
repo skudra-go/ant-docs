@@ -1,0 +1,156 @@
+---
+title: Query inside JSON columns
+sidebar_label: JSON columns
+description: "Query JSON columns from Go with typed field pointers: filter, sort and aggregate by a value inside a document on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server."
+---
+
+A field pointer reaches inside an [`ant.JSON[T]`](/models/custom-types#json) column, so the compiler checks the path and the type of the value. The same query runs on all five databases.
+
+```go
+type Address struct {
+	City string `json:"city"`
+}
+
+type Settings struct {
+	Address Address  `json:"address"`
+	Level   int      `json:"level"`
+	Tags    []string `json:"tags"`
+}
+
+type Customer struct {
+	ID       int64
+	Name     string
+	// spot-next-line
+	Settings ant.JSON[Settings]
+}
+
+var Customers = ant.Fields[Customer]()
+```
+
+{/*
+```go
+type PageDB struct {
+	ant.Context
+	Customers ant.Table[Customer]
+}
+```
+*/}
+
+## Filter and sort by a value
+
+Go through `V`, the document, to the field you want:
+
+```go
+// spot-start
+customers, err := db.Customers.
+	Where(
+		ant.Eq(&Customers.Settings.V.Address.City, "Riga"),
+		ant.Gt(&Customers.Settings.V.Level, 10),
+	).
+	OrderByDesc(&Customers.Settings.V.Level).
+	All(ctx)
+// spot-end
+```
+
+```sql title="PostgreSQL"
+SELECT ... FROM "customers"
+WHERE ("customers"."settings" -> 'address' ->> 'city') = $1
+  AND CAST(("customers"."settings" ->> 'level') AS bigint) > $2
+ORDER BY CAST(("customers"."settings" ->> 'level') AS bigint) DESC
+```
+
+A number compares as a number, so 9 comes before 10. Rename `City` in Go and every query that used it stops compiling. The key in the document comes from the `json` tag, so keep the tag if stored documents have the old name.
+
+A pointer into a document works wherever a column is read: conditions, ordering, grouping, aggregates, projections and `Pluck`.
+
+## Ask about arrays and keys
+
+```go
+// spot-start
+vips := ant.JSONContains(&Customers.Settings.V.Tags, []string{"vip"}) // the array holds "vip"
+tagged := ant.JSONLength(&Customers.Settings.V.Tags).Gt(0)            // the array isn't empty
+leveled := ant.JSONHas(&Customers.Settings.V.Level)                   // the key is there
+// spot-end
+
+customers, err := db.Customers.Where(vips, tagged, leveled).All(ctx)
+```
+
+A missing key and a JSON `null` both read as `NULL`, so `ant.IsNull` matches both. `JSONHas` tells them apart: it's true for a key that holds `null`.
+
+## A key the Go type doesn't name
+
+For a map, or a key that isn't in the struct, name the path with strings. Nothing checks these.
+
+```go
+// spot-start
+inRiga := ant.JSONText(&Customers.Settings, "address", "city").Eq("Riga")
+hasLevel := ant.JSONHasKey(&Customers.Settings, "level")
+// spot-end
+
+customers, err := db.Customers.Where(inRiga, hasLevel).All(ctx)
+```
+
+`ant.JSONContains(&Customers.Settings, map[string]any{"level": 3})` takes the whole column.
+
+## Change a value
+
+Documents are read with these pointers and never written through them: a write returns `ant.ErrJSONPath`. Load the row in a session, change the Go value and save. The whole document is written.
+
+```go
+session := ant.Session(db)
+
+customer, err := session.Customers.Find(ctx, id)
+if err != nil {
+	return err
+}
+
+// spot-next-line
+customer.Settings.V.Address.City = "Liepāja"
+
+err = session.SaveChanges(ctx)
+// UPDATE "customers" SET "settings" = $1 WHERE "customers"."id" = $2
+```
+
+Two requests that change different keys still write the same column, so the last one wins. Add a [version field](/lifecycle/optimistic-concurrency) where that matters. On PostgreSQL, [`postgres.JSONSet`](/models/custom-types#json) changes one value in place.
+
+## Make it fast
+
+A condition inside a document reads every row unless an index covers it. ant writes the path into the statement and never binds it, so an index on the same expression serves the query. Declare it in [`Configure`](/models/configure#expressions-and-covering-columns), with the expression [`ToSQL`](/tooling/inspecting-queries) shows, and `diff` writes the migration. On PostgreSQL:
+
+```go
+func (Customer) Configure(b *ant.ModelBuilder[Customer]) {
+	// ant.Eq(&Customers.Settings.V.Address.City, "Riga")
+	b.IndexExpr("settings -> 'address' ->> 'city'").Name("customers_city_idx")
+
+	// ant.JSONContains(&Customers.Settings.V.Tags, []string{"vip"})
+	b.IndexExpr("settings -> 'tags'").Using("gin").Name("customers_tags_idx")
+}
+```
+
+The expression has to match the condition: a `gin` index on the whole `settings` column serves `JSONContains(&Customers.Settings, ...)`, and not a condition on `Tags`.
+
+Check with [`Explain`](/tooling/inspecting-queries#explain) that the query uses it. A value you filter by all the time is often better as a column of its own.
+
+## The SQL on each database
+
+`ant.Eq(&Customers.Settings.V.Address.City, "Riga")` sends:
+
+| Database | Condition |
+| --- | --- |
+| PostgreSQL | `("customers"."settings" -> 'address' ->> 'city') = $1` |
+| MySQL | ``JSON_UNQUOTE(NULLIF(JSON_EXTRACT(`customers`.`settings`, '$."address"."city"'), CAST('null' AS JSON))) = ?`` |
+| MariaDB | ``JSON_VALUE(`customers`.`settings`, '$."address"."city"') = ?`` |
+| SQLite | `json_extract("customers"."settings", '$."address"."city"') = ?` |
+| SQL Server | `JSON_VALUE([customers].[settings], N'$."address"."city"') = @p1` |
+
+MySQL needs 8.0.21 or later.
+
+## What differs
+
+- **Case.** Text inside a document compares case-sensitively on PostgreSQL, MySQL and SQLite. MariaDB and SQL Server use the collation, which ignores case by default.
+- **Decimals and UUIDs** inside a document are read as text. `Eq`, `Ne`, `In` and `Like` work, and `Gt`, `Lt` and `Between` return `ant.ErrJSONPath`.
+- **Cursor paging.** `After` can't order by a value in a document. `Page` and `Chunk` can.
+- **Long strings on SQL Server.** `JSON_VALUE` reads one over 4000 characters as `NULL`.
+- **A `json` column on PostgreSQL**, as opposed to `jsonb`, can be read, but `JSONContains`, `JSONHas`, `JSONHasKey` and `JSONLength` fail on it. `ant.JSON` makes a `jsonb` column.
+
+[Databases](/reference/databases#json) has the rest, such as how precisely a time compares.

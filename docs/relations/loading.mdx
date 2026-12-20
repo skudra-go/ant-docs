@@ -265,8 +265,8 @@ Fill a [`computed`](/models/field-roles#computed) field with an aggregate of a r
 
 ```go
 type Writer struct {
-	ID       int64
-	Articles []Article
+	ID           int64
+	Articles     []Article
 	// spot-start
 	ArticleCount int64             `ant:"computed"`
 	TotalViews   int               `ant:"computed"`

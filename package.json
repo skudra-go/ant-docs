@@ -10,6 +10,7 @@
     "clear": "docusaurus clear && rm -rf .docusaurus-build",
     "check:samples": "cd tools/doccheck && go run ./cmd/doccheck ../../docs && go run ./cmd/doccheck ../../blog",
     "fix:samples": "cd tools/doccheck && go run ./cmd/doccheck -fix ../../docs && go run ./cmd/doccheck -fix ../../blog",
+    "bump": "node tools/bump.mjs",
     "api": "cd tools/doccheck && go run ./cmd/apiindex ../../src/remark/api.json",
     "check": "npm run check:samples && npm test && npm run build",
     "test": "node --test src/*.test.js src/*.test.mjs src/plugins/*.test.js",

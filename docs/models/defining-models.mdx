@@ -115,7 +115,7 @@ A tag renames a column. `Configure` renames a table.
 
 ```go
 type Device struct {
-	ID int64
+	ID   int64
 	// spot-next-line
 	Name string `ant:"column=display_name"`
 }
@@ -132,8 +132,8 @@ A field tagged `ant:"-"` and any unexported field is not a column. ant never rea
 
 ```go
 type Session struct {
-	ID    int64
-	Token string
+	ID     int64
+	Token  string
 	// spot-start
 	Cached string `ant:"-"`
 	secret string

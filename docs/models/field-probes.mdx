@@ -136,7 +136,7 @@ var Accounts = ant.Fields[Account]()
 ```go
 // spot-start
 pro, err := db.Accounts.Where(ant.Eq(&Accounts.Profile.V.Plan, "pro")).All(ctx)
-// PostgreSQL: WHERE ("accounts"."profile" -> 'plan' ->> ...) = $1
+// PostgreSQL: WHERE ("accounts"."profile" ->> 'plan') = $1
 // spot-end
 ```
 

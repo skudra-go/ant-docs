@@ -128,6 +128,6 @@ ORDER BY "users"."name", "users"."id" LIMIT $2 OFFSET $3
 
 ## Offset, Page or After
 
-Conduit uses `Limit` and `Offset` because the RealWorld contract is `?limit=&offset=`, and a client that sends `offset=40` can't give a page number or a cursor. If you design the API, use [`Page`](/queries/ordering-and-paging#numbered-pages) for numbered pages with a total, or [`After`](/queries/ordering-and-paging#cursors-for-infinite-scroll) for a cursor. A cursor stays cheap on a long list and doesn't skip or repeat rows when new ones arrive, which a deep offset does.
+Conduit uses `Limit` and `Offset` because the RealWorld contract is `?limit=&offset=`, and a client that sends `offset=40` can't give a page number or a cursor. If you design the API, use [`Page`](/queries/ordering-and-paging#numbered-pages) for numbered pages with a total, or [`After`](/queries/ordering-and-paging#cursors) for a cursor. A cursor stays cheap on a long list and doesn't skip or repeat rows when new ones arrive, which a deep offset does.
 
 See it in conduit: [internal/httpapi/queries.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/queries.go), [internal/httpapi/articles.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/articles.go) (`articleList`, `listArticles`, `feed`)

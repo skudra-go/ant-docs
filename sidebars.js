@@ -22,6 +22,7 @@ const sidebars = {
     page('concepts', 'bulb'),
     page('why-ant', 'layers'),
     page('features', 'grid'),
+    page('mistakes-ant-catches', 'eye'),
     section('Build an app', 'layers', [
       'app/index',
       'app/project-structure',
@@ -72,6 +73,7 @@ const sidebars = {
       'queries/subqueries-and-sets',
       'queries/window-functions',
       'queries/composing',
+      'queries/json',
       'queries/raw-sql',
       'queries/locks-and-hints',
     ]),
@@ -134,6 +136,7 @@ const sidebars = {
       'tooling/ai-assistants',
     ]),
     page('testing', 'flask'),
+    page('production-checklist', 'list'),
 
     group('More'),
     section('Recipes', 'book', [

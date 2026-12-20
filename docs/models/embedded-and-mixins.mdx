@@ -54,7 +54,7 @@ type Address struct {
 }
 
 type Shop struct {
-	ID int64
+	ID       int64
 	// spot-start
 	Billing  Address `ant:"embedded,prefix=billing_"`
 	Shipping Address `ant:"embedded,prefix=shipping_"`
@@ -103,7 +103,7 @@ Embed when the data is part of the row and always read with it. Use a [relation]
 
 ```go
 type Courier struct {
-	ID int64
+	ID    int64
 	// spot-next-line
 	Depot *Address `ant:"embedded,prefix=depot_"`
 }

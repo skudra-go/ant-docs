@@ -106,6 +106,8 @@ The isolated context tracks as the context you give it does, so a test that call
 
 Every statement a test runs through the `Isolate` context counts as one scope, and a warning from `ant.Diagnostics` fails the test. Two things warn: the same read running more than 10 times, which is what an N+1 loop looks like, and one query joining several one-to-many relations, which multiplies its rows.
 
+Each `ant.Session` made from the isolated context is a scope of its own, as one request is in the app, so a test can send many requests and each is checked by itself. Statements outside any session count together.
+
 ```go
 func TestProfiles(t *testing.T) {
 	db := anttest.Isolate(t, shared)
