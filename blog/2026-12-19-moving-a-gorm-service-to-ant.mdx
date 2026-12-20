@@ -15,7 +15,7 @@ You have a Go service on GORM, it works, and you want to try a different ORM wit
 
 {/* TODO(Alberts): why you moved a service yourself, if you did, in two sentences */}
 
-The code is in [ant-examples/gorm-to-ant](https://github.com/skudra-go/ant-examples/tree/main/examples/gorm-to-ant). `before/` is GORM 1.25, `after/` is ant v0.8.0, and each has its own tests. You need Go 1.27 and nothing else: both use a pure-Go SQLite driver.
+The code is in [ant-examples/gorm-to-ant](https://github.com/skudra-go/ant-examples/tree/main/examples/gorm-to-ant). `before/` is GORM 1.25, `after/` is ant v0.9.0, and each has its own tests. You need Go 1.27 and nothing else: both use a pure-Go SQLite driver.
 
 {/* truncate */}
 
@@ -125,7 +125,7 @@ err = db.
 ```
 
 </TabItem>
-<TabItem value="ant" label="ant v0.8.0">
+<TabItem value="ant" label="ant v0.9.0">
 
 ```go
 posts, err := db.Posts.
@@ -173,7 +173,7 @@ err := db.Model(&user).Updates(changes).Error
 ```
 
 </TabItem>
-<TabItem value="ant" label="ant v0.8.0">
+<TabItem value="ant" label="ant v0.9.0">
 
 ```go
 session := ant.Session(db)
@@ -222,7 +222,7 @@ UPDATE `users` SET `updated_at`=? WHERE `id` = ?
 ```
 
 </TabItem>
-<TabItem value="ant" label="ant v0.8.0">
+<TabItem value="ant" label="ant v0.9.0">
 
 ```sql
 UPDATE "users" SET "age" = ?, "updated_at" = ? WHERE "users"."id" = ?

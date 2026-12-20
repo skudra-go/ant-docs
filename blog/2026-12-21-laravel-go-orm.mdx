@@ -1,0 +1,222 @@
+---
+slug: laravel-go-orm
+title: "Laravel Go ORM: using ant next to Laravel's built-in models"
+description: "Laravel Go ships its own ORM. The same posts API with Laravel's models and with ant, a typed Go ORM: queries, updates, shared transactions and when to use which."
+authors: [borderss]
+tags: [go, orm, laravel]
+keywords: [laravel go orm, laravel go queries, laravel go database, laravel go models, laravel golang, go.laravel.com, laravel go eloquent, golang orm, go orm, ant orm]
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+[Laravel Go](https://laravel.com/go) comes with an ORM. If you searched for one, start there: [its models](https://laravel.com/go/docs/models) are plain Go structs, they feel like Eloquent, and every other part of the framework knows about them. You don't need a second library.
+
+So why write this? ant is a Go ORM where a column is a pointer to a struct field, so the compiler checks your queries. I wanted to know if it could live inside a framework that already has an ORM: same connection pool, same transactions, same migration command, same JSON. It can, and getting there meant fixing a gap in ant.
+
+The result is a small app, [examples/laravel-go](https://github.com/skudra-go/ant-examples/tree/main/examples/laravel-go), that serves the same posts API twice. It runs on `go.laravel.com` v0.4.0 and ant v0.9.0. <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(this is my own experiment and not an official Laravel package)</i>
+
+{/* truncate */}
+
+## The same queries, side by side
+
+Both sides use one `Post` struct. Here is the list endpoint: posts with at least some votes, with their author and comments, most votes first, one page.
+
+<Tabs>
+<TabItem value="laravel" label="Laravel's model package">
+
+```go no-check
+posts, err := model.Query[models.Post]().
+	WhereGe("votes", filters.MinVotes).
+	With("user").
+	WithWhere("comments", byID).
+	OrderByDesc("votes").
+	OrderBy("id").
+	Paginate(r, r.Page(postinput.PerPage))
+if err != nil {
+	return web.Fail(err)
+}
+
+return web.JSON(posts)
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go no-check
+page := r.Page(postinput.PerPage)
+
+posts, err := antlaravel.DB[models.AppDB](r).Posts.
+	Where(ant.Gte(&models.Posts.Votes, filters.MinVotes)).
+	IncludeOne(&models.Posts.User).
+	Include(&models.Posts.Comments, byID).
+	OrderByDesc(&models.Posts.Votes).
+	ThenBy(&models.Posts.ID).
+	NoTracking().
+	Page(r, page.Number, page.Size)
+if err != nil {
+	return antlaravel.Fail(err)
+}
+
+return web.JSON(pagination.New(posts.Items, int(posts.Total), page))
+```
+
+</TabItem>
+</Tabs>
+
+Laravel's is shorter and easier to read, and I'm not going to pretend otherwise. Each side sends four statements for it: a count, the page, the authors and the comments. A test checks that the two JSON answers match, down to Laravel's paginator links.
+
+Some other calls you'll reach for:
+
+| | Laravel's `model` | ant |
+| --- | --- | --- |
+| All rows that match | `model.Query[Post]().WhereEq("user_id", id).Get(r)` | `db.Posts.Where(ant.Eq(&Posts.UserID, id)).All(r)` |
+| One row by key | `model.Find[Post](r, id)` | `db.Posts.Find(r, id)` |
+| A row from the route | `model.FromRoute[Post](r, "post")` | `antlaravel.FromRoute(r, db.Posts.Query(), "post")` |
+| With a relation | `.With("user")` | `.IncludeOne(&Posts.User)` |
+| Rows that have a relation | `.Has("comments")` | `.Where(ant.Has(&Posts.Comments))` |
+| Insert | `model.Create(r, &post)` | `db.Posts.Insert(r, post)` |
+| Delete | `model.Delete(r, &post)` | `ant.Remove(r, db, post)`, then `db.SaveChanges(r)` |
+
+## What happens when you misspell a column
+
+This is the reason to care. Take `votes`, drop the `e`.
+
+Laravel's version compiles. When the request comes in, it panics with a really good message:
+
+```text
+model: Post has no column "vots": its columns are id, user_id, title, body, votes, created_at, updated_at
+```
+
+ant's version doesn't compile:
+
+```text
+typo/typo.go:26:31: models.Posts.Vots undefined (type *models.Post has no field or method Vots)
+```
+
+A test that hits the endpoint finds the first one. The second one your editor underlines before you've saved the file, and renaming the field with your editor fixes every query.
+
+Laravel Go already has this idea in its validation, where a rule names its field with a pointer: `rule.Field(&f.Title, ...)`. ant does the same thing for queries.
+
+## Changing one field
+
+Say a request renames a post. With Laravel you name the columns to write, and ant works them out from what you changed on the struct:
+
+<Tabs>
+<TabItem value="laravel" label="Laravel's model package">
+
+```go no-check
+post, err := model.FromRoute[models.Post](r, "post")
+// ...
+err = model.Update(r, &post, db.Values{"title": input.Title})
+```
+
+```sql
+update "posts" set "title" = $1, "updated_at" = $2 where "id" = $3 returning "title", "updated_at"
+```
+
+</TabItem>
+<TabItem value="ant" label="ant">
+
+```go no-check
+db := antlaravel.DB[models.AppDB](r)
+
+post, err := antlaravel.FromRoute(r, db.Posts.Query(), "post")
+// ...
+post.Title = input.Title
+
+err = db.SaveChanges(r)
+```
+
+```sql
+UPDATE "posts" SET "title" = $1, "updated_at" = $2 WHERE "posts"."id" = $3
+```
+
+</TabItem>
+</Tabs>
+
+Both write just the title. Laravel also has `model.Save`, which writes every column, so two requests that edit different fields of one post can undo each other. Laravel's docs recommend `Update` for this. ant has no "write everything" save to reach for: it compares the struct with what it loaded.
+
+That's also the biggest difference in how the two feel. Laravel's models are active record: you save a model. ant has a session that remembers what it loaded, and you save the session.
+
+## Transactions were the hard part
+
+At first this did the wrong thing:
+
+```go no-check
+err := db.Transaction(r, func(ctx context.Context) error {
+	if err := model.Create(ctx, &order); err != nil {
+		return err
+	}
+
+	return antlaravel.DB[models.AppDB](ctx).Posts.Insert(ctx, post)
+})
+```
+
+ant ran on Laravel's connection pool, and the pool knows nothing about the transaction. If the callback failed, Laravel rolled the order back and ant's post stayed. Nothing failed, and no error said so.
+
+ant could already join a transaction, but only if you handed it the `*sql.Tx`, and Laravel keeps that private. What Laravel does give other libraries is `db.From(ctx)`, a handle with `ExecContext` and `QueryContext` that runs in the current transaction. [The docs](https://laravel.com/go/docs/database) show it with sqlc.
+
+So v0.9.0 has `ant.UseExecutor`, which takes any handle with those two methods. Now both writes commit together or not at all, and the same works for any framework that hides its transaction. [Connections](/transactions/connections#use-executor) has the details.
+
+### The savepoint trap
+
+If you connect a library of your own this way, watch your savepoints. ant opens one around its writes, so a failed insert doesn't poison the whole transaction. That worked on Laravel Go v0.2.0. On v0.4.0 the example's tests broke:
+
+```text
+ERROR: savepoint "ant_sp_2" does not exist (SQLSTATE 3B001)
+```
+
+Under test, Laravel puts each statement of the outer transaction in a savepoint of its own, and since v0.4.0 it releases the previous one first. PostgreSQL then drops every savepoint opened after that one, and ant's was in there.
+
+The adapter now asks Laravel for a nested transaction (`Begin`) each time ant wants a savepoint, so one side keeps track of them all. It's about 70 lines, in [`transaction.go`](https://github.com/skudra-go/ant-examples/blob/main/examples/laravel-go/antlaravel/transaction.go).
+
+## Tests and migrations
+
+Because ant joins the transaction, Laravel's `RefreshDatabase` covers it too. A test seeds rows with ant, calls the handler, and everything is gone when it ends.
+
+For migrations, ant compares your structs with the last snapshot and writes the SQL for you to review:
+
+```bash
+laravel ant:diff create_posts_and_comments
+laravel migrate
+```
+
+The adapter hands those files to Laravel as ordinary migrations, so `laravel migrate` runs them in order with your own, and `migrate:status` lists them. `laravel ant:check` fails in CI when someone changes a struct and forgets the migration.
+
+## What doesn't work
+
+- **ant can't see Laravel's commit.** Work that ant holds for after the commit, its [observers](/lifecycle/hooks-and-observers#observers), doesn't run inside a `db.Transaction`. Use Laravel's `db.AfterCommit`.
+- **After a rollback, reload.** ant's session still thinks what it saved is stored.
+- **Outside a transaction, Laravel doesn't see ant's queries.** They run on the pool, so Laravel's query log and tracing miss them. ant has [its own](/tooling/logging).
+- **Read replicas** configured in Laravel aren't used by ant.
+- **You have two ORMs.** Everyone on the team has to know both, and you need a rule for which one writes what. That's a real cost.
+
+Laravel Go and ant are also both below 1.0. [FINDINGS.md](https://github.com/skudra-go/ant-examples/blob/main/examples/laravel-go/FINDINGS.md) lists everything I ran into, on both sides.
+
+## Which one should you use?
+
+Use Laravel's models when you're building a normal Laravel Go app. They're documented with the framework, they work with its factories, route binding and events, and there's nothing to wire up.
+
+Look at ant when queries are where your bugs come from: many filters and joins, a schema that keeps changing, or several people editing the same models. You get the compiler on your side for those, and you pay with longer names and a second library.
+
+You can also mix them. Keep `model` for the plain pages, and use ant for the reports or the one module with the hard queries. They share the pool and the transaction, so it doesn't have to be all or nothing.
+
+## Try it
+
+You need Go 1.27 and Docker:
+
+```bash
+git clone https://github.com/skudra-go/ant-examples
+cd ant-examples/examples/laravel-go
+make up migrate serve
+```
+
+```bash
+curl -H 'Accept: application/json' 'localhost:8000/api/model/posts?min_votes=0'
+curl -H 'Accept: application/json' 'localhost:8000/api/ant/posts?min_votes=0'
+```
+
+The adapter is the `antlaravel` folder, about 300 lines. Copy it if it's useful. If you don't use Laravel, the [quick start](/quick-start) shows ant on its own.
+
+Are you building something with Laravel Go? I'd like to hear what your data layer looks like, in [Discussions](https://github.com/skudra-go/ant/discussions).

@@ -16,3 +16,6 @@ release:
 tutorial:
   label: Tutorial
   description: Step-by-step guides that build something with ant.
+laravel:
+  label: Laravel
+  description: Using ant with Laravel Go.
