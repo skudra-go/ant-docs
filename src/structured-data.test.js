@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {softwareSourceCode, breadcrumbList} = require('./structured-data.mjs');
+const {softwareSourceCode, breadcrumbList, techArticle} = require('./structured-data.mjs');
 
 const site = 'https://skudra.net';
 
@@ -119,4 +119,39 @@ test('the home page describes ant as Go source code', () => {
   assert.equal(data.url, site);
   assert.equal(data.author['@type'], 'Person');
   assert.equal(data.author.url, 'https://github.com/borderss');
+});
+
+const article = (permalink, extra = {}) =>
+  techArticle({site, home: '/', permalink, title: 'Joins', description: 'D', lastUpdatedAt: 1766275200000, ...extra});
+
+test('a doc page is a TechArticle dated by its last commit', () => {
+  assert.deepEqual(article('/queries/joins'), {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: 'Joins',
+    description: 'D',
+    url: 'https://skudra.net/queries/joins',
+    dateModified: '2025-12-21T00:00:00.000Z',
+    author: {'@type': 'Person', name: 'Alberts Liepiņš', url: 'https://github.com/borderss'},
+    publisher: {'@type': 'Person', name: 'Alberts Liepiņš', url: 'https://github.com/borderss'},
+  });
+});
+
+test("a TechArticle's author and publisher are the home page's author", () => {
+  const {author} = softwareSourceCode({url: site, description: 'D', repo: 'R'});
+
+  assert.deepEqual(article('/why-ant').author, author);
+  assert.deepEqual(article('/why-ant').publisher, author);
+});
+
+test("a folder's index page is a TechArticle at its canonical URL", () => {
+  assert.equal(article('/transactions/').url, 'https://skudra.net/transactions');
+});
+
+test('a page with no last-update time has no dateModified', () => {
+  assert.equal('dateModified' in article('/why-ant', {lastUpdatedAt: undefined}), false);
+});
+
+test('the home page is not a TechArticle', () => {
+  assert.equal(article('/'), null);
 });

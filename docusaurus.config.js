@@ -59,6 +59,10 @@ const config = {
           sidebarPath: './sidebars.js',
           breadcrumbs: false,
           remarkPlugins: [apiLinks],
+          // The date of each page's last commit, for the sitemap's <lastmod> and
+          // the TechArticle data (src/theme/DocItem/Metadata). CI checks out the
+          // full history, or every page would carry the deploy commit's date.
+          showLastUpdateTime: true,
           editUrl: 'https://github.com/skudra-go/ant-docs/edit/main/',
         },
         blog: {
@@ -70,6 +74,7 @@ const config = {
           blogSidebarCount: 'ALL',
           postsPerPage: 10,
           showReadingTime: true,
+          showLastUpdateTime: true,
           editUrl: 'https://github.com/skudra-go/ant-docs/edit/main/',
           authorsMapPath: 'authors.yml',
           tags: 'tags.yml',
@@ -88,7 +93,12 @@ const config = {
         // Lists of posts by tag, author or date, and the search results page, add
         // nothing a search engine needs, and carry a noindex tag
         // (src/components/noIndex.js).
+        // lastmod is the date of each page's last commit. Google ignores changefreq
+        // and priority, so they are left out.
         sitemap: {
+          lastmod: 'date',
+          changefreq: null,
+          priority: null,
           ignorePatterns: [
             '/blog/archive',
             '/blog/authors',

@@ -27,7 +27,7 @@ const commands = [
 
 // The home page's title in search results and shares. It replaces the usual
 // "<page> | ant Go ORM", because "ant" alone can't be searched for.
-const title = 'ant: a typed Go ORM with compile-checked queries and no codegen';
+const title = 'ant: a typed Go ORM with compile-checked queries';
 
 function Start() {
   const [current, setCurrent] = useState(commands[0].id);
