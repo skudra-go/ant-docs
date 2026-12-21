@@ -23,7 +23,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # The whole history: the build dates each page by its last commit, for the
+      # sitemap's <lastmod>. A shallow clone would date every page today.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: tools/doccheck/go.mod

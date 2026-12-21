@@ -1,7 +1,15 @@
 // JSON-LD for search engines: the home page describes the project, and every other
-// doc page gets a breadcrumb trail from the sidebar. Plain functions, so that
-// `npm test` can check them; the theme components only render what they return.
+// doc page gets a breadcrumb trail from the sidebar and describes itself as a
+// TechArticle. Plain functions, so that `npm test` can check them; the theme
+// components only render what they return.
 // An ES module, because webpack refuses module.exports in a file it imports.
+
+// ant's author, who also publishes the docs.
+const author = {
+  '@type': 'Person',
+  name: 'Alberts Liepiņš',
+  url: 'https://github.com/borderss',
+};
 
 // The home page: ant as source code, with its repository and author.
 export function softwareSourceCode({url, description, repo}) {
@@ -14,11 +22,7 @@ export function softwareSourceCode({url, description, repo}) {
     programmingLanguage: 'Go',
     license: 'https://opensource.org/license/mit',
     url,
-    author: {
-      '@type': 'Person',
-      name: 'Alberts Liepiņš',
-      url: 'https://github.com/borderss',
-    },
+    author,
   };
 }
 
@@ -99,5 +103,26 @@ export function breadcrumbList({site, home, sidebarItems, permalink, title}) {
       name: crumb.name,
       item: site + crumb.href,
     })),
+  };
+}
+
+// A doc page other than the home page, which describes the project instead.
+// lastUpdatedAt is the time of the page's last commit in milliseconds, as
+// Docusaurus gives it with showLastUpdateTime; without one, the page has no
+// dateModified.
+export function techArticle({site, home, permalink, title, description, lastUpdatedAt}) {
+  if (permalink === home) {
+    return null;
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: title,
+    description,
+    url: site + canonical(permalink),
+    ...(lastUpdatedAt ? {dateModified: new Date(lastUpdatedAt).toISOString()} : {}),
+    author,
+    publisher: author,
   };
 }

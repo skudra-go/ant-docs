@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {toMarkdown} = require('./llms');
+const {toMarkdown, headers, mdPath} = require('./llms');
 
 const options = {
   link: (to) => `https://site${to}.md`,
@@ -139,4 +139,92 @@ test('a feature card becomes a linked heading, and a project card names its sour
       'Bookkeeping.',
     ].join('\n'),
   );
+});
+
+// Applies a _headers file to a path the way Cloudflare documents it: one splat per
+// pattern, captured as :splat; rules in byte order of their pattern, not file
+// order; "! Name" drops what an earlier rule set; a name set twice joins with ", ".
+function apply(file, pathname) {
+  const rules = [];
+
+  for (const line of file.split('\n')) {
+    if (line === '' || line.startsWith('#')) {
+      continue;
+    }
+
+    if (!/^\s/.test(line)) {
+      rules.push({pattern: line, lines: []});
+    } else {
+      rules[rules.length - 1].lines.push(line.trim());
+    }
+  }
+
+  rules.sort((a, b) => Buffer.compare(Buffer.from(a.pattern), Buffer.from(b.pattern)));
+
+  const out = {};
+
+  for (const {pattern, lines} of rules) {
+    const [before, after = null] = pattern.split('*');
+    const re = after === null ? `^${esc(before)}$` : `^${esc(before)}(.*)${esc(after)}$`;
+    const m = pathname.match(new RegExp(re));
+
+    if (!m) {
+      continue;
+    }
+
+    for (const line of lines) {
+      if (line.startsWith('! ')) {
+        delete out[line.slice(2)];
+
+        continue;
+      }
+
+      const [, name, value] = line.match(/^([^:]+):\s*(.*)$/);
+      const v = value.replace(':splat', m[1] ?? '');
+
+      out[name] = out[name] ? `${out[name]}, ${v}` : v;
+    }
+  }
+
+  return out;
+}
+
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+test("each Markdown copy names its page as canonical, the home page's too", () => {
+  const file = headers({site: 'https://skudra.net', baseUrl: '/'});
+
+  for (const [permalink, page] of [
+    ['/', 'https://skudra.net/'],
+    ['/why-ant', 'https://skudra.net/why-ant'],
+    ['/queries/joins', 'https://skudra.net/queries/joins'],
+    // A folder's index page, whose permalink has lost its trailing slash.
+    ['/transactions', 'https://skudra.net/transactions'],
+  ]) {
+    assert.deepEqual(apply(file, mdPath(permalink)), {Link: `<${page}>; rel="canonical"`}, permalink);
+  }
+});
+
+test('llms-full.txt is noindex, and nothing else gets headers', () => {
+  const file = headers({site: 'https://skudra.net', baseUrl: '/'});
+
+  assert.deepEqual(apply(file, '/llms-full.txt'), {'X-Robots-Tag': 'noindex'});
+  assert.deepEqual(apply(file, '/llms.txt'), {});
+  assert.deepEqual(apply(file, '/queries/joins'), {});
+});
+
+test('headers follow a base URL', () => {
+  const file = headers({site: 'https://example.com/docs', baseUrl: '/docs/'});
+
+  assert.deepEqual(apply(file, '/docs/queries/joins.md'), {Link: '<https://example.com/docs/queries/joins>; rel="canonical"'});
+  assert.deepEqual(apply(file, '/docs/index.md'), {Link: '<https://example.com/docs/>; rel="canonical"'});
+  assert.deepEqual(apply(file, '/queries/joins.md'), {});
+});
+
+test('the headers stay within Cloudflare limits: 100 rules, 2,000 characters a line', () => {
+  const lines = headers({site: 'https://skudra.net', baseUrl: '/'}).split('\n');
+
+  assert.ok(lines.filter((l) => l !== '' && !/^[\s#]/.test(l)).length <= 100);
+  assert.ok(lines.every((l) => l.length <= 2000));
+  assert.ok(lines.filter((l) => l.startsWith('  !')).every((l) => /^ {2}! \S/.test(l)), 'a detach needs a space after !');
 });

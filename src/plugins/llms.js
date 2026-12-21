@@ -5,6 +5,9 @@
 //                    link to every page, in sidebar order
 //   /llms-full.txt   every page in one file
 //   /<page>.md       each page on its own, beside its HTML
+//   /_headers        tells Cloudflare that each copy's canonical URL is its HTML
+//                    page, and that search engines shouldn't index llms-full.txt,
+//                    so the copies don't compete with the pages in search
 //
 // It reads the MDX source, not the rendered HTML, and turns the site's own
 // components into Markdown: spotlight comments and underline marks are dropped,
@@ -284,6 +287,9 @@ module.exports = function llms(context, options) {
 
       fs.writeFileSync(path.join(outDir, 'llms.txt'), `${index.join('\n')}\n`);
       fs.writeFileSync(path.join(outDir, 'llms-full.txt'), `${intro}\n\n${full.join('\n\n')}`);
+
+      // Appended, so rules from a static/_headers, if one is ever added, stay.
+      fs.appendFileSync(path.join(outDir, '_headers'), headers({site, baseUrl: siteConfig.baseUrl}));
     },
   };
 };
@@ -293,4 +299,26 @@ function mdPath(permalink) {
   return permalink === '/' ? '/index.md' : `${permalink}.md`;
 }
 
+// headers returns the rules for Cloudflare's _headers file
+// (https://developers.cloudflare.com/workers/static-assets/headers/). The file
+// allows only 100 rules and there are more pages than that, so one rule covers
+// every copy: the splat is the copy's path without ".md", which is its page's
+// permalink (mdPath). /index.md, the home page, matches it too; its own rule sorts
+// after it, drops the Link that rule set, and points to the home page instead.
+function headers({site, baseUrl}) {
+  return [
+    '# Written by src/plugins/llms.js.',
+    `${baseUrl}*.md`,
+    `  Link: <${site}/:splat>; rel="canonical"`,
+    `${baseUrl}index.md`,
+    '  ! Link',
+    `  Link: <${site}/>; rel="canonical"`,
+    `${baseUrl}llms-full.txt`,
+    '  X-Robots-Tag: noindex',
+    '',
+  ].join('\n');
+}
+
 module.exports.toMarkdown = toMarkdown;
+module.exports.headers = headers;
+module.exports.mdPath = mdPath;
