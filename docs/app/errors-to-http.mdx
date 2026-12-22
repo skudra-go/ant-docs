@@ -22,6 +22,10 @@ func status(err error) (int, string) {
 
 	// spot-start
 	switch ant.KindOf(err) {
+	case ant.KindInvalid:
+		return http.StatusUnprocessableEntity, "is invalid" // a bad page number, a NOT NULL or CHECK failure
+	case ant.KindConflict:
+		return http.StatusConflict, "conflicts with existing data" // a foreign key that points nowhere
 	case ant.KindRetry, ant.KindUnavailable:
 		return http.StatusServiceUnavailable, "try again"
 	case ant.KindCanceled:
@@ -106,6 +110,8 @@ A handler that finds nothing returns the error as it is. `Find`, `First` and `Si
 | `ant.ErrConcurrency` | 409, or 412 for an `If-Match` | someone saved first, see [optimistic concurrency](/app/optimistic-concurrency) |
 | `ant.IsUniqueViolation` | 409 | a race the handler's own check lost |
 | `*ant.ValidationError` | 422 | a model rule failed, see [validation](/lifecycle/validation) |
+| `KindInvalid` | 422 | the client's mistake that ant found: `ErrPaging` from `?page=0`, `ErrCursor`, a `NOT NULL` or `CHECK` failure |
+| `KindConflict` | 409 | a foreign key that points at a row that does not exist, or any other conflict the checks above did not name |
 | `KindRetry`, `KindUnavailable` | 503 | nothing was committed |
 | anything else | 500 | log it, show nothing |
 
