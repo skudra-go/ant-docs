@@ -28,6 +28,7 @@ GORM builds queries from strings and creates tables with `AutoMigrate`; ant take
 | `Delete(&user)` | `ant.Remove(ctx, session, user)`, then `SaveChanges(ctx)` | Deletes the row, and runs delete hooks |
 | `Model(&user).Association("Tags").Append(&tag)` | `ant.Link(ctx, session, user, &Users.Tags, tag)` | Many-to-many join table only. [Details](#smaller-differences) |
 | `Model(&user).Association("Tags").Delete(&tag)` | `ant.Unlink(ctx, session, user, &Users.Tags, tag)` | Removes the join row, not the tag. `ant.Remove` deletes the row itself |
+| `Model(&user).Association("Tags").Replace(tags)` | `ant.SyncLinks(ctx, session, user, &Users.Tags, tags...)` | Makes the links match the supplied tags |
 | `Delete(&User{}, id)` | `DeleteByID(ctx, id)` | No hooks. A missing row is `ant.ErrNotFound` |
 | `Transaction(func(tx *gorm.DB) error {...})` | `Tx(ctx, func(tx *AppDB) error {...})` | |
 | `BeforeCreate(tx *gorm.DB) error` | `BeforeInsert(ctx context.Context) error` | [Hooks get a context, not a transaction](#hooks) |
