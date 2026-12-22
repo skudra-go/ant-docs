@@ -449,9 +449,9 @@ Migrations run on all five databases. What one database can't do, such as a part
 
 ## What it costs
 
-A session keeps a copy of every row it loads, so `SaveChanges` can find what changed. On a 1000-row read, that makes ant about 15% slower than the same query with `NoTracking`, and uses twice the memory. Read lists, exports and reports through the context `Open` returns, which doesn't track, or with `NoTracking`; untracked, ant read 1000 rows faster than GORM, Bun and ent in our runs, and 13% slower than plain SQL.
+A session keeps a copy of every row it loads, so `SaveChanges` can find what changed. On a 1000-row read, that makes ant about 10% slower than the same query with `NoTracking`, and uses 29% more memory. Read lists, exports and reports through the context `Open` returns, which doesn't track, or with `NoTracking`; untracked, ant read 1000 rows faster than GORM, Bun and ent in our runs, and within 5% of plain SQL. On PostgreSQL, [importing `pgxext`](/reference/databases#faster-reads-on-postgresql) made it faster than plain SQL.
 
-Single-row reads and writes cost about the same in every library, because the round trip to the database is most of the time. With `NoTracking` where it applies, ant uses the least memory of the four libraries, and Bun makes the fewest allocations on single-row reads and updates.
+Single-row reads and writes cost about the same in every library, because the round trip to the database is most of the time. With `NoTracking` where it applies, ant uses the least memory of the four libraries, and Bun makes the fewest allocations on updates, and on single-row reads if you don't import `pgxext`.
 
 [Benchmarks](/reference/benchmarks) has the full tables and how to run them.
 

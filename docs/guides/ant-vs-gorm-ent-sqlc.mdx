@@ -36,8 +36,8 @@ Each cell was tested by compiling the mistake, or for sqlc by running `sqlc gene
 [`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare) runs the same operations in each library against PostgreSQL 17. Plain `database/sql` stands in for sqlc, whose generated code is a query string and a `Scan`.
 
 - Single-row reads and writes cost about the same in every library, because the round trip to the database is most of the time.
-- On a 1000-row read, ant's change tracking makes it about 15% slower than with `NoTracking`, and uses twice the memory. With `NoTracking`, ant read the rows faster than GORM, Bun and ent, and 13% slower than plain SQL, in our runs.
-- With `NoTracking` where it applies, ant used the least memory of the four libraries in every row. Bun made the fewest allocations on single-row reads and updates.
+- On a 1000-row read, ant's change tracking makes it about 10% slower than with `NoTracking`, and uses 29% more memory. With `NoTracking`, ant read the rows faster than GORM, Bun and ent, and within 5% of plain SQL, in our runs. On PostgreSQL, [importing `pgxext`](/reference/databases#faster-reads-on-postgresql) made it faster than plain SQL.
+- With `NoTracking` where it applies, ant used the least memory of the four libraries in every row. Bun made the fewest allocations on updates, and on single-row reads without `pgxext`.
 - Bun's insert is slower by default, and ent's load, edit and save sends four statements instead of two. [Benchmarks](/reference/benchmarks#what-the-numbers-say) explains both.
 
 [Benchmarks](/reference/benchmarks) has the full tables and how to run them yourself.

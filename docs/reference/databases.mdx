@@ -70,6 +70,20 @@ import _ "modernc.org/sqlite"              // SQLite
 import _ "github.com/microsoft/go-mssqldb" // SQL Server
 ```
 
+### Faster reads on PostgreSQL
+
+Import `pgxext` too, and ant's reads run on pgx itself instead of through `database/sql`. The results are the same, and in our [benchmarks](/reference/benchmarks) 1000 rows took 27% less time.
+
+```go no-check
+import _ "github.com/skudra-go/ant/dialect/postgres/pgxext"
+```
+
+- It works with pgx's own `database/sql` driver. With one that wraps it, as some tracing drivers do, reads run as before.
+- `Each`, statements that return no rows, and transactions or connections you opened yourself (`UseTx`, `UseExecutor`, `UseConn`) stay on `database/sql`.
+- A result is in memory twice until ant has read it into your structs. For very large results, use `Each`.
+
+### DSN settings
+
 Set these in the DSN:
 
 | Database | Setting | Without it |
