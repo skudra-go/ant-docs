@@ -4,7 +4,7 @@ description: "Benchmarks of the ant Go ORM against GORM, Bun, ent and plain data
 hide_table_of_contents: true
 ---
 
-ant next to GORM 1.31, Bun 1.3, ent 0.14 and plain `database/sql`, doing the same work on one PostgreSQL 17. Plain SQL stands in for sqlc, whose generated code is a query string and a `Scan`. `TestSameQuery` in the same module checks that all four libraries return the same rows for the query on [Why ant](/why-ant#one-query-four-libraries). [Benchmarking a Go ORM against GORM, Bun and ent](/blog/benchmarking-go-orms) covers the traps that nearly made these numbers wrong.
+ant next to GORM 1.31, Bun 1.3, ent 0.14 and plain `database/sql`, doing the same work on one PostgreSQL 17. Plain SQL stands in for sqlc, whose generated code is a query string and a `Scan`. Tests in the same module check that all four libraries return the same rows for the query on [Why ant](/why-ant#one-query-four-libraries), and every column of the 100 users and 500 posts below. [Benchmarking a Go ORM against GORM, Bun and ent](/blog/benchmarking-go-orms) covers the traps that nearly made these numbers wrong.
 
 ## Setup
 
@@ -13,10 +13,10 @@ ant next to GORM 1.31, Bun 1.3, ent 0.14 and plain `database/sql`, doing the sam
 - Each number is the median of 10 runs. A run repeats the operation for a second, hundreds to thousands of times, and averages it. Runs agreed within ±15%, except ent on 1000 rows (±24%).
 - Every number includes the round trip to the database, which is most of the time on small queries.
 - Commits don't wait for the disk (`synchronous_commit=off`), so disk speed doesn't drown out the libraries on writes.
-- Plain SQL is the baseline: a hand-written query and `Scan`, which is what sqlc generates.
+- Plain SQL is the baseline: a hand-written query and `Scan`, which is what sqlc generates. It runs on `database/sql`, and for three of the reads on pgx itself, as sqlc's code does with `sql_package: pgx/v5`.
 - ant runs through an [`ant.Session`](/tracking/sessions), which tracks changes, and with `NoTracking`. The third column is `NoTracking` in a program that [imports `pgxext`](/reference/databases#faster-reads-on-postgresql).
 
-Green is the best library in each row.
+Green is the best library in each row. For time, any library within 10% of it is green too: a second run on another machine kept the order of the large reads, but not of libraries that close.
 
 ## Time
 
@@ -32,9 +32,9 @@ Green is the best library in each row.
 
 ## What the numbers say
 
-- Small queries cost about the same in every library.
-- With [`pgxext` imported](/reference/databases#faster-reads-on-postgresql), ant reads 1000 rows in 24% less time than plain SQL, because plain SQL here goes through `database/sql` and ant then doesn't. pgx used directly is faster still, at 611 µs in the same run. With tracking on, `pgxext` takes the 1000 rows to 841 µs, and the 100 users to 680 µs.
-- Without it, ant reads large results faster than GORM, Bun and ent when it doesn't track, and within 5% of plain SQL.
+- Small queries cost about the same in every library, and so do most writes.
+- With [`pgxext` imported](/reference/databases#faster-reads-on-postgresql), ant reads 1000 rows in 24% less time than plain SQL on `database/sql`, because ant then skips `database/sql`. Plain SQL on pgx is faster still: ant takes 17% longer for the 1000 rows and 9% longer for the 100 users. With tracking on, `pgxext` takes the 1000 rows to 841 µs, and the 100 users to 680 µs.
+- Without it, ant reads large results faster than GORM, Bun and ent when it doesn't track, and within 5% of plain SQL on `database/sql`.
 - ant keeps a copy of each loaded row so [`SaveChanges`](/tracking/save-changes) can find changes. That makes 1000 rows about 10% slower and takes 29% more memory than [`NoTracking`](/queries/reading-rows#skip-the-tracker).
 - "Find one by key" reads the same key every time. Bun puts values into the SQL text, so the driver knows its statement only when the same values come again. With a different key each time, ant took 92 µs, ent 100 µs and Bun 303 µs.
 - Bun's insert is slow for the same reason. `default_query_exec_mode=simple_protocol` in the DSN avoids it.

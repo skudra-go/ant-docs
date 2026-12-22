@@ -2233,6 +2233,17 @@ html[data-theme='dark'] {
   padding-left: 0.9rem;
 }
 
+/* Two baselines are one group, so only the first has the rule. */
+.markdown .verdict__table--bench .verdict__baseline + .verdict__baseline {
+  border-left: 0;
+  padding-left: 0.3rem;
+}
+
+/* Wide enough that a column fits "NoTracking" on a phone, where it scrolls. */
+.markdown .verdict__table--bench {
+  min-width: 820px;
+}
+
 .verdict__none .verdict__fill {
   text-align: center;
 }
