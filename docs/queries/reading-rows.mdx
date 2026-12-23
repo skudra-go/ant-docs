@@ -153,7 +153,7 @@ session := ant.Session(db)
 users, err := session.Users.NoTracking().Where(ant.Gt(&Users.Age, 18)).All(ctx)
 ```
 
-On 1000 rows that's about 9% faster, with 23% less memory ([benchmarks](/reference/benchmarks)).
+On 1000 rows that's about 10% faster, with 23% less memory ([benchmarks](/reference/benchmarks)).
 
 `NoTrackingResolved` skips it too but still gives each row a single instance.
 

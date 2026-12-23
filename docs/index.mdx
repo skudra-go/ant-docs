@@ -188,7 +188,7 @@ Some mistakes compile in ant too, such as a column of another model. [Mistakes a
 
 ## Speed
 
-Single-row queries cost about the same in every library, so large reads are where they differ. Tracking costs about 10% there, and ant is still faster than GORM, Bun and ent with it on. With `NoTracking` and [`pgxext`](/reference/databases#faster-reads-on-postgresql), large reads beat hand-written `database/sql`.
+Single-row queries cost about the same in every library, so large reads are where they differ. Tracking costs about 12% there, and ant is still faster than GORM, Bun and ent with it on. With `NoTracking` and [`pgxext`](/reference/databases#faster-reads-on-postgresql), large reads beat hand-written `database/sql`.
 
 <SpeedChart />
 

@@ -25,7 +25,7 @@ What still gets past ant is written down too, in [mistakes ant catches](/mistake
 
 ## Is it fast?
 
-Reading or writing one row costs about the same in every library, because the trip to the database takes most of the time. Large reads are where libraries differ: ant read 1000 rows faster than GORM, Bun and ent, even while tracking changes. With `NoTracking` and [`pgxext`](/reference/databases#faster-reads-on-postgresql) it took 24% less time than hand-written `database/sql`, and 17% more than plain SQL on pgx.
+Reading or writing one row costs about the same in every library, because the trip to the database takes most of the time. Large reads are where libraries differ: ant read 1000 rows faster than GORM, Bun and ent in all five runs, even while tracking changes. With `NoTracking` and [`pgxext`](/reference/databases#faster-reads-on-postgresql) it took 23% less time than hand-written `database/sql`, and 18% more than plain SQL on pgx.
 
 [Benchmarks](/reference/benchmarks) has the full tables, including the rows where ant loses, and [`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare) runs them on your machine.
 
