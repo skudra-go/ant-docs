@@ -191,8 +191,9 @@ page, err := query.After(ctx, "", 20)
 
 next, err := query.After(ctx, page.Next, 20)
 // SELECT ... FROM "users"
-// WHERE (("users"."name" > $1) OR ("users"."name" = $2 AND "users"."id" > $3))
-// ORDER BY "users"."name", "users"."id" LIMIT $4
+// WHERE ("users"."name" >= $1
+//   AND (("users"."name" > $2) OR ("users"."name" = $3 AND "users"."id" > $4)))
+// ORDER BY "users"."name", "users"."id" LIMIT $5
 ```
 
 `After` asks for one row more than the page size to detect another page, and a size below 1 returns `ant.ErrPaging`. `Next` is empty on the last page. The key is added to the ordering as a tie-breaker, so no row is lost at a page boundary. With no ordering it pages by key.
@@ -225,7 +226,9 @@ page, err := newest.After(ctx, "", 20)
 
 Without `ThenByDesc`, ant adds the key in ascending order, and MySQL, MariaDB and SQL Server then sort the rows instead of reading the index backwards.
 
-With such an index, a page costs the same however deep it is on MySQL and MariaDB, and on every database when the ordering is the key alone. On PostgreSQL, SQLite and SQL Server, v0.10.0 also reads the rows before the page when the ordering starts with another column, as `OFFSET` does: a page 100,000 rows deep took PostgreSQL about 18 ms. [The next release fixes that](https://github.com/skudra-go/ant/pull/678), and [this post](/blog/keyset-pagination-in-go) explains it.
+With such an index, a page costs about the same however deep it is. Two orderings still cost more with depth: one whose first column has the same value in many rows, such as a status, and one that places its first column's `NULL`s last.
+
+Before vNEXT, PostgreSQL, SQLite and SQL Server read every row before the page, as `OFFSET` does. [This post](/blog/keyset-pagination-in-go) explains why.
 
 ### Page a column that can be NULL {#cursor-nulls}
 

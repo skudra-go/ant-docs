@@ -34,6 +34,14 @@ func (m *Member) BeforeInsert(ctx context.Context) error {
 | `AfterLoad` | After a row is read |
 | `AfterInclude` | After its relations are loaded |
 
+A method with a hook's name and another signature would never run, so opening the database fails and says how to declare it:
+
+```text
+ant: Member.BeforeInsert is never called: declare it as func (*Member) BeforeInsert(ctx context.Context) error
+```
+
+A hook that takes another library's type, such as GORM's `BeforeUpdate(*gorm.DB) error`, is left alone, and so is a `Validate() error`, which many structs have for their own use. Neither runs.
+
 An after hook runs once the row is written, so a change it makes to its entity, such as a slug built from the new key, is not in that write. On a session it is a change still to save, which the next `SaveChanges` writes.
 
 ```go
