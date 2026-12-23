@@ -2,10 +2,9 @@ import React from 'react';
 
 // BenchTable shows one metric from ant's tools/compare benchmarks on PostgreSQL 17:
 // the mean of five runs, as `go run ./summary results` prints it there. best is the
-// one column to mark, or missing where the row is too close to call. The tool works
-// it out from every run, which these means don't show, so copy it and don't guess.
-// Plain SQL is the baseline and never wins, so it sits last, set apart from the
-// libraries it doesn't compete with.
+// column that tool marks: the lowest number in the row, or a list of columns where
+// two libraries show the same one. Plain SQL is the baseline and never wins, so it
+// sits last, set apart from the libraries it doesn't compete with.
 const columns = [
   {key: 'ant', name: 'ant'},
   {key: 'antNT', name: 'ant', sub: 'NoTracking'},
@@ -20,13 +19,13 @@ const columns = [
 export const data = {
   time: [
     {label: 'Read 1000 rows', best: 'antPgx', ant: 1234, antNT: 1106, antPgx: 809, gorm: 2082, bun: 1407, ent: 1448, sql: 1051, pgx: 686},
-    {label: 'Find one by key', ant: 133, antNT: 126, antPgx: 121, gorm: 136, bun: 121, ent: 131, sql: 117, pgx: 113},
+    {label: 'Find one by key', best: ['antPgx', 'bun'], ant: 133, antNT: 126, antPgx: 121, gorm: 136, bun: 121, ent: 131, sql: 117, pgx: 113},
     {label: 'Find one, a new key each time', best: 'antPgx', ant: 133, antNT: 122, antPgx: 119, gorm: 136, bun: 356, ent: 130, sql: 118, pgx: 113},
-    {label: 'Filter, sort, 10 rows', ant: 244, antNT: 229, antPgx: 218, gorm: 252, bun: 225, ent: 242, sql: 217},
+    {label: 'Filter, sort, 10 rows', best: 'antPgx', ant: 244, antNT: 229, antPgx: 218, gorm: 252, bun: 225, ent: 242, sql: 217},
     {label: '100 users, 500 posts', best: 'antPgx', ant: 949, antNT: 880, antPgx: 730, gorm: 1641, bun: 1147, ent: 1194, sql: 851, pgx: 653},
-    {label: 'Insert one', ant: 134, gorm: 146, bun: 360, ent: 136, sql: 126},
-    {label: 'Update one column', ant: 133, gorm: 141, bun: 161, ent: 134, sql: 122},
-    {label: 'Load, edit, save', ant: 278, gorm: 283, bun: 296, ent: 617, sql: 242},
+    {label: 'Insert one', best: 'ant', ant: 134, gorm: 146, bun: 360, ent: 136, sql: 126},
+    {label: 'Update one column', best: 'ant', ant: 133, gorm: 141, bun: 161, ent: 134, sql: 122},
+    {label: 'Load, edit, save', best: 'ant', ant: 278, gorm: 283, bun: 296, ent: 617, sql: 242},
   ],
   memory: [
     {label: 'Read 1000 rows', best: 'antPgx', ant: 356, antNT: 275, antPgx: 223, gorm: 391, bun: 295, ent: 589, sql: 257, pgx: 282},
@@ -90,10 +89,7 @@ export default function BenchTable({metric}) {
           {data[metric].map((row) => {
             return (
               <tr key={row.label}>
-                <th scope="row">
-                  {row.label}
-                  {!row.best && <span className="verdict__sub">too close to call</span>}
-                </th>
+                <th scope="row">{row.label}</th>
                 {columns.map((c) => {
                   const value = row[c.key];
 
@@ -107,7 +103,7 @@ export default function BenchTable({metric}) {
 
                   return (
                     <td key={c.key} className={c.baseline ? 'verdict__baseline' : undefined}>
-                      <span className={`verdict__fill${c.key === row.best ? ' verdict__good' : ''}`}>{format(value, metric)}</span>
+                      <span className={`verdict__fill${[row.best].flat().includes(c.key) ? ' verdict__good' : ''}`}>{format(value, metric)}</span>
                     </td>
                   );
                 })}

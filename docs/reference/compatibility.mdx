@@ -46,14 +46,20 @@ No name changed or went away. What failed later, or lost data without a word, is
 | Before | Now |
 | --- | --- |
 | `migrate up` ran the first migration on a database that already had its tables and no history | It refuses, and says to run [`baseline`](/migrations/adopting) instead |
-| `diff` wrote a key on a `text` or `blob` column, or one longer than 3072 bytes, for MySQL and MariaDB, and `up` failed halfway | `diff` and `EnsureCreated` refuse it |
-| A relation from a table to itself with `ant.Cascade` or `ant.SetNull` failed on SQL Server when `up` ran | Building the schema returns `ErrBadSchema` and names the column. Other databases take it as before |
+| For MySQL and MariaDB, `diff` wrote a key the server can't hold, such as one on a `text` column or, on MySQL, one longer than 3072 bytes, and `up` failed halfway | `diff` and `EnsureCreated` refuse it |
+| A relation from a table to itself with `ant.Cascade` or `ant.SetNull` failed on SQL Server when `up` ran, and so did a many-to-many relation between a table and itself | Building the schema returns `ErrBadSchema`. For the many-to-many, make the join table a model, which can say which key doesn't cascade. Other databases take both as before |
 | A relation between an integer key and a text key opened, then loaded nothing or failed | `Open` returns `ErrBadSchema` and names both fields |
 | A save dropped the values of an existing child put into a [relation that wasn't loaded](/tracking/changing-relations#load-the-relation-first) | `SaveChanges` returns `ErrNotTracked` and names the fields |
 | `Past`, `Future` and `Today` on an `ant.UnixTime` or `ant.UnixMilli` column matched the wrong rows | They return [`ErrUnsupported`](/queries/conditions#dates) |
 | `Unlink` on a `HasManyThrough` relation deleted the row in the middle, such as the user between a country and a post | The link functions return `ErrReadOnly` |
 
 Relations also follow the filters of a join table's model now. A [soft-deleted join row](/relations/many-to-many#end-a-link-and-keep-its-row) no longer links, and `Link` restores it, where it used to return nil and leave the row deleted.
+
+Three smaller things to check when you upgrade:
+
+- Tests that match SQL text, with sqlmock for example, see `= ANY($1)` where `Include` wrote `IN (...)` for integer and text keys on PostgreSQL.
+- On PostgreSQL and SQLite, `SaveChanges` can write several changed rows in one statement. If a column is unique in the database and the model doesn't say so, a save that moves values between rows can be refused. Declare the index on the model.
+- `ant.Outcome{d, err}` needs field names now: `ant.Outcome{Duration: d, Err: err}`.
 
 The rest are additions and fixes:
 

@@ -7,7 +7,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/shopspring/decimal v1.6.0
-	github.com/skudra-go/ant v0.9.0
+	github.com/skudra-go/ant v0.10.0
 	github.com/skudra-go/ant/contrib/otel v0.9.0
 	go.opentelemetry.io/otel/trace v1.48.0
 	modernc.org/sqlite v1.64.0
