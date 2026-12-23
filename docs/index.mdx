@@ -59,7 +59,7 @@ adults, err := session.Users.
 	Include(&Users.Posts).         // one query for all the posts
 	All(ctx)
 // SELECT ... FROM "users" WHERE "users"."age" > $1
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, ...)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 
 adults[0].Age++
 

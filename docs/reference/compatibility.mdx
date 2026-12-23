@@ -41,7 +41,7 @@ The latest release is v0.10.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0
 
 ### v0.10.0
 
-No name changed or went away. Four setups that failed later, or could lose data, are refused up front:
+No name changed or went away. What failed later, or lost data without a word, is refused up front:
 
 | Before | Now |
 | --- | --- |
@@ -49,6 +49,11 @@ No name changed or went away. Four setups that failed later, or could lose data,
 | `diff` wrote a key on a `text` or `blob` column, or one longer than 3072 bytes, for MySQL and MariaDB, and `up` failed halfway | `diff` and `EnsureCreated` refuse it |
 | A relation from a table to itself with `ant.Cascade` or `ant.SetNull` failed on SQL Server when `up` ran | Building the schema returns `ErrBadSchema` and names the column. Other databases take it as before |
 | A relation between an integer key and a text key opened, then loaded nothing or failed | `Open` returns `ErrBadSchema` and names both fields |
+| A save dropped the values of an existing child put into a [relation that wasn't loaded](/tracking/changing-relations#load-the-relation-first) | `SaveChanges` returns `ErrNotTracked` and names the fields |
+| `Past`, `Future` and `Today` on an `ant.UnixTime` or `ant.UnixMilli` column matched the wrong rows | They return [`ErrUnsupported`](/queries/conditions#dates) |
+| `Unlink` on a `HasManyThrough` relation deleted the row in the middle, such as the user between a country and a post | The link functions return `ErrReadOnly` |
+
+Relations also follow the filters of a join table's model now. A [soft-deleted join row](/relations/many-to-many#end-a-link-and-keep-its-row) no longer links, and `Link` restores it, where it used to return nil and leave the row deleted.
 
 The rest are additions and fixes:
 

@@ -32,6 +32,19 @@ db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn, ant.WithInterceptor(Timer
 
 For a statement that returns rows, `After` runs once the rows are read and closed, so `o.Err` also holds an error that arrived while reading them: a scan failure, a duplicate key reported by MariaDB's `RETURNING` or SQL Server's `OUTPUT`, or a failure on a later row. `o.Duration` still ends when the database answered, so a slow reader of rows does not count as a slow query. A statement that writes without returning rows gets `After` when it finishes.
 
+`o.Rows()` says how many rows the statement changed, or how many were read from it. Its second result is false when the number isn't known, as for `BEGIN` or a statement that failed:
+
+```go
+type LargeReads struct{ Timer }
+
+func (LargeReads) After(ctx context.Context, s *ant.Statement, o ant.Outcome) {
+	// spot-next-line
+	if rows, ok := o.Rows(); ok && rows > 10_000 {
+		slog.WarnContext(ctx, "large result", "table", s.Table, "rows", rows)
+	}
+}
+```
+
 The schema reads of `EnsureCreated` are not intercepted. Its DDL is.
 
 ## Transaction boundaries

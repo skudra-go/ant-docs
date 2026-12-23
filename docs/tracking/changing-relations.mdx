@@ -52,6 +52,23 @@ err := session.SaveChanges(ctx)
 
 Children decoded from a request body and put in place of a loaded relation, as in `alice.Posts = input.Posts`, leave out what the body didn't hold. A required foreign key at its zero value names no row, so the save sets it from the parent whose slice holds the child, rather than writing `0`, and a zero `UpdatedAt` is stamped. A nullable key left empty is `NULL`, which can mean no parent, so set it, or copy the loaded child's fields, to keep the child linked.
 
+### Load the relation first
+
+A save writes only the foreign key of an existing child that wasn't loaded, so its other values would be lost. `SaveChanges` checks for that, and returns `ant.ErrNotTracked` instead:
+
+```go
+user, err := session.Users.Find(ctx, id) // no Include
+
+user.Posts = []Post{{ID: 7, Title: "Edited"}}
+
+// spot-next-line
+err = session.SaveChanges(ctx)
+// ant.ErrNotTracked: Post 7 was put into a relation without being loaded,
+// so its Title would not be saved; load the relation with Include first, ...
+```
+
+A child with only its key, or a copy that matches its row, is linked to the parent as it is. A zero value counts as not given.
+
 ## Remove a child
 
 Removal depends on the foreign key. `Post.UserID` is required, so a removed post is deleted.

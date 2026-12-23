@@ -366,7 +366,7 @@ users, err := db.Users.
 
 ```sql title="Runs"
 SELECT "users"."id", ... FROM "users"
-SELECT "posts"."id", ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, $3)
+SELECT "posts"."id", ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 ```
 
 - `&Users.Posts` is a typed field pointer, so `Include(&Users.Name)` won't build.

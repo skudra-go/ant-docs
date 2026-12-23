@@ -138,6 +138,8 @@ go run ./cmd/migrate baseline 0001
 Recorded 0001_baseline as applied, without running it.
 ```
 
+If you forget, `up` stops before it runs anything: it finds the first migration's tables with no history, and tells you to run `baseline`.
+
 A new database skips this step and runs `up`. From here on, `diff` and `up` work as in any project. With no version, `baseline` records only when one migration is left to record, and otherwise refuses and names the version to give.
 
 ```bash

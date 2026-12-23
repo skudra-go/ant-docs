@@ -43,7 +43,7 @@ var (
 
 countries, err := db.Countries.Include(&Countries.Articles).All(ctx)
 // SELECT ... FROM "countries"
-// SELECT "country_id", "id" FROM "members" WHERE "country_id" IN ($1)
+// SELECT "members"."country_id", "members"."id" FROM "members" WHERE "members"."country_id" IN ($1)
 // SELECT ... FROM "articles" WHERE "articles"."member_id" IN ($1)
 ```
 

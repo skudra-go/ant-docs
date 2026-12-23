@@ -201,7 +201,7 @@ users, err := db.Users.
 
 ## Dates
 
-`Past`, `Future` and `Today` compare with the database's clock, not the app server's.
+`Past`, `Future` and `Today` compare with the database's clock, not the app server's. SQLite runs inside your program, so there it's the same clock.
 
 ```go
 users, err := db.Users.Where(ant.Past(&Users.CreatedAt)).All(ctx)
@@ -213,11 +213,9 @@ users, err = db.Users.Where(ant.Today(&Users.CreatedAt)).All(ctx)
 
 To compare with a time of your own, use the orderings: `ant.Gt(&Users.CreatedAt, time.Now().Add(-24*time.Hour))`. `ant.DatePart(&Users.CreatedAt, "year")` reads part of a date as an [expression](/queries/expressions). `Today` and `DatePart` return `ant.ErrUnsupported` on SQLite and SQL Server, and `DatePart` also on MySQL and MariaDB.
 
-:::note[Run the database in UTC]
+`Past` and `Future` compare in UTC on MySQL, MariaDB, SQL Server and SQLite, whatever the server's time zone. `Today` uses the server's own date.
 
-`Past` and `Future` use the database's current time. On SQLite and SQL Server, where columns keep no time zone, ant stores times in UTC, so those servers should run in UTC too. See [databases](/reference/databases).
-
-:::
+An `ant.UnixTime` or `ant.UnixMilli` column is a number to the database, so all three return `ant.ErrUnsupported` on it. Compare it with a value of its type: `ant.Lt(&Events.At, ant.UnixTime{Time: cutoff})`.
 
 ## Reuse conditions
 

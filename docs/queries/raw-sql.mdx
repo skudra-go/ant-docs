@@ -80,7 +80,7 @@ Outside `IN`, a slice is one array value, as in `age = ANY($1)`. That includes a
 
 ### Quotes and backslashes in the text {#string-escapes}
 
-ant reads your SQL to find the `?` marks and `@name` arguments, and skips the ones inside a string. A backslash escapes the next character in the strings where the database treats it that way: any `'...'` or `"..."` string on MySQL and MariaDB, and `E'...'` on PostgreSQL. SQLite and SQL Server use only the doubled quote.
+ant reads your SQL to find the `?` marks and `@name` arguments, and skips the ones inside a string, a comment or a quoted name: `"name"` everywhere, `` `name` `` on MySQL, MariaDB and SQLite, and `[name]` on SQL Server and SQLite. A backslash escapes the next character in the strings where the database treats it that way: any `'...'` or `"..."` string on MySQL and MariaDB, and `E'...'` on PostgreSQL. SQLite and SQL Server use only the doubled quote.
 
 ```go
 users, err := ant.Raw[User](db, `SELECT * FROM users WHERE bio = 'it\'s' AND age = @age`, sql.Named("age", 30)).All(ctx)

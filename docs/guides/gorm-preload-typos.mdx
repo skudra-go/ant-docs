@@ -68,7 +68,7 @@ users, err := db.Users.
 	Include(&Users.Posts).
 	All(ctx)
 // SELECT ... FROM "users"
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, $3)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 ```
 
 ```go compile-fail
