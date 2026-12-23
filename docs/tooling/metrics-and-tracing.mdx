@@ -83,6 +83,7 @@ func main() {
 | `db.system`, `db.system.name` | The database, such as `postgresql` and `microsoft.sql_server` |
 | `db.operation.name` | The operation in upper case, such as `SELECT`. Left out for `db.query` |
 | `db.collection.name` | The statement's table. Left out for joins, CTEs, raw SQL and transaction controls, which name no one table |
+| `db.response.returned_rows` | How many rows a `SELECT` returned |
 | `db.namespace` | The database name, only when you set it with `otel.WithNamespace("shop")` |
 | Status | Error when the statement fails, or when an error arrives while its rows are read, with a value-free description such as `database error: SQLSTATE 23505 (conflict)`, since a database's own message can quote a value. `otel.WithErrorValues()` records the driver's full text instead |
 

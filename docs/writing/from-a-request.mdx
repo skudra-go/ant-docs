@@ -74,7 +74,7 @@ err = db.Posts.Insert(ctx, &decoded)
 
 ## Update from a request
 
-Decoding into a tracked entity writes over what was loaded. `"Posts": []` empties a loaded relation, and `SaveChanges` [deletes those posts](/tracking/changing-relations#remove-a-child). Decode into an input struct here too, and copy what it holds:
+Decoding into a tracked entity writes over what was loaded. `"Posts": []` empties a loaded relation, and `SaveChanges` [deletes those posts](/tracking/changing-relations#remove-a-child). A child in the body that holds only the ID of another user's post moves that post here. Decode into an input struct here too, and copy what it holds:
 
 ```go
 import "encoding/json"

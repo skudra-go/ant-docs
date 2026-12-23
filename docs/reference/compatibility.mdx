@@ -37,7 +37,37 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.9.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0 and v0.8.0.
+The latest release is v0.10.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0 and v0.9.0.
+
+### v0.10.0
+
+No name changed or went away. What failed later, or lost data without a word, is refused up front:
+
+| Before | Now |
+| --- | --- |
+| `migrate up` ran the first migration on a database that already had its tables and no history | It refuses, and says to run [`baseline`](/migrations/adopting) instead |
+| For MySQL and MariaDB, `diff` wrote a key the server can't hold, such as one on a `text` column or, on MySQL, one longer than 3072 bytes, and `up` failed halfway | `diff` and `EnsureCreated` refuse it |
+| A relation from a table to itself with `ant.Cascade` or `ant.SetNull` failed on SQL Server when `up` ran, and so did a many-to-many relation between a table and itself | Building the schema returns `ErrBadSchema`. For the many-to-many, make the join table a model, which can say which key doesn't cascade. Other databases take both as before |
+| A relation between an integer key and a text key opened, then loaded nothing or failed | `Open` returns `ErrBadSchema` and names both fields |
+| A save dropped the values of an existing child put into a [relation that wasn't loaded](/tracking/changing-relations#load-the-relation-first) | `SaveChanges` returns `ErrNotTracked` and names the fields |
+| `Past`, `Future` and `Today` on an `ant.UnixTime` or `ant.UnixMilli` column matched the wrong rows | They return [`ErrUnsupported`](/queries/conditions#dates) |
+| `Unlink` on a `HasManyThrough` relation deleted the row in the middle, such as the user between a country and a post | The link functions return `ErrReadOnly` |
+
+Relations also follow the filters of a join table's model now. A [soft-deleted join row](/relations/many-to-many#end-a-link-and-keep-its-row) no longer links, and `Link` restores it, where it used to return nil and leave the row deleted.
+
+Three smaller things to check when you upgrade:
+
+- Tests that match SQL text, with sqlmock for example, see `= ANY($1)` where `Include` wrote `IN (...)` for integer and text keys on PostgreSQL.
+- On PostgreSQL and SQLite, `SaveChanges` can write several changed rows in one statement. If a column is unique in the database and the model doesn't say so, a save that moves values between rows can be refused. Declare the index on the model.
+- `ant.Outcome{d, err}` needs field names now: `ant.Outcome{Duration: d, Err: err}`.
+
+The rest are additions and fixes:
+
+- Importing `pgxext` makes [reads on PostgreSQL run on pgx itself](/reference/databases#faster-reads-on-postgresql), with the same results.
+- An interceptor's `Outcome.Rows` says how many rows a statement wrote or read.
+- `netip.Addr` and `netip.Prefix` fields work on all five databases, and `GO` lines in a SQL Server migration run as its own tools run them.
+- `Include` with a limit and no order keeps rows in key order, where the database used to choose.
+- The change tracker, `FirstOrCreate` on MySQL and MariaDB, and raw SQL with names in backticks or brackets got data integrity fixes.
 
 ### v0.9.0
 

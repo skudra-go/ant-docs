@@ -25,13 +25,13 @@ What still gets past ant is written down too, in [mistakes ant catches](/mistake
 
 ## Is it fast?
 
-Reading or writing one row costs about the same in every library, because the trip to the database takes most of the time. Large reads are where libraries differ. With `NoTracking`, ant read 1000 rows faster than GORM, Bun and ent, and 13% slower than hand-written `database/sql`.
+Reading or writing one row costs about the same in every library, because the trip to the database takes most of the time. Large reads are where libraries differ: ant read 1000 rows faster than GORM, Bun and ent in all five runs, even while tracking changes. With `NoTracking` and [`pgxext`](/reference/databases#faster-reads-on-postgresql) it took 23% less time than hand-written `database/sql`, and 18% more than plain SQL on pgx.
 
 [Benchmarks](/reference/benchmarks) has the full tables, including the rows where ant loses, and [`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare) runs them on your machine.
 
 ## Will it last?
 
-ant went from v0.1.0 to v0.9.0 in twelve releases over its first seven weeks, with code from more than 30 people. Issues opened by its users are usually closed within a few days, with a median under two.
+ant went from v0.1.0 to v0.10.0 in thirteen releases over its first seven weeks, with code from more than 30 people. Issues opened by its users are usually closed within a few days, with a median under two.
 
 Moving fast usually means breaking things, so the part most code touches is frozen. From v0.9.0 the [core query API](/reference/compatibility#before-10) only grows, and a test in ant fails if any of its 134 declarations disappears. The rest can still change before 1.0, and [every breaking change so far](/reference/compatibility#breaking-changes-so-far) is listed with the old code beside the new.
 

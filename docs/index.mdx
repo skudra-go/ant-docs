@@ -14,6 +14,7 @@ import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import FeatureCard, {FeatureGrid, ProjectCard} from '@site/src/components/FeatureCard';
 import {VideoCard} from '@site/src/components/Video';
+import SpeedChart from '@site/src/components/SpeedChart';
 
 <Hero />
 
@@ -58,7 +59,7 @@ adults, err := session.Users.
 	Include(&Users.Posts).         // one query for all the posts
 	All(ctx)
 // SELECT ... FROM "users" WHERE "users"."age" > $1
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, ...)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 
 adults[0].Age++
 
@@ -185,7 +186,13 @@ When each library hears about a mistake in that query:
 
 Some mistakes compile in ant too, such as a column of another model. [Mistakes ant catches](/mistakes-ant-catches) lists them, with the step that finds each. [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc) says when another library is the better pick.
 
-Single-row queries cost about the same in every library. Change tracking makes large reads slower, so the context `Open` returns doesn't track, and `NoTracking` turns it off for a read-only query on a session. [Benchmarks](/reference/benchmarks) has the numbers.
+## Speed
+
+Single-row queries cost about the same in every library, so large reads are where they differ. Tracking costs about 12% there, and ant is still faster than GORM, Bun and ent with it on. With `NoTracking` and [`pgxext`](/reference/databases#faster-reads-on-postgresql), large reads beat hand-written `database/sql`.
+
+<SpeedChart />
+
+[Benchmarks](/reference/benchmarks) has every operation, memory, and the rows where ant loses.
 
 ## Sound familiar?
 

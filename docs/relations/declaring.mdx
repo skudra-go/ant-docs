@@ -37,7 +37,7 @@ The foreign key is the owner's name plus `ID`: `Pet.PersonID` joins to `Person.I
 ```go
 users, err := db.Users.Include(&Users.Posts).All(ctx)
 // SELECT ... FROM "users"
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, $3)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 ```
 
 ## Name the foreign key
@@ -80,6 +80,8 @@ var (
 | `b.HasOne(&Users.Passport)` | one-to-one, key on the other side |
 | `b.BelongsTo(&Posts.User)` | many-to-one, key on this side |
 | `b.ManyToMany(&Users.Roles)` | [through a join table](/relations/many-to-many) |
+
+The two columns of a relation need types that compare: `Open` returns `ant.ErrBadSchema` for an integer key and a text foreign key, and names both fields.
 
 A relation that nothing connects returns `ant.ErrNoForeignKey` when the context opens, and from every use of it. A relation a model inherits from one it embeds, such as `User.Posts` in a model that embeds `User`, is found through the key its own model's name gives, `Post.UserID`.
 

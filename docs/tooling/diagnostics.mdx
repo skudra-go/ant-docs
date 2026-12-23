@@ -123,7 +123,7 @@ WARN ant: statement ran over 10 times, which looks like N+1: consider Include ki
 ```go
 users, err := db.Users.Include(&Users.Posts).All(ctx)
 // SELECT ... FROM "users"
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, ...)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 ```
 
 <Tests path="developer_tooling/diagnostics_test.go" />

@@ -17,7 +17,7 @@ logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
 db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn, ant.WithLogger(logger))
 ```
 
-Each line carries the SQL, the duration and the number of arguments. Statements log at debug, slow ones at warning, and failures at error. A transaction logs its `BEGIN` and its `COMMIT` or `ROLLBACK` as statements of their own.
+Each line carries the SQL, the duration, the number of arguments, and `rows`, how many rows the statement changed or read, where that is known. Statements log at debug, slow ones at warning, and failures at error. A transaction logs its `BEGIN` and its `COMMIT` or `ROLLBACK` as statements of their own.
 
 ## Errors without values {#errors-without-values}
 

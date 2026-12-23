@@ -159,9 +159,9 @@ const config = {
       // A new id per release, so a reader who closed the last bar sees this one.
       // Its colours are in src/css/custom.css, so it follows dark mode.
       announcementBar: {
-        id: 'release-v0-9-0',
+        id: 'release-v0-10-0',
         content:
-          'ant <b>v0.9.0</b> is out: typed queries <a href="/queries/json">inside JSON columns</a>, tests that <a href="/tooling/diagnostics">fail on N+1 reads</a>, and a core API that only grows. <a href="https://github.com/skudra-go/ant/releases/tag/v0.9.0">What changed</a>',
+          'ant <b>v0.10.0</b> is out: large PostgreSQL reads can <a href="/reference/benchmarks">beat hand-written database/sql</a>. <a href="https://github.com/skudra-go/ant/releases/tag/v0.10.0">What changed</a>',
         isCloseable: true,
       },
       colorMode: {

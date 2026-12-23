@@ -14,6 +14,7 @@ const title = 'ant: a typed Go ORM with compile-checked queries';
 // What a reader checks before believing the two lines above it: short facts, each a
 // link to its evidence.
 const facts = [
+  {to: '/reference/benchmarks', text: 'Faster than GORM, Bun and ent on large reads'},
   {
     to: '/reference/compatibility#how-ant-is-tested',
     text: 'One test suite on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server',

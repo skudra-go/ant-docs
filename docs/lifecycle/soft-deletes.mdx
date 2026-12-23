@@ -96,6 +96,10 @@ An `Upsert` whose conflict hits a soft-deleted row leaves it deleted. The defaul
 
 `Merge` carries the model's filters, including the soft delete, into its matched clauses, and its `Delete` is a soft delete for a model with `DeletedAt`. See [upsert and merge](/writing/upsert-and-merge).
 
+## Join tables {#join-tables}
+
+A soft-deleted join row is no link: a [many-to-many](/relations/many-to-many#end-a-link-and-keep-its-row) or through relation doesn't load, count or match across it. Linking the pair again restores the row.
+
 ## Empty the trash
 
 `Prune` removes matching rows for good, marked or not, in batches of 1,000, so no single transaction runs long. This purges rows deleted more than 30 days ago:

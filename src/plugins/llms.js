@@ -33,6 +33,7 @@ const widgets = new Set([
   'QueryLog',
   'SaveDemo',
   'Showcase',
+  'SpeedChart',
   'StarBox',
   'TryIt',
   'TwoPaths',

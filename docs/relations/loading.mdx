@@ -16,7 +16,7 @@ users, err := db.Users.
 	Include(&Users.Posts).
 	All(ctx)
 // SELECT ... FROM "users" ORDER BY "users"."name"
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, $3)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 
 fmt.Println(users[0].Posts[0].Title)
 
@@ -25,7 +25,7 @@ posts, err := db.Posts.
 	IncludeOne(&Posts.User).
 	All(ctx)
 // SELECT ... FROM "posts"
-// SELECT ... FROM "users" WHERE "users"."id" IN ($1, $2)
+// SELECT ... FROM "users" WHERE "users"."id" = ANY($1)
 
 fmt.Println(posts[0].User.Name)
 ```
@@ -63,7 +63,7 @@ users, err := db.Users.
 	// spot-end
 	All(ctx)
 // SELECT ... FROM "posts"
-// WHERE "posts"."published" = $1 AND "posts"."user_id" IN ($2, ...)
+// WHERE "posts"."published" = $1 AND "posts"."user_id" = ANY($2)
 // ORDER BY "posts"."created_at" DESC
 ```
 
@@ -81,7 +81,7 @@ users, err := db.Users.
 	All(ctx)
 // SELECT * FROM (
 //   SELECT ..., ROW_NUMBER() OVER (PARTITION BY "posts"."user_id" ORDER BY "posts"."created_at" DESC) AS "ant_row"
-//   FROM "posts" WHERE "posts"."user_id" IN ($1, ...)
+//   FROM "posts" WHERE "posts"."user_id" = ANY($1)
 // ) AS "ant_partition"
 // WHERE "ant_partition"."ant_row" > $2 AND "ant_partition"."ant_row" <= $3
 // ORDER BY "ant_partition"."ant_row"
@@ -99,7 +99,7 @@ users, err := db.Users.
 	}).
 	// spot-end
 	All(ctx)
-// SELECT "posts"."title", "posts"."user_id" FROM "posts" WHERE "posts"."user_id" IN ($1, ...)
+// SELECT "posts"."title", "posts"."user_id" FROM "posts" WHERE "posts"."user_id" = ANY($1)
 ```
 
 `IncludeOne` takes a shape too. A filter that excludes the parent leaves the field `nil`.
@@ -136,8 +136,8 @@ users, err := db.Users.
 	// spot-end
 	All(ctx)
 // SELECT ... FROM "users"
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, ...)
-// SELECT ... FROM "comments" WHERE "comments"."post_id" IN ($1, $2, ...)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
+// SELECT ... FROM "comments" WHERE "comments"."post_id" = ANY($1)
 ```
 
 ## Load a parent in the same statement
@@ -231,7 +231,7 @@ users, err := db.Users.OrderBy(&Users.Name).All(ctx)
 err = db.Users.Load(ctx, &Users.Posts, users...)
 err = db.Posts.LoadOne(ctx, &Posts.User, post)
 // spot-end
-// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2)
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 // SELECT ... FROM "users" WHERE "users"."id" IN ($1)
 ```
 

@@ -29,7 +29,7 @@ The column depends on the database. PostgreSQL has the most types, so it comes f
 | `net.IP`, `netip.Addr` | `inet` | `varchar(45)` | `text` | `nvarchar(45)` |
 | `netip.Prefix` | `cidr` | `varchar(49)` | `text` | `nvarchar(49)` |
 
-Only pgx reads and writes a `netip.Addr` or `netip.Prefix` itself. On the other databases `ant.Open` returns `ant.ErrNoColumnType` for one, so use `net.IP` there, or a type with `driver.Valuer` and `sql.Scanner`.
+pgx reads and writes a `netip.Addr` or `netip.Prefix` itself. On the other databases ant stores it as its text.
 
 Only PostgreSQL has arrays:
 

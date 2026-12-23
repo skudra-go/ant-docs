@@ -117,7 +117,7 @@ To update a row that exists instead of returning it, use an [upsert](/writing/up
 
 ## Copy a row
 
-`ant.Clone` copies an entity with its key and relations cleared, ready to insert as a new row.
+`ant.Clone` copies an entity, ready to insert as a new row. It clears the relations, a key that ant or the database generates, the version and the timestamps. A key you set yourself, such as a country code, stays, so change it before the insert.
 
 ```go
 // spot-next-line

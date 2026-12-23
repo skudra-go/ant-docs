@@ -58,8 +58,9 @@ var Persons = ant.Fields[Person]()
 // spot-next-line
 students, err := db.Students.Include(&Students.Courses).All(ctx)
 // SELECT "students"."id", "students"."name" FROM "students"
-// SELECT "student_id", "course_id" FROM "enrollments" WHERE "student_id" IN ($1)
-// SELECT "courses"."id", "courses"."title" FROM "courses" WHERE "courses"."id" IN ($1)
+// SELECT "enrollments"."student_id", "enrollments"."course_id" FROM "enrollments"
+//   WHERE "enrollments"."student_id" = ANY($1)
+// SELECT "courses"."id", "courses"."title" FROM "courses" WHERE "courses"."id" = ANY($1)
 ```
 
 ```go
@@ -168,5 +169,37 @@ type SchoolDB struct {
 ```
 
 `Link` fills what an insert of `Enrollment` fills, the `ID` and both timestamps, so their `NOT NULL` columns don't fail it. Migrations give the pair a unique key besides the `ID`, so a repeated `Link` adds no second row. Read and set `Grade` through `db.Enrollments`, as for any model.
+
+### End a link and keep its row
+
+A join model's [global filters](/lifecycle/global-filters) and [soft delete](/lifecycle/soft-deletes) decide which of its rows are links. Give `Enrollment` a `DeletedAt` to keep the history of who was enrolled:
+
+```go
+type Enrollment struct {
+	ant.Base
+	StudentID int64
+	CourseID  int64
+	Grade     *string
+	// spot-next-line
+	DeletedAt ant.DeletedAt
+}
+
+var Enrollments = ant.Fields[Enrollment]()
+```
+
+```go
+// spot-start
+_, err := db.Enrollments.Where(
+	ant.Eq(&Enrollments.StudentID, ann.ID),
+	ant.Eq(&Enrollments.CourseID, math.ID),
+).Delete(ctx) // Include, Has, JoinMany and CountRelated no longer see math
+
+err = ant.Link(ctx, db, ann, &Students.Courses, math) // the same row is back, with its grade
+// spot-end
+```
+
+- `Link`, `SyncLinks`, `Toggle` and a tracked slice restore a pair that was soft-deleted, since the unique key leaves no room for a second row.
+- `Unlink` still deletes the row for good. Delete through `db.Enrollments`, as above, to keep it.
+- A pair that another filter hides, such as a tenant's, returns `ant.ErrConcurrency`, and nothing is linked.
 
 <Tests path="relations" />
