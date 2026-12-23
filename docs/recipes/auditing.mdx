@@ -36,11 +36,17 @@ var logger *slog.Logger
 | A record that can't disagree with the data | A row in the same `Tx` |
 | A reaction after the commit | `Observer` |
 | Delivery that survives a crash | An outbox row and a worker |
-| Bulk writes and raw SQL too | `Interceptor`, or a database trigger |
+| Upserts, `DeleteByID`, bulk writes and raw SQL too | `Interceptor`, or a database trigger |
 
 ## Log what changed, field by field
 
-A [`SaveInterceptor`](/tooling/interceptors#watching-saves) sees every save before it writes, as whole entities with the names of the fields that changed. It runs for `SaveChanges` and for single-entity writes such as `Insert`. An error cancels the save.
+A [`SaveInterceptor`](/tooling/interceptors#watching-saves) sees every save before it writes, as whole entities with the names of the fields that changed. It runs for `SaveChanges`, `Insert`, `InsertOnly` and a `FirstOrCreate` that inserts. An error cancels the save.
+
+:::warning[Some writes skip it]
+
+`Upsert`, `DeleteByID`, bulk writes and raw SQL reach neither a `SaveInterceptor` nor an [observer](/lifecycle/hooks-and-observers#observers). To have a delete in the log, load the row in a [session](/tracking/sessions), call `ant.Remove` and `SaveChanges`. For the others, [record the statement](#record-every-statement).
+
+:::
 
 ```go
 type AuditTrail struct {
@@ -120,7 +126,7 @@ A hook's `ctx` is bound to the write's transaction, so a hook can write the audi
 
 ## React after the commit
 
-An [observer](/lifecycle/hooks-and-observers#observers) runs after the commit, never for a rollback or failed commit. It runs in your process, so a crash loses it.
+An [observer](/lifecycle/hooks-and-observers#observers) runs after the commit, never for a rollback or failed commit. It sees the same writes as a `SaveInterceptor`. It runs in your process, so a crash loses it.
 
 For anything that must not be lost, write an outbox row in the transaction, as the [ledger example](https://github.com/skudra-go/ant-examples/tree/main/examples/ledger) does, and let a worker send it.
 
@@ -128,6 +134,6 @@ For anything that must not be lost, write an outbox row in the transaction, as t
 
 An [`Interceptor`](/tooling/interceptors) sees every statement, including bulk writes and raw SQL, as SQL rather than entities.
 
-Bulk `Update` and `Delete`, `InsertMany` and `Raw` don't run hooks or a `SaveInterceptor`, since they load no entity. Only a database trigger sees everything, including someone typing into `psql`.
+It is the one to use for `Upsert`, `DeleteByID`, bulk `Update` and `Delete`, `InsertMany` and `Raw`, which a `SaveInterceptor` and an observer don't see. Only a database trigger sees everything, including someone typing into `psql`.
 
 For a whole audit service, see the [audit example](https://github.com/skudra-go/ant-examples/tree/main/examples/audit).

@@ -113,7 +113,7 @@ func (ReadOnly) After(context.Context, *ant.Statement, ant.Outcome) {}
 
 ## Watch saves {#watching-saves}
 
-An interceptor that also has a `SavingChanges` method is an `ant.SaveInterceptor`. It sees each `SaveChanges` before anything is written, as whole entities and field names. An error cancels the save. A single-entity `Insert` is reported too, as one change in state `Added`. Bulk `Update` and `Delete`, `InsertMany` and raw SQL are not; the plain interceptor methods see those statements.
+An interceptor that also has a `SavingChanges` method is an `ant.SaveInterceptor`. It sees each `SaveChanges` before anything is written, as whole entities and field names. An error cancels the save. `Insert`, `InsertOnly` and a `FirstOrCreate` that inserts are reported too, as changes in state `Added`. `Upsert`, `DeleteByID`, bulk `Update` and `Delete`, `InsertMany` and raw SQL are not; the plain interceptor methods see those statements.
 
 ```go
 type Audit struct {
