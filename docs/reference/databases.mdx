@@ -346,13 +346,13 @@ The column `diff`, `EnsureCreated` and `SchemaOf` give a Go type, on each databa
 | `[]byte` | `bytea` | `longblob` | `blob` | `varbinary(max)` |
 | `ant.JSON[T]` | `jsonb` | `json` | `text` | `nvarchar(max)` |
 
-A string with no length is `varchar(255)` or `nvarchar(255)` on MySQL, MariaDB and SQL Server, because MySQL can't index `text` without a prefix and SQL Server can't make `nvarchar(max)` a key. Give the field a length or a type for more. A `uuid.UUID` is `char(36)` on SQL Server and not `uniqueidentifier`, whose bytes the driver reads in another order. A `time.Time` is `datetime(6)` on MySQL and MariaDB, which keeps microseconds.
+A string with no length is `varchar(255)` or `nvarchar(255)` on MySQL, MariaDB and SQL Server, because MySQL can't index `text` without a prefix and SQL Server can't make `nvarchar(max)` a key. Give the field a length or a type for more. A `uuid.UUID` is `char(36)` on SQL Server too; a `uniqueidentifier` column [works as well](/models/keys#uuid-columns-outside-postgresql). A `time.Time` is `datetime(6)` on MySQL and MariaDB, which keeps microseconds.
 
 ## Types
 
 `postgres.Array`, `postgres.JSONSet`, `postgres.Vector` and the rest of `dialect/postgres` need PostgreSQL. A `postgres.Array` holds plain values, so reading an array with a `NULL` element is an error, not the text `NULL`, `false` or zero. `Collate` quotes its name, which SQL Server doesn't accept.
 
-A `uuid.UUID` is sent as its text, so outside PostgreSQL its column must take text, such as `char(36)`. On SQL Server a `uniqueidentifier` reads back in another byte order, so the key read from a row isn't the one written: see [UUID columns outside PostgreSQL](/models/keys#uuid-columns-outside-postgresql).
+A `uuid.UUID` is sent as its text, so outside PostgreSQL its column must take text, such as `char(36)`, or be a `uniqueidentifier` on SQL Server, which ant has read in the right byte order since v0.9.0: see [UUID columns outside PostgreSQL](/models/keys#uuid-columns-outside-postgresql).
 
 ## Migrations
 

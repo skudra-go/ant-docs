@@ -40,7 +40,7 @@ Only PostgreSQL has arrays:
 
 On the other databases a slice has no column type, and `diff` stops and names the field: store it as `ant.JSON[[]string]`, or set the type.
 
-A `string` with no length is `varchar(255)` on MySQL and MariaDB, where `text` can't be indexed without a prefix, and `nvarchar(255)` on SQL Server, where `nvarchar(max)` can't be a key. For more, give the field a length or a type, as `b.Column(&Posts.Body).Type("longtext")`. A `uuid.UUID` is `char(36)` on SQL Server, because its `uniqueidentifier` reads back in another byte order. SQLite's `integer` is a signed 64-bit value, and its driver refuses a `uint64` above that on write.
+A `string` with no length is `varchar(255)` on MySQL and MariaDB, where `text` can't be indexed without a prefix, and `nvarchar(255)` on SQL Server, where `nvarchar(max)` can't be a key. For more, give the field a length or a type, as `b.Column(&Posts.Body).Type("longtext")`. A `uuid.UUID` is `char(36)` on SQL Server; for a `uniqueidentifier`, which [works too](/models/keys#uuid-columns-outside-postgresql), give the field that type. SQLite's `integer` is a signed 64-bit value, and its driver refuses a `uint64` above that on write.
 
 A slice that is a `driver.Valuer` or an `sql.Scanner` says itself how it is stored, so it isn't taken for an array. A slice of slices or of maps has no column type, and needs `.Type(...)`.
 
