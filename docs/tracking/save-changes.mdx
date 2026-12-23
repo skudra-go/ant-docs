@@ -4,7 +4,7 @@ sidebar_label: SaveChanges
 description: "Change tracking in Go: edit what you loaded, and SaveChanges writes only the columns that differ, in one transaction, and reports conflicts."
 ---
 
-A [session](/tracking/sessions) snapshots each entity it loads. `SaveChanges` compares every tracked entity with its snapshot and writes the differences: one `UPDATE` per changed entity, with only the changed columns, plus any inserts and deletes. [Zero values, lost updates and the price of a snapshot](/blog/zero-values-and-change-tracking) measures what the snapshot costs.
+A [session](/tracking/sessions) snapshots each entity it loads. `SaveChanges` compares every tracked entity with its snapshot and writes the differences: an `UPDATE` with only the changed columns, plus any inserts and deletes. [Zero values, lost updates and the price of a snapshot](/blog/zero-values-and-change-tracking) measures what the snapshot costs.
 
 {/*
 ```go
@@ -85,9 +85,9 @@ err = session.SaveChanges(ctx)
 // VALUES ($1, $2, $3, $4, $5, $6), ($7, $8, $9, $10, $11, $12) RETURNING "id"
 ```
 
-## What is tracked
+### Many changed rows share an UPDATE {#shared-updates}
 
-On a session, `All`, `First`, `Single` and `Find` track their results, and so do `Insert` and the rows an `Include` loads. `All` returns pointers, so changes in a `range` count.
+On PostgreSQL and SQLite, rows of one model whose same columns changed go out together, up to 200 in a statement, so a save of 500 rows is a few round trips and not 500:
 
 ```go
 users, err := session.Users.All(ctx)
@@ -99,7 +99,16 @@ for _, user := range users {
 
 err = session.SaveChanges(ctx)
 // spot-end
+// UPDATE "users" SET "age" = "ant_rows"."ant_1", "updated_at" = "ant_rows"."ant_2"
+// FROM (VALUES (...), ($1, $2, $3), ($4, $5, $6), ($7, $8, $9)) AS "ant_rows" ("ant_0", "ant_1", "ant_2")
+// WHERE "users"."id" = "ant_rows"."ant_0"
 ```
+
+A row still gets an `UPDATE` of its own when its model has a [version](/lifecycle/optimistic-concurrency), an update hook or `Validate`, when a column the model declares unique changed, and on MySQL, MariaDB and SQL Server. To give every row the same value, a [bulk `Update`](/writing/update-and-delete#update) is one statement on every database and loads nothing.
+
+## What is tracked
+
+On a session, `All`, `First`, `Single` and `Find` track their results, and so do `Insert` and the rows an `Include` loads. `All` returns pointers, so [changes in a `range`](#shared-updates) count.
 
 These aren't tracked, so changing them saves nothing:
 
