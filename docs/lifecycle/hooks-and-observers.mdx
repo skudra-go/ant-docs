@@ -109,7 +109,7 @@ A query with another context, such as `context.Background()`, runs outside the t
 
 ## What runs no hooks
 
-Bulk `Update` and `Delete`, `InsertMany`, `UpdateMany`, `Merge` and `Raw` run no hooks, since they load no entity. A save with nothing to save runs none either.
+`DeleteByID`, bulk `Update` and `Delete`, `InsertMany`, `UpdateMany`, `Merge` and `Raw` run no hooks, since they load no entity. To run `BeforeDelete` and `AfterDelete`, load the row in a [session](/tracking/sessions), call `ant.Remove` and `SaveChanges`. A save with nothing to save runs none either.
 
 `ant.WithoutHooks` skips hooks for one call:
 
@@ -211,6 +211,7 @@ err := ant.Observe(db, ant.Observer[Member]{
 
 ### Limits
 
+- Observers run for `SaveChanges`, `Insert`, `InsertOnly` and a `FirstOrCreate` that inserts. `Upsert`, `DeleteByID`, bulk writes and raw SQL call none, though `Upsert` runs the model's insert hooks.
 - An observer runs in your process. If the process crashes between the commit and the call, it never runs. For anything that must not be lost, write an outbox row in the same transaction.
 - A transaction from `UseTx` ends where ant cannot see it, so ant queues no observers for it and they never run. Writes in it are kept at once.
 

@@ -210,7 +210,7 @@ err = db.Users.Reload(ctx, user)
 
 :::note[Bulk writes skip the model layer]
 
-`Update` and `Delete` run no hooks and no `SaveInterceptor`, because they load no entities, and a bulk update doesn't touch tracked structs. They do apply [global filters](/lifecycle/global-filters), field rules, timestamps and the version.
+`Update` and `Delete` run no hooks, no `SaveInterceptor` and no observers, because they load no entities, and a bulk update doesn't touch tracked structs. They do apply [global filters](/lifecycle/global-filters), field rules, timestamps and the version.
 
 :::
 
