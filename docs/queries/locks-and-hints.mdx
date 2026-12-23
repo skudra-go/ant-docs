@@ -73,7 +73,7 @@ err := ant.Session(db).Tx(ctx, func(tx *AppDB) error {
 
 When no row is free, `First` returns `ant.ErrNotFound`.
 
-PostgreSQL and MySQL have all four locks. MariaDB has `ForUpdate`, `NoWait` and `SkipLocked` on InnoDB from 10.6, but no `ForShare`.
+PostgreSQL and MySQL have all four locks. So does MariaDB, with `SkipLocked` on InnoDB from 10.6, and `ForShare` is written as `LOCK IN SHARE MODE` there.
 
 ## Add an optimizer hint
 

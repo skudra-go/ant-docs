@@ -30,7 +30,7 @@ func run(m *testing.M) int {
 
 	dsn := os.Getenv("CONDUIT_TEST_DSN")
 	if dsn == "" {
-		dsn = "postgres://conduit:conduit@127.0.0.1:55444/conduit?sslmode=disable"
+		dsn = "postgres://conduit:conduit@127.0.0.1:15444/conduit?sslmode=disable"
 	}
 
 	pool, err := sql.Open("pgx", dsn)

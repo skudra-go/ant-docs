@@ -44,7 +44,7 @@ A small JSON API laid out the way a service grows: models, a migrate command wit
 ```bash
 go run golang.org/x/tools/cmd/gonew@latest github.com/skudra-go/ant-examples/starter example.com/myapp
 cd myapp
-docker compose up -d --wait   # PostgreSQL on 127.0.0.1:55432
+docker compose up -d --wait   # PostgreSQL on 127.0.0.1:15432
 make migrate
 make test
 make run                      # the API on port 8080
@@ -75,7 +75,7 @@ Needs Docker:
 
 ```bash
 cd ant-examples/examples/conduit
-make up      # PostgreSQL on 127.0.0.1:55444
+make up      # PostgreSQL on 127.0.0.1:15444
 make run     # the API on port 8080
 make test
 ```
@@ -175,7 +175,7 @@ Needs Docker:
 
 ```bash
 cd ant-examples/examples/laravel-go
-make up        # PostgreSQL on 127.0.0.1:55443
+make up        # PostgreSQL on 127.0.0.1:15443
 make migrate
 make serve     # the app on port 8000
 ```

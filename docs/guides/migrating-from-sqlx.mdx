@@ -227,7 +227,7 @@ golang-migrate and goose files are plain SQL, and ant doesn't ask you to give th
 
 ## What doesn't map one to one
 
-- `sqlx.In` expands a slice into placeholders and `db.Rebind` rewrites `?` for the database. `ant.In(&Users.ID, ids...)` does both, and `ant.Raw` expands a slice for `IN (?)` too. An empty list matches no rows in both.
+- `sqlx.In` expands a slice into placeholders and `db.Rebind` rewrites `?` for the database. `ant.In(&Users.ID, ids...)` does both, and `ant.Raw` expands a slice for `IN (?)` too. For an empty list `sqlx.In` returns an error, and ant matches no rows.
 - Named queries, `:name` bound from a struct, have no typed counterpart. Use conditions, or `ant.Raw` with `sql.Named` and `@name` placeholders.
 - sqlx reads straight into any struct, and `ant.Raw` does too. Its results are never tracked for `SaveChanges`; load the model with a typed query for that.
 - ant hides no SQL, but it writes it for you. `ToSQLContext` and `Explain` on a query show the statement. With sqlx or `database/sql`, every statement is in your code, nothing runs that you didn't write, and a small service with a handful of queries has less to learn that way. ant pays off as models, relations and update logic grow.

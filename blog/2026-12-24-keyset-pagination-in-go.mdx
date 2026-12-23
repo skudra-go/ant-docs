@@ -1,0 +1,180 @@
+---
+slug: keyset-pagination-in-go
+title: "Keyset pagination in Go: why yours may be as slow as OFFSET"
+description: "Cursor pagination in Go with PostgreSQL, measured on a million rows: the WHERE clause that reads the whole index, the one that doesn't, what changes on MySQL and SQL Server, and three ways to lose rows."
+authors: [borderss]
+tags: [go, tutorial]
+image: /img/blog/keyset.png
+keywords: [keyset pagination golang, cursor pagination go, golang pagination postgres, postgresql offset slow, seek method pagination, row comparison postgresql, infinite scroll go api, pgx pagination, cursor pagination null, gorm cursor pagination]
+---
+
+`OFFSET 900000` makes PostgreSQL read 900,000 rows and throw them away. The usual advice is keyset pagination: remember the last row you showed and ask for the ones after it.
+
+I had that in [ant](https://github.com/skudra-go/ant), the Go ORM I maintain, and its docs said that a page costs the same however deep it is. While writing this post I measured it. On PostgreSQL it was as slow as `OFFSET`.
+
+The rows were right, so no test had noticed. The condition was one an index can't use, and it's the form most people write first.
+
+{/* truncate */}
+
+## The three ways to write it
+
+A list of posts, newest first, with the ID to break ties. The last row of the page before had `created_at` `$1` and ID `$2`:
+
+```sql
+-- 1. spelled out
+WHERE created_at < $1 OR (created_at = $1 AND id < $2)
+ORDER BY created_at DESC, id DESC LIMIT 20
+
+-- 2. as one row
+WHERE (created_at, id) < ($1, $2)
+ORDER BY created_at DESC, id DESC LIMIT 20
+
+-- 3. spelled out, with a bound in front
+WHERE created_at <= $1 AND (created_at < $1 OR id < $2)
+ORDER BY created_at DESC, id DESC LIMIT 20
+```
+
+All three mean the same and return the same rows. I ran them on a table of a million posts with an index on `(created_at DESC, id DESC)`:
+
+| Rows before the page | `OFFSET` | 1. `OR` | 2. Row | 3. Bound |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 2.6 ms | 2.7 ms | 0.9 ms | 1.0 ms |
+| 100,000 | 17.6 ms | 18.6 ms | 1.0 ms | 1.1 ms |
+| 500,000 | 96 ms | 108 ms | 0.5 ms | 1.0 ms |
+| 900,000 | 204 ms | **223 ms** | 0.5 ms | 0.5 ms |
+
+PostgreSQL 17 in Docker on my own machine, the median of 15 runs, round trip included. `EXPLAIN (ANALYZE, BUFFERS)` shows why:
+
+```text
+1. Filter: ((created_at < ...) OR ((created_at = ...) AND (id < 100001)))
+   Rows Removed by Filter: 900000
+   Buffers: shared hit=4 read=32482
+
+2. Index Cond: (ROW(created_at, id) < ROW(..., 100001))
+   Buffers: shared hit=5
+```
+
+`Index Cond` is a place to jump to in the index. `Filter` is a check on each row after it was read. PostgreSQL can't turn that `OR` into one place, so it starts at the newest post and checks every one.
+
+The word to look for in your own plans is `Rows Removed by Filter`. If it grows with the page number, you have `OFFSET` with extra steps.
+
+## Not every database agrees
+
+The row comparison is the shortest, so it's tempting to use it everywhere. I tried the forms on five databases, on a page 350,000 rows into a table of 400,000, ascending:
+
+| | 1. `OR` | 2. Row | 3. Bound |
+| --- | ---: | ---: | ---: |
+| PostgreSQL 17 | 47 ms | 1 ms | 1 ms |
+| SQLite | 13 ms | under 1 ms | under 1 ms |
+| SQL Server 2022 | 116 ms | not supported | 1 ms |
+| MySQL 8.4 | 2 ms | **395 ms** | 2 ms |
+| MariaDB 11.8 | 2 ms | **311 ms** | 2 ms |
+
+MySQL and MariaDB are the other way around. They handle the `OR` well, and read the whole table for the row comparison.
+
+The bound works on all five, so that's what I'd write by default. On PostgreSQL alone, use the row comparison: it's still fast when a lot of rows share the first value, such as a list sorted by status, where the bound only gets you to the start of that status.
+
+## In Go
+
+The cursor is the last row's values, encoded so that clients don't build their own:
+
+```go no-check
+type cursor struct {
+	CreatedAt time.Time `json:"t"`
+	ID        int64     `json:"i"`
+}
+
+func (c cursor) String() string {
+	b, _ := json.Marshal(c)
+
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func parseCursor(s string) (c cursor, err error) {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return c, err
+	}
+
+	return c, json.Unmarshal(b, &c)
+}
+```
+
+Ask for one row more than the page holds. If it comes, there is a next page, and you didn't need a `COUNT(*)`, which took 42 ms on the same table:
+
+```go no-check
+const size = 20
+
+rows, err := db.Query(ctx, `
+	SELECT id, title, created_at FROM posts
+	WHERE (created_at, id) < ($1, $2)
+	ORDER BY created_at DESC, id DESC
+	LIMIT $3`, c.CreatedAt, c.ID, size+1)
+if err != nil {
+	return nil, "", err
+}
+
+posts, err := pgx.CollectRows(rows, pgx.RowToStructByName[Post])
+if err != nil {
+	return nil, "", err
+}
+
+if len(posts) <= size {
+	return posts, "", nil // the last page
+}
+
+posts = posts[:size]
+last := posts[size-1]
+
+return posts, cursor{last.CreatedAt, last.ID}.String(), nil
+```
+
+The first page has no cursor, so it runs without the `WHERE`. A cursor that doesn't parse is the client's mistake: answer it with a 400.
+
+It isn't a secret either. Anyone can decode it, so don't sort by a column the reader isn't allowed to see.
+
+## Three ways to lose rows
+
+### Leaving out the ID
+
+`WHERE created_at < $1` is simpler, and skips every row that shares the last timestamp. My table has four posts for each second, as a bulk import would leave behind. Walking all of it, 1,001 rows at a time, returned 997,015 of the million. Nothing fails. You'd find out from a customer.
+
+### Rounding the time
+
+PostgreSQL keeps microseconds, and Go's `time.Time` writes them into JSON. A JavaScript `Date` keeps milliseconds. If the client builds the cursor from the `created_at` it was shown, the rest of the digits are gone, and the rows between are skipped. With rows 137 µs apart and pages of 20, I got 9,134 out of 10,000.
+
+This is the best reason to hand out an opaque cursor, and to have the client send it back as it came.
+
+### NULL
+
+`published_at < $1` is never true for a `NULL`, so a list sorted by a nullable column ends where the drafts begin. You need to say where they go with `NULLS LAST` and add `OR published_at IS NULL` to the condition, and once the cursor itself is `NULL`, compare only the ID. If you can sort by a column that is never `NULL`, do that.
+
+## What OFFSET still does better
+
+Keyset pages have no numbers. You can go to the next one, and to the one before with the order turned around, but not to page 37. If people need page 37, or the table has a few thousand rows, `OFFSET` is fine. 10,000 rows deep it cost 2.6 ms.
+
+It does have one more problem, which has nothing to do with speed. I read page 1, inserted three posts, and read page 2. Three posts from page 1 were there again. For a feed that people scroll, that's the bug they see.
+
+## In ant
+
+`After` does the cursor, the extra row, the tie-breaker and the `NULL`s:
+
+```go
+page, err := db.Posts.
+	OrderByDesc(&Posts.CreatedAt).
+	ThenByDesc(&Posts.ID).
+	After(ctx, cursor, 20)
+// page.Items, and page.Next for the next call
+```
+
+{/*
+```go
+var cursor string
+```
+*/}
+
+Up to v0.10.0 it writes the first form, so on PostgreSQL, SQLite and SQL Server a deep page costs what `OFFSET` costs. [The fix](https://github.com/skudra-go/ant/pull/678) puts the bound in front and is in the next release. It comes with a test that reads the query plan, because a test that compares rows can't see this.
+
+`ThenByDesc` on the ID is worth typing. ant adds the ID by itself when you leave it out, but in ascending order, and no index on `(created_at, id)` read backwards gives newest first with IDs going up. On MySQL that was 62 ms against 2 ms.
+
+If you have keyset pagination somewhere, go deep into your biggest table and run `EXPLAIN ANALYZE` on that page. Mine had been slow since the day I wrote it.
