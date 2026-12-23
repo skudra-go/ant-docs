@@ -181,7 +181,7 @@ var page *ant.Page[User]
 
 ## Cursors for infinite scroll (keyset pagination) {#cursors}
 
-`After` is keyset pagination: it pages by the position in the ordering, not by counting rows. Every page costs the same however deep it goes, and rows added meanwhile don't shift pages. Pass `""` for the first page. Hand `Next` to the client and take it back as the cursor.
+`After` is keyset pagination: it pages by the position in the ordering, not by counting rows, so rows added meanwhile don't shift pages. Pass `""` for the first page. Hand `Next` to the client and take it back as the cursor.
 
 ```go
 query := db.Users.OrderBy(&Users.Name)
@@ -198,6 +198,34 @@ next, err := query.After(ctx, page.Next, 20)
 `After` asks for one row more than the page size to detect another page, and a size below 1 returns `ant.ErrPaging`. `Next` is empty on the last page. The key is added to the ordering as a tie-breaker, so no row is lost at a page boundary. With no ordering it pages by key.
 
 The ordering must use plain columns of this table. An ordering on a value inside a [JSON column](/queries/json), such as `&Users.Prefs.V.Theme`, is refused with `ant.ErrJSONPath`, since the cursor seeks by plain columns. A query with its own `Limit` or `Offset` is `ant.ErrCursor`, since a cursor has no count of the rows before it, and so is a tampered cursor. `After` reads the key and the ordering columns even when `Column` or `Omit` left them out. `CursorPage` encodes as `{"items":[...],"next":"WyJBbm4iLDFd"}`.
+
+### Index the ordering {#cursor-index}
+
+A page is as fast as the index behind it. Index the column and the key, and end the ordering on the key in the same direction:
+
+```go
+type Event struct {
+	ID         int64
+	OccurredAt time.Time
+}
+
+func (Event) Configure(b *ant.ModelBuilder[Event]) {
+	// spot-next-line
+	b.Index(&Events.OccurredAt).And(&Events.ID)
+}
+
+var Events = ant.Fields[Event]()
+
+// spot-next-line
+newest := db.Events.OrderByDesc(&Events.OccurredAt).ThenByDesc(&Events.ID)
+
+page, err := newest.After(ctx, "", 20)
+// SELECT ... FROM "events" ORDER BY "events"."occurred_at" DESC, "events"."id" DESC LIMIT $1
+```
+
+Without `ThenByDesc`, ant adds the key in ascending order, and MySQL, MariaDB and SQL Server then sort the rows instead of reading the index backwards.
+
+With such an index, a page costs the same however deep it is on MySQL and MariaDB, and on every database when the ordering is the key alone. On PostgreSQL, SQLite and SQL Server, v0.10.0 also reads the rows before the page when the ordering starts with another column, as `OFFSET` does: a page 100,000 rows deep took PostgreSQL about 18 ms. [The next release fixes that](https://github.com/skudra-go/ant/pull/678), and [this post](/blog/keyset-pagination-in-go) explains it.
 
 ### Page a column that can be NULL {#cursor-nulls}
 
@@ -240,13 +268,16 @@ type FeedDB struct {
 	Users   ant.Table[User]
 	Posts   ant.Table[Post]
 	Stories ant.Table[Story]
+	Events  ant.Table[Event]
 }
 ```
 */}
 
 ```go
 func listUsers(w http.ResponseWriter, r *http.Request) {
-	page, err := db.Users.OrderByDesc(&Users.CreatedAt).After(r.Context(), r.URL.Query().Get("cursor"), 20)
+	newest := db.Users.OrderByDesc(&Users.CreatedAt).ThenByDesc(&Users.ID)
+
+	page, err := newest.After(r.Context(), r.URL.Query().Get("cursor"), 20)
 	if errors.Is(err, ant.ErrCursor) {
 		http.Error(w, "bad cursor", http.StatusBadRequest)
 

@@ -42,7 +42,9 @@ _, err := db.Users.Where(ant.Eq(&Users.Name, "Alice")).Update(ctx, ant.Set(&User
 // UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "users"."name" = $3
 ```
 
-Times are stored at the database's precision, so the value on your struct matches what is in the table.
+ant cuts the times it sets to microseconds. The columns its [migrations](/migrations/models-to-tables) create keep those, so the value on your struct matches what is in the table.
+
+In a table you made yourself on MySQL or MariaDB, use `DATETIME(6)`. A plain `DATETIME` keeps whole seconds, and the server rounds: `07:02:43.717` on your struct reads back as `07:02:44`, and rows made within a second tie when you order by `CreatedAt`.
 
 Unlinking a child sets its foreign key to `NULL` with an `UPDATE`. It moves `UpdatedAt` and, on a versioned model, the [version](/lifecycle/optimistic-concurrency). `Merge` fills the same columns as `Insert` and `Update`, unless one of its assignments gives the column a value.
 

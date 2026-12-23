@@ -304,6 +304,8 @@ Also, this approach narrows the window for potential race conditions, since chan
 
 <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>Updated on 28 November 2026 with the numbers from the benchmarks page, which a rerun on v0.6.0 matched in memory and allocations. The first version of this post had older ones, from before the allocation work.</i>
 
+<i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>Update, 24 December 2026: ant v0.10.0 is quite a bit faster on large reads, and measured on five machines instead of mine. Tracking now adds 12% to a read of 1000 rows, and 29% more memory. Finding one row takes 50 allocations without tracking, or 29 with `pgxext` imported. The [benchmarks page](/reference/benchmarks) has the current numbers.</i>
+
 From [`tools/compare`](https://github.com/skudra-go/ant/blob/main/tools/compare/results.txt), time per operation in microseconds, median of 10 runs:
 
 | | ant | ant NoTracking | GORM | Bun | ent | | Plain SQL (baseline) |
@@ -346,7 +348,7 @@ It's a separate step you have to add to CI, and ent and sqlc don't have any of t
 
 The rest is the usual for a young project. ant needs Go 1.27 or later, since generic methods are the reason the API looks the way it does, and there's no fallback for older toolchains.
 
-It's pre-1.0, so the API can still change, though `docs/api.txt` records every exported name so that changes are deliberate. Queries and writes work on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server, but the migrations and `EnsureCreated` are PostgreSQL only; on the other databases you keep running plain SQL migrations with whatever tool you use now. There are no down migrations: to undo a change, you write a new one. <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(Down migrations are inherently unsafe and I don't wan't the headache)</i>
+It's pre-1.0, so the API can still change, though `docs/api.txt` records every exported name so that changes are deliberate. Queries and writes work on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server, but the migrations and `EnsureCreated` are PostgreSQL only; on the other databases you keep running plain SQL migrations with whatever tool you use now. <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(Not anymore: since v0.8.0, [migrations](/migrations/overview) work on all five.)</i> There are no down migrations: to undo a change, you write a new one. <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(Down migrations are inherently unsafe and I don't wan't the headache)</i>
 
 
 ### Regarding stored procedures

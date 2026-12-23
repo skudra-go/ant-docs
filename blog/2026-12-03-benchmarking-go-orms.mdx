@@ -87,7 +87,7 @@ Run-to-run spread ended up within ±10%, except plain SQL and ent on `Read1000` 
 
 ## The results
 
-<i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>Updated Dec 12: rerun on ant v0.8.0.</i>
+<i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>Updated Dec 12: rerun on ant v0.8.0. For v0.10.0 I stopped using my own machine, which takes care of trap 4: the [current numbers](/reference/benchmarks) are averages of five runs, each on its own GitHub Actions runner. ant now leads `Include100` too, with tracking on or off, and tracking costs 12% more time and 29% more memory on 1000 rows. The tables below stay as they were for v0.8.0.</i>
 
 Ryzen 5 3600, Go 1.27.3, PostgreSQL 17.11 in Docker on WSL2, from [`results.txt`](https://github.com/skudra-go/ant/blob/main/tools/compare/results.txt). ant has change tracking on, its default, with a new session per operation like a request handler would. `ant NoTracking` turns it off. Lower is better.
 

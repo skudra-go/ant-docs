@@ -1,0 +1,161 @@
+---
+slug: go-sql-in-clause-slice
+title: "How to pass a slice to a SQL IN clause in Go"
+description: "WHERE id IN ($1) with a Go slice fails in every driver. What works on PostgreSQL, MySQL, SQLite and SQL Server, the parameter limits, and why NOT IN with an empty slice can return nothing."
+authors: [borderss]
+tags: [go, tutorial]
+image: /img/blog/in-clause.png
+keywords: [golang sql in clause, go sql in slice, golang where in slice, pgx in clause slice, pgx any slice, database/sql in clause, sqlx in, gorm where in empty slice, not in null, postgres any array go]
+---
+
+You have a slice of IDs and want their rows. This looks right, and fails:
+
+```go no-check
+ids := []int64{3, 1, 2}
+
+rows, err := db.Query(`SELECT id, name FROM users WHERE id IN ($1)`, ids)
+```
+
+Every driver says so in its own words:
+
+```text
+pgx:                  unable to encode []int64{3, 1, 2} into binary format for int8 (OID 20): cannot find encode plan
+lib/pq:               invalid input syntax for type bigint: "{3,1,2}"
+MySQL, SQL Server,    sql: converting argument $1 type: unsupported type []int64, a slice of int64
+SQLite:
+```
+
+A placeholder stands for one value. `IN ($1)` is a list of one, and the driver tries to turn your whole slice into that one ID.
+
+{/* truncate */}
+
+## PostgreSQL: use = ANY
+
+PostgreSQL has arrays, so the slice can be one value after all:
+
+```go no-check
+rows, err := db.Query(`SELECT id, name FROM users WHERE id = ANY($1)`, ids)
+```
+
+pgx takes the slice as it is, both on its own and through `database/sql`. So did lib/pq 1.12.3 when I ran this. With an older version, wrap it: `pq.Array(ids)`.
+
+For the opposite, write `id <> ALL($1)`.
+
+It's also cheaper than a list of placeholders. `IN ($1, $2)` and `IN ($1, $2, $3)` are different statements, and pgx prepares each new statement on the server before running it. I ran one query with 1 to 200 IDs, both ways, on one connection:
+
+| | Statements prepared | First run | Later runs |
+| --- | ---: | ---: | ---: |
+| `IN ($1, $2, ...)` | 200 | 1.85 ms | 1.02 ms |
+| `= ANY($1)` | 1 | 0.96 ms | 0.85 ms |
+
+Those are averages per query on my own machine, with PostgreSQL in Docker, so take the ratio and leave the milliseconds.
+
+## MySQL, MariaDB, SQLite and SQL Server: one placeholder per value
+
+These have no array type. The usual way is to write as many placeholders as there are values:
+
+```go no-check
+func inList(ids []int64) (string, []any) {
+	args := make([]any, len(ids))
+
+	for i, id := range ids {
+		args[i] = id
+	}
+
+	return strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", "), args
+}
+
+list, args := inList(ids)
+rows, err := db.Query(`SELECT id, name FROM users WHERE id IN (`+list+`)`, args...)
+```
+
+Only question marks go into the SQL. The values still travel as arguments, so nobody can inject anything. SQL Server wants `@p1, @p2` instead of question marks.
+
+The other way is to send the list as one JSON string and let the database unpack it, which gives you one statement for any length:
+
+```sql
+-- MySQL 8, MariaDB 10.6
+WHERE id IN (SELECT id FROM JSON_TABLE(?, '$[*]' COLUMNS (id BIGINT PATH '$')) AS wanted)
+
+-- SQLite
+WHERE id IN (SELECT value FROM json_each(?))
+
+-- SQL Server
+WHERE id IN (SELECT CAST(value AS bigint) FROM OPENJSON(@p1))
+```
+
+Pass `string(b)` from `json.Marshal(ids)`. I'd reach for this when lists get long, since placeholders run out.
+
+## How long can the list be?
+
+I tried until each one refused:
+
+| Database | Most values in one IN list | What it says after that |
+| --- | ---: | --- |
+| PostgreSQL | 65,535 | `extended protocol limited to 65535 parameters` |
+| MySQL, MariaDB | 65,535 | `Prepared statement contains too many placeholders` |
+| SQLite | 32,766 | `too many SQL variables` |
+| SQL Server | under 2,100 | `The server supports a maximum of 2100 parameters` |
+
+SQL Server refused exactly 2,100 values too, because the driver also passes the statement's own text as a parameter. An array or a JSON string counts as one parameter, so 70,000 IDs in `= ANY($1)` were fine.
+
+## The empty slice
+
+This is the part that reaches production, because nobody tests with an empty list.
+
+`IN ()` is a syntax error on PostgreSQL, MySQL, MariaDB and SQL Server. SQLite accepts it and finds nothing. So with placeholders, check the length first and skip the query.
+
+`= ANY($1)` with an empty slice finds nothing, which is what you'd want.
+
+`<> ALL($1)` is the interesting one. "Everything except these" with nothing to exclude should be everything, and it is, if the slice is empty. If the slice is `nil`, you get no rows at all:
+
+| `id <> ALL($1)` | Rows, out of 5 |
+| --- | ---: |
+| `[]int64{1, 2}` | 3 |
+| `[]int64{}` | 5 |
+| `[]int64(nil)` | 0 |
+
+A nil slice is sent as `NULL`, and a comparison with `NULL` is never true. In Go the two slices look the same: `len` is 0 for both, and `var ids []int64` followed by a loop that appends nothing gives you the nil one. Write `ids = append([]int64{}, ids...)`, or `COALESCE($1::bigint[], '{}')` in the SQL.
+
+A single `NULL` inside the list does the same. `id NOT IN (1, NULL)` never matches anything, on any database.
+
+## What the libraries do
+
+I ran the empty list through a few of them:
+
+| | `IN`, empty list | `NOT IN`, empty list |
+| --- | --- | --- |
+| sqlx 1.4 `sqlx.In` | an error: `empty slice passed to 'in' query` | the same error |
+| GORM 1.31 `Where("id IN ?", ids)` | `IN (NULL)`, no rows | `NOT IN (NULL)`, **no rows** |
+| GORM 1.31 `Not(map[string]any{"id": ids})` | | `IS NOT NULL`, every row |
+| Bun 1.3 `Where("id IN (?)", bun.In(ids))` | `IN (NULL)`, no rows | `NOT IN (NULL)`, **no rows** |
+| ant `ant.In`, `ant.NotIn` | `1 = 0`, no rows | every row |
+
+If you use GORM or Bun and have a `NOT IN ?` somewhere with a list that can be empty, that one is worth a look. A "suggest people you don't follow yet" query returns nobody to a user who follows nobody.
+
+The last row is [ant](https://github.com/skudra-go/ant), the ORM I maintain. The list is typed by the column, so the wrong kind of slice doesn't compile:
+
+```go
+ids := []int64{3, 1, 2}
+
+users, err := db.Users.Where(ant.In(&Users.ID, ids...)).All(ctx)
+// SELECT ... FROM "users" WHERE "users"."id" IN ($1, $2, $3)
+```
+
+SQL you write yourself with `ant.Raw` has the same trap as the others: an empty slice in `NOT IN (?)` becomes `NOT IN (NULL)`.
+
+## The order of the rows
+
+`IN` and `ANY` are filters. The rows come back in whatever order the database likes, whichever order you asked in. If the slice is a ranking, say so:
+
+```sql
+SELECT id, name FROM users WHERE id = ANY($1) ORDER BY array_position($1, id)
+```
+
+Or put the rows in a map by ID and walk your slice, which works everywhere and also shows you which IDs were missing.
+
+## Which one to use
+
+On PostgreSQL, `= ANY($1)`, and make sure the slice isn't nil when you use `<> ALL`. On the others, placeholders for short lists and JSON for long ones, with a check for the empty list first.
+
+And if the IDs came out of a query you ran a moment ago, you may not need the list. `WHERE id IN (SELECT ...)` or a join sends nothing back and forth.

@@ -1,0 +1,133 @@
+---
+slug: pgx-vs-database-sql
+title: "pgx or database/sql? What each one costs in Go"
+description: "pgx against database/sql on PostgreSQL, measured: one row costs the same, 1000 rows take 35% less time, and a pool default in database/sql matters more than both. Plus bulk inserts and how to use the two together."
+authors: [borderss]
+tags: [go]
+image: /img/blog/pgx-database-sql.png
+keywords: [pgx vs database/sql, pgx performance, golang postgres driver, pgxpool vs sql.db, setmaxidleconns, pgx copyfrom, golang bulk insert postgres, pgx stdlib, lib/pq vs pgx, go postgresql benchmark]
+---
+
+If you use PostgreSQL from Go, you're probably on [pgx](https://github.com/jackc/pgx) already. The question is how: through `database/sql`, with pgx as the driver, or through pgx's own API.
+
+pgx's own API is faster. How much depends on what you read, and for most handlers it's about 3%. One default setting in `database/sql` costs more than that, so check it before you rewrite anything.
+
+{/* truncate */}
+
+## Reading rows
+
+I maintain a Go ORM, and its [benchmarks](/reference/benchmarks) include both ways of using pgx by hand. Same queries, same table with 7 columns, PostgreSQL 17 on the same machine as the program:
+
+| | `database/sql` | pgx | |
+| --- | ---: | ---: | ---: |
+| One row by key | 117 µs | 113 µs | 3% less |
+| 100 users and their 500 posts | 851 µs | 653 µs | 23% less |
+| 1000 rows | 1,051 µs | 686 µs | 35% less |
+
+Averages of five runs, each on its own GitHub Actions runner, December 2026, Go 1.27 and pgx 5.13.
+
+For one row, the time is the trip to the server and back. Both make the same trip. With the database on another machine the trip gets longer and the 4 µs disappear in it.
+
+The difference is per row. A driver for `database/sql` hands over each value as an `any`, which often means an allocation, and `Scan` then converts it into your variable. pgx knows both ends, so it decodes the bytes from the network straight into your variable. For 1000 rows that was 7,772 allocations against 4,010.
+
+So it's worth it for exports, reports and big lists. For a handler that loads a user, you won't notice.
+
+## The pool default that costs more
+
+`sql.DB` is a pool. By default it keeps **two** idle connections, whatever `SetMaxOpenConns` says. When 20 requests finish at once, 18 connections are closed, and the next 20 requests open 18 new ones, each with a TCP handshake, a login and a new process on the server.
+
+I ran 5,000 one-row queries from 20 goroutines, with 2 ms of pretend work between them:
+
+| | Total | Slowest 1% | Connections opened |
+| --- | ---: | ---: | ---: |
+| `sql.DB`, 20 open, idle default | 4.8 s | 48 ms | **2,112** |
+| `sql.DB`, 20 open, 20 idle | 0.9 s | 5 ms | 20 |
+| `pgxpool`, 20 | 1.0 s | 4 ms | 20 |
+
+It's one line:
+
+```go no-check
+db.SetMaxOpenConns(20)
+db.SetMaxIdleConns(20) // the default is 2
+db.SetConnMaxIdleTime(5 * time.Minute)
+```
+
+`db.Stats().MaxIdleClosed` tells you if you have this. If it keeps growing, connections are being thrown away because the idle limit is too low.
+
+I suspect some of the "we moved to pgx and it got much faster" stories are this one line. `pgxpool` has no such limit, so moving to it fixes the problem without anyone seeing it.
+
+This test and the ones below ran on my own machine with PostgreSQL in Docker, where one trip takes about 0.7 ms.
+
+## Inserting a lot of rows
+
+pgx has the `COPY` protocol, and that's where the big numbers are. 10,000 rows with four columns:
+
+| | Time | Works with `database/sql` |
+| --- | ---: | --- |
+| One `INSERT` per row, in one transaction | 7,121 ms | yes |
+| `INSERT` with 1000 rows in each | 152 ms | yes |
+| `pgx.Batch` of single `INSERT`s | 81 ms | no |
+| `INSERT ... SELECT FROM unnest(...)` | 29 ms | yes |
+| `CopyFrom` | 19 ms | no |
+
+The first line is 10,000 trips to the server. Everything else is about not making them.
+
+`unnest` is the one people forget. You send a slice per column, and it's one statement with four parameters:
+
+```go no-check
+_, err := db.Exec(`
+	INSERT INTO users (id, name, email, age)
+	SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::int[])`,
+	ids, names, emails, ages)
+```
+
+It's close to `COPY`, and unlike `COPY` it can take an `ON CONFLICT`.
+
+A batch also helps with reads. Ten small queries one after another took 6.9 ms, and 0.5 ms in one `pgx.Batch`.
+
+## What database/sql still gives you
+
+Everything else in Go speaks it. sqlx, GORM, Bun, ent, goose, golang-migrate, most tracing wrappers and most test helpers take a `*sql.DB`. If you also run on MySQL or SQLite, or your tests do, it's the only common ground.
+
+pgx gives you what only PostgreSQL has: `COPY`, batches, `LISTEN` and `NOTIFY`, and helpers such as `pgx.CollectRows` that end the `rows.Next()` loop.
+
+## You can have both
+
+One pool can serve both. Make it with pgx, and give the libraries a `*sql.DB` on top:
+
+```go no-check
+pool, err := pgxpool.New(ctx, dsn)
+if err != nil {
+	return err
+}
+
+db := stdlib.OpenDBFromPool(pool)
+```
+
+Then use `pool` where it pays, for the export and the bulk load, and `db` for the rest. The limits are the pool's, so you can't open twice as many connections as you meant to.
+
+If all you have is a `*sql.DB` that was opened with pgx, the real connection is inside:
+
+```go no-check
+conn, err := db.Conn(ctx)
+if err != nil {
+	return err
+}
+defer conn.Close()
+
+err = conn.Raw(func(driverConn any) error {
+	c := driverConn.(*stdlib.Conn).Conn() // a *pgx.Conn
+
+	_, err := c.CopyFrom(ctx, pgx.Identifier{"users"}, columns, pgx.CopyFromRows(rows))
+
+	return err
+})
+```
+
+That's also how [ant](https://github.com/skudra-go/ant), the ORM I mentioned, reads faster without giving up `database/sql`. Import [`pgxext`](/reference/databases#faster-reads-on-postgresql) and its queries go to the pgx connection inside, while the transactions and the pool stay where they were. 1000 rows went from 1,106 µs to 809.
+
+## Which one
+
+For a new service that will only ever use PostgreSQL, start with `pgxpool`. The defaults are better and the API is nicer.
+
+If you're on `database/sql` and it works, stay. Set `SetMaxIdleConns`, use [`= ANY($1)` for lists](/blog/go-sql-in-clause-slice) and `unnest` for bulk inserts, and reach for the pgx connection in the two or three places that read or write thousands of rows.
