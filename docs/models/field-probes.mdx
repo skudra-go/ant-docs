@@ -4,7 +4,15 @@ sidebar_label: Field probes
 description: "How &Users.Age names a column in ant: declaring a probe, what the compiler checks, nested, promoted and JSON fields, and mistakes it can't see."
 ---
 
-A field pointer such as `&Users.Age` names the `age` column of `User` without a string. It is a `*int`, so the compiler knows the column's type.
+`var Users = ant.Fields[User]()` is a field probe: a `User` that never holds data and exists to be pointed into. `&Users.Age` is a pointer to one of its fields, ant knows which column each address belongs to, and the compiler checks the pointer like any other Go value. It is a `*int`, so the column's type is checked too. No strings, and nothing is generated.
+
+Go libraries name a column in one of three ways:
+
+| Approach | Used by | A typo in a column fails | What you pay |
+| --- | --- | --- | --- |
+| Strings | GORM, Bun, Laravel Go | When the query runs | Tests that cover every query |
+| Generated code | ent, sqlc, Jet, Bob, GORM's CLI | When you generate or build | A generate step, and generated code to keep in sync |
+| Field probes | ant | When you build | Go 1.27 or later |
 
 ## Declare a probe
 

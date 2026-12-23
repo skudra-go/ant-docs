@@ -1,0 +1,129 @@
+---
+title: "Go rows.Scan boilerplate: scan rows into structs"
+sidebar_label: rows.Scan boilerplate
+description: "Adding a column means editing every Scan call. How to scan SQL rows into Go structs with pgx, sqlx or sqlc, and what each does when columns and fields differ."
+# Other libraries' calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+You add a `bio` column, and now five functions need the same edit: the column in the `SELECT`, the field in `Scan`, both in the same position.
+
+```go no-check title="database/sql"
+rows, err := db.QueryContext(ctx, `SELECT id, name, email FROM users`)
+if err != nil {
+	return nil, err
+}
+defer rows.Close()
+
+var users []User
+
+for rows.Next() {
+	var u User
+
+	err := rows.Scan(&u.ID, &u.Name, &u.Email)
+	if err != nil {
+		return nil, err
+	}
+
+	users = append(users, u)
+}
+
+return users, rows.Err()
+```
+
+The typing is the smaller problem. `Scan` matches by position, so swapping two columns of the same type returns wrong data and no error. With `SELECT id, email, name` and the same `Scan`, `Name` holds the address and `Email` holds the name.
+
+## Keep one Scan per table
+
+Without a library, write the column list and the `Scan` once, next to the struct:
+
+```go no-check
+const userColumns = `id, name, email`
+
+func scanUser(row interface{ Scan(...any) error }) (User, error) {
+	var u User
+	err := row.Scan(&u.ID, &u.Name, &u.Email)
+
+	return u, err
+}
+```
+
+`*sql.Row` and `*sql.Rows` both fit that parameter. A new column is now one edit, and the order is in one place.
+
+## Scan by name
+
+A few libraries match columns to fields by name, so the order stops mattering.
+
+With [pgx](https://pkg.go.dev/github.com/jackc/pgx/v5#RowToStructByName), if you use PostgreSQL without `database/sql`:
+
+```go no-check title="pgx 5"
+rows, err := conn.Query(ctx, `SELECT id, name, email FROM users`)
+if err != nil {
+	return nil, err
+}
+
+users, err := pgx.CollectRows(rows, pgx.RowToStructByName[User])
+```
+
+With [sqlx](https://jmoiron.github.io/sqlx/), on any `database/sql` driver:
+
+```go no-check title="sqlx 1.4"
+var users []User
+
+err := db.SelectContext(ctx, &users, `SELECT id, name, email FROM users`)
+```
+
+[sqlc](https://sqlc.dev) writes the `Scan` calls for you from the SQL, so they are still there, and you don't maintain them.
+
+## When the columns and the struct differ
+
+This is what happens with `SELECT *` after someone adds `bio` to the table and not to the struct, run on PostgreSQL 17:
+
+| | A column with no field | Two columns swapped |
+| --- | --- | --- |
+| `database/sql` `Scan` | `sql: expected 4 destination arguments in Scan, not 3` | Wrong data, no error |
+| pgx `RowToStructByName` | `struct doesn't have corresponding row field bio` | Right data |
+| sqlx `Select` | `missing destination name bio in *[]main.User` | Right data |
+
+So `SELECT *` breaks a running program when a migration adds a column before the new code is out. List the columns in queries that outlive a deploy.
+
+A `NULL` fails in all of them when the field can't hold it: `converting NULL to string is unsupported`. Use a pointer or `sql.Null[string]` for a nullable column.
+
+## Drop the SELECT list too
+
+Those libraries still leave the column list in every query. An ORM takes it from the struct. In ant, a typed Go ORM, a model is a plain struct, and a new field is in every query that loads it:
+
+```go title="ant"
+users, err := db.Users.
+	Where(ant.Gt(&Users.Age, 18)).
+	OrderBy(&Users.Name).
+	All(ctx)
+// SELECT "users"."id", "users"."name", ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name"
+```
+
+There is no `SELECT *` in that statement, so a column the struct doesn't have yet changes nothing. Columns in conditions are pointers to fields, and a typo in one doesn't compile.
+
+You can keep your SQL and hand over only the scanning. [`ant.Raw`](/queries/raw-sql) runs any statement and matches its columns to fields by name, ignoring a column that has no field:
+
+```go title="ant"
+type Contact struct {
+	Name  string
+	Email string
+}
+
+contacts, err := ant.Raw[Contact](db, `SELECT name, email FROM users WHERE age > ?`, 18).All(ctx)
+// SELECT name, email FROM users WHERE age > $1
+```
+
+That makes it easy to move one query at a time, on the `*sql.DB` you have.
+
+If you like writing every statement and want the least between you and SQL, pgx or sqlx is enough, and sqlc checks the SQL as well.
+
+## Next
+
+- [Migrating from sqlx or database/sql](/guides/migrating-from-sqlx): one query at a time on a shared pool.
+- [Type-safe SQL in Go](/guides/type-safe-sql-in-go): generators, string builders and field pointers compared.
+- [sqlc dynamic queries](/guides/sqlc-dynamic-queries): optional filters, with and without a builder.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM: plain structs, no Scan calls, checked columns. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

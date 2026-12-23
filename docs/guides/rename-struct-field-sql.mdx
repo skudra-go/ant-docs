@@ -1,0 +1,123 @@
+---
+title: "Rename a Go struct field without breaking SQL"
+sidebar_label: Renamed field breaks SQL
+description: "You renamed a struct field, everything compiled, and a query failed in production. Why Go can't see it, how to rename a column safely, and how to catch it."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+You rename `Email` to `EmailAddress` in your editor. Every use in Go is updated, the build passes, and then a query fails in production, because the column name was also written inside strings that no tool looked at.
+
+```go no-check title="GORM, after the rename"
+type Account struct {
+	ID           int64
+	EmailAddress string // was Email
+}
+
+db.Where("email = ?", "ada@example.com").First(&account)
+// err == nil, and account.EmailAddress == ""
+
+db.Create(&Account{EmailAddress: "bob@example.com"})
+// ERROR: column "email_address" of relation "accounts" does not exist (SQLSTATE 42703)
+```
+
+The first call is the worse one. The table still has `email`, so the query finds the row, but no field is named after that column any more. You get an empty address and no error.
+
+## Keep the column's old name
+
+If you only wanted a better name in Go, tell the library which column the field is, and the database doesn't change:
+
+```go no-check
+type Account struct {
+	ID           int64
+	EmailAddress string `gorm:"column:email"` // sqlx and Bun: `db:"email"`, `bun:"email"`
+}
+```
+
+Do this in the same commit as the rename.
+
+## Rename the column too
+
+A field rename doesn't rename a column. GORM's `AutoMigrate` sees a new field and adds an empty `email_address` next to `email`, and your data stays in the old one. Write the rename yourself:
+
+```sql
+ALTER TABLE accounts RENAME COLUMN email TO email_address;
+```
+
+That statement is quick, but the old version of your program is still running while you deploy, and it still asks for `email`. If it can't be stopped for a moment, spread the rename over several deploys:
+
+1. Add `email_address`, and have the program write both columns.
+2. Copy the old values across.
+3. Move the reads to `email_address`.
+4. Stop writing `email`, then drop it.
+
+## Find the strings that broke
+
+- Search for the column's name in quotes and in `.sql` files, in tests too. A short name such as `name` or `status` gives many false hits, and a query built from pieces gives none.
+- Run every query once against a real database in tests. A query that no test runs is where a rename gets through.
+- With sqlc, `sqlc generate` checks each query against the schema files, so a renamed column fails there. With ent, the generated method disappears, and code that calls it stops compiling.
+
+## Let the compiler find them
+
+A rename in Go is safe wherever the name is Go code, and unsafe wherever it is text. ant, a typed Go ORM, has you write columns as pointers to your struct's fields, which it calls [field probes](/models/field-probes):
+
+{/*
+```go
+type Account struct {
+	ant.Base
+	EmailAddress string
+}
+
+type AppDB struct {
+	ant.Context
+	Accounts ant.Table[Account]
+}
+
+var email string
+```
+*/}
+
+```go title="ant"
+var Accounts = ant.Fields[Account]()
+
+account, err := db.Accounts.
+	// spot-next-line
+	Where(ant.Eq(&Accounts.EmailAddress, email)).
+	First(ctx)
+// SELECT ... FROM "accounts" WHERE "accounts"."email_address" = $1 LIMIT $2
+```
+
+Your editor's rename changes `&Accounts.Email` along with every other use. If one is missed, the build stops there:
+
+```text title="go build"
+Accounts.Email undefined (type *Account has no field or method Email)
+```
+
+The table is checked in CI. `migrate check` compares the structs with your migration files and needs no database:
+
+```text title="$ go run ./cmd/migrate check"
+ant: models have changes with no migration. Run diff to write them:
+  drop column accounts.email
+  add column accounts.email_address
+```
+
+`diff` then writes the rename as a SQL file for you to review:
+
+```bash
+go run ./cmd/migrate diff rename_email --rename accounts.email=email_address
+```
+
+```sql title="migrations/versions/0002_rename_email.up.sql"
+ALTER TABLE "accounts" RENAME COLUMN "email" TO "email_address";
+```
+
+Without `--rename`, `diff` asks in a terminal whether it is a rename. In a script it writes a drop and an add, with a warning and the rename statement in a comment. To keep the old column, tag the field `ant:"column=email"`. Raw SQL is still text in ant as well, so [cover it with a test](/queries/raw-sql#raw-is-unchecked).
+
+## Next
+
+- [Rename a column or table](/migrations/generated-sql#rename-a-column-or-table): what `diff` writes, several renames at once included.
+- [Mistakes ant catches](/mistakes-ant-catches): which ones fail the build, and which get through.
+- [Migrating from GORM](/guides/migrating-from-gorm) and [from sqlx](/guides/migrating-from-sqlx): one model or one query at a time.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM where renaming a field renames it in every query. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

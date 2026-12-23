@@ -90,7 +90,7 @@ WHERE "users"."id" = $4
 </TabItem>
 </Tabs>
 
-GORM's `Updates` with a struct [only writes non-zero fields](https://gorm.io/docs/update.html). It's documented, so it isn't a bug, but it gets everyone once. The fix is `Select("Age", "Active")` or a `map[string]any`, and then your column names are strings again. Bun goes the other way: its update writes every column unless you opt into [`OmitZero`](https://bun.uptrace.dev/guide/query-update.html), and with `OmitZero` it skips zeros the same way GORM does.
+GORM's `Updates` with a struct [only writes non-zero fields](https://gorm.io/docs/update.html). It's documented, so it isn't a bug, but it gets everyone once. The fix is `Select("Age", "Active")` or a `map[string]any`, and then your column names are strings again ([each fix in GORM, compared](/guides/gorm-zero-values)). Bun goes the other way: its update writes every column unless you opt into [`OmitZero`](https://bun.uptrace.dev/guide/query-update.html), and with `OmitZero` it skips zeros the same way GORM does.
 
 And writing every column has its own problem. GORM's `Save` does it too. Two requests load the same user, one changes the name, the other changes the age. Both save every column, so whichever lands second puts the other's field back to the old value. Neither request did anything wrong. <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(classic lost update)</i>
 

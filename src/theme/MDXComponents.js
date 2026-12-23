@@ -6,6 +6,8 @@ import BenchTable from '@site/src/components/BenchTable';
 import CollapsibleCode from '@site/src/components/CollapsibleCode';
 import AntDemo from '@site/src/components/AntDemo';
 import TryIt from '@site/src/components/TryIt';
+import {Quote, Quotes} from '@site/src/components/Quotes';
+import {StarBox} from '@site/src/components/StarOnGitHub';
 
 export default {
   ...MDXComponents,
@@ -20,4 +22,7 @@ export default {
   BenchTable,
   CollapsibleCode,
   TryIt,
+  Quote,
+  Quotes,
+  StarBox,
 };

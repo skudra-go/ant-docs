@@ -20,6 +20,7 @@ const sidebars = {
     page('quick-start', 'bolt'),
     page('concepts', 'bulb'),
     page('why-ant', 'layers'),
+    page('proof', 'shield'),
     page('choose-your-path', 'signpost'),
 
     group('Guides'),
@@ -47,6 +48,17 @@ const sidebars = {
       'guides/migrations-in-go',
       'guides/uuid-primary-keys',
       'guides/existing-database',
+    ]),
+    section('Common problems', 'help', [
+      'guides/gorm-zero-values',
+      'guides/gorm-save-updates-all-columns',
+      'guides/gorm-preload-typos',
+      'guides/gorm-automigrate-production',
+      'guides/rename-struct-field-sql',
+      'guides/n-plus-one-queries-go',
+      'guides/sqlc-dynamic-queries',
+      'guides/go-rows-scan-boilerplate',
+      'guides/one-codebase-several-databases',
     ]),
     section('Recipes', 'book', [
       'recipes/multi-tenancy',

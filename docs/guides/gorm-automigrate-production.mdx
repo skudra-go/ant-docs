@@ -1,0 +1,98 @@
+---
+title: "GORM AutoMigrate in production: what it changes"
+sidebar_label: AutoMigrate in production
+description: "GORM's AutoMigrate alters tables when your program starts, and shortening a column cuts the data in it. What it changes, what it misses, how to move off it."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+`db.AutoMigrate(&User{})` compares your structs with the live database and changes the database on the spot. In a prototype that saves time. In production it means a deploy alters tables with SQL that nobody has read, and one of those changes can cut your data without an error.
+
+## It can shorten your data
+
+Add a size to a text column that already has rows:
+
+```go no-check title="GORM 1.31"
+type User struct {
+	ID   int64
+	Name string `gorm:"size:20"` // had no size before
+}
+
+err := db.AutoMigrate(&User{}) // nil
+```
+
+```sql no-check title="Sends, on PostgreSQL"
+ALTER TABLE "users" ALTER COLUMN "name" TYPE varchar(20) USING "name"::varchar(20)
+```
+
+The explicit cast makes PostgreSQL cut each value that is too long. A name of 35 letters, `Wolfeschlegelsteinhausenbergerdorff`, comes back as `Wolfeschlegelsteinha`. A plain `ALTER COLUMN "name" TYPE varchar(20)` would have stopped with an error.
+
+## What it does and doesn't do
+
+| You change | `AutoMigrate` |
+| --- | --- |
+| Add a model or a field | Creates the table or the column |
+| Add an index tag | Builds the index. On PostgreSQL, a plain `CREATE INDEX` blocks writes to the table until it's done |
+| Change a type or a size | Alters the column, cutting long values as above |
+| Rename a field | Adds a new, empty column. The data stays in the old one |
+| Remove a field | Nothing. The column stays, to protect your data |
+
+It also runs wherever you call it, which is usually at startup. When four copies of your service start together, all four compare and alter at once, and GORM doesn't take a lock to stop them. The database user your service runs as needs the right to alter tables, all day, for something that happens at deploy.
+
+None of this is hidden. [GORM's docs](https://gorm.io/docs/migration.html) describe `AutoMigrate`, and point to Atlas for versioned migrations.
+
+## Move off it
+
+Keep `AutoMigrate` for prototypes and throwaway test databases. For production, the change should be a file that someone reviews, and it should run once, as its own step of the deploy.
+
+1. Dump the schema you have: `pg_dump --schema-only`. That file is your baseline, and it's marked as applied, not run.
+2. Take the `AutoMigrate` call out of startup.
+3. Write each change as a SQL file, and apply the files with a tool that remembers which ones ran.
+
+[goose](/guides/migrations-in-go#goose) and [golang-migrate](/guides/migrations-in-go#golang-migrate) run files you write yourself. [Atlas](/guides/migrations-in-go#atlas) can write them from your GORM models. [Database migrations in Go](/guides/migrations-in-go) makes the same change with each of them.
+
+## Get the file from your structs
+
+What people like about `AutoMigrate` is not having to write the SQL. You can keep that and still review it. ant, a typed Go ORM, compares your structs with a snapshot in your repository and writes the difference to a file. It never changes a database by itself:
+
+{/*
+```go
+type Customer struct {
+	ant.Base
+	Name string
+}
+
+var Customers = ant.Fields[Customer]()
+```
+*/}
+
+```go title="ant"
+func (Customer) Configure(b *ant.ModelBuilder[Customer]) {
+	// spot-next-line
+	b.Column(&Customers.Name).Length(20)
+}
+```
+
+```bash
+go run ./cmd/migrate diff shorten_name
+```
+
+The file holds the statement and a warning that it "may fail or lose data, depending on existing values". It has no cast to cut the values, so on the table above `up` stops, rolls back and leaves the names alone:
+
+```text title="$ go run ./cmd/migrate up"
+ERROR: value too long for type character varying(20) (SQLSTATE 22001)
+```
+
+In CI, [`migrate check`](/migrations/overview#check-in-ci) fails a pull request that changes a struct without a migration, and it needs no database. `up` takes a lock, so copies that start together wait for each other. The files are plain SQL, and [goose or golang-migrate can run them](/guides/migrations-in-go#ants-sql-with-goose-or-golang-migrate) in place of ant.
+
+You can use only the migrations at first. Point ant at the database you have, let [`migrate drift`](/migrations/adopting) list what your structs say differently, and leave the queries in GORM.
+
+## Next
+
+- [Database migrations in Go](/guides/migrations-in-go): goose, golang-migrate, Atlas and ant, with the same change in each.
+- [Generated SQL](/migrations/generated-sql): what ant writes for each kind of change, and its warnings.
+- [Rename a field without breaking SQL](/guides/rename-struct-field-sql).
+- [Migrating from GORM](/guides/migrating-from-gorm): the queries, one model at a time.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM that writes migrations as SQL you review. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

@@ -1,0 +1,80 @@
+---
+title: Why trust ant
+sidebar_label: Why trust ant
+description: "Is ant, the Go ORM, ready for real work? Its tests on five databases, benchmarks, API promise, how to leave, and what people who tried it say, with links."
+---
+
+import Video from '@site/src/components/Video';
+
+ant, the Go ORM, had its first release on 2 November 2026, so doubt is reasonable. Each section below takes one doubt and links to what you can check for yourself.
+
+## Does it work?
+
+| The claim | Where to check it |
+| --- | --- |
+| Every pull request that changes code is tested on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server | [The CI workflow](https://github.com/skudra-go/ant/blob/main/.github/workflows/pr-ci.yml), and its [runs](https://github.com/skudra-go/ant/actions/workflows/pr-ci.yml) |
+| There are over 1,200 tests, and the short ones double as examples of each feature | [tests/features](https://github.com/skudra-go/ant/tree/main/tests/features) |
+| A grid of filters, orders and pages is compared with an oracle written in plain Go | [How ant is tested](/reference/compatibility#how-ant-is-tested) |
+| ant returns the same rows as GORM, Bun and ent for the same query | [`TestSameQuery`](https://github.com/skudra-go/ant/tree/main/tools/compare) |
+| It holds up on a real schema: part of listmonk's data layer runs on ant, with each query checked against listmonk's own SQL | [The listmonk port](/examples#listmonk) |
+| It fits an existing framework: a Laravel Go app serves one API with Laravel's model package and with ant | [Laravel Go ORM](/blog/laravel-go-orm) |
+
+[![Coverage](https://codecov.io/gh/skudra-go/ant/graph/badge.svg)](https://codecov.io/gh/skudra-go/ant)
+
+What still gets past ant is written down too, in [mistakes ant catches](/mistakes-ant-catches#what-still-gets-through).
+
+## Is it fast?
+
+Reading or writing one row costs about the same in every library, because the trip to the database takes most of the time. Large reads are where libraries differ. With `NoTracking`, ant read 1000 rows faster than GORM, Bun and ent, and 13% slower than hand-written `database/sql`.
+
+[Benchmarks](/reference/benchmarks) has the full tables, including the rows where ant loses, and [`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare) runs them on your machine.
+
+## Will it last?
+
+ant went from v0.1.0 to v0.9.0 in twelve releases over its first seven weeks, with code from more than 30 people. Issues opened by its users are usually closed within a few days, with a median under two.
+
+Moving fast usually means breaking things, so the part most code touches is frozen. From v0.9.0 the [core query API](/reference/compatibility#before-10) only grows, and a test in ant fails if any of its 134 declarations disappears. The rest can still change before 1.0, and [every breaking change so far](/reference/compatibility#breaking-changes-so-far) is listed with the old code beside the new.
+
+The reasons are public as well. More than 250 [design decisions](https://github.com/skudra-go/ant/tree/main/docs/decisions) say why ant works the way it does, and the [roadmap](https://github.com/skudra-go/ant/blob/main/docs/ROADMAP.md) says why some features were left out.
+
+### What happens when someone asks
+
+A reader on r/golang [asked](https://www.reddit.com/r/golang/comments/1xv9xeq/) "Is there a skill or something like that for agents", and added "I love ant". The [skill for coding agents](/tooling/ai-assistants) shipped the same day. The reader's answer was "That was fast!"
+
+Under a video about ant, a commenter [wrote](https://www.reddit.com/comments/1yg5xlf/): "Once migrations will be supported for all databases, this just might be an ORM in Go that is actually worth using." [v0.7.0](https://github.com/skudra-go/ant/releases/tag/v0.7.0) brought migrations to all five on 11 December 2026.
+
+On the Gophers Slack, Bjorn De Meyer said "The API of ant is better than most because of generic methods", and questioned how ant finds a field from its address. ant now pins that memory with `runtime.Pinner`, [since v0.3.0](https://github.com/skudra-go/ant/pull/126).
+
+Another r/golang reader suspected a lock that benchmarks on one goroutine would hide. Measuring it proved them right, and the model registry has [read without locks](https://github.com/skudra-go/ant/pull/136) since v0.3.0.
+
+## Can I get out?
+
+If you leave ant, you keep your structs, your SQL and your migration files.
+
+- Models are plain Go structs. Many embed `ant.Base`, which is three fields you can copy: `ID`, `CreatedAt` and `UpdatedAt`. Column types such as `ant.JSON` and `ant.DeletedAt` scan with `database/sql`, so other code can read them until you replace them.
+- Migrations are plain SQL files in your repository, in a layout [golang-migrate runs as it is](/guides/migrations-in-go#ants-sql-with-goose-or-golang-migrate).
+- [Raw SQL](/queries/raw-sql) runs anywhere in ant, and ant shares a `*sql.DB` with other libraries, so you can move one query at a time, in either direction.
+
+## What people say
+
+From the r/golang threads and the video about ant, word for word:
+
+<Quotes>
+  <Quote by="A commenter on r/golang, Dec 2026" where="Read the thread" href="https://www.reddit.com/comments/1yg5xlf/">Ant is probably the best ORM out there for Go but still an ORM is an ORM.</Quote>
+  <Quote by="A jOOQ and Jet user on r/golang, Nov 2026" where="Read the thread" href="https://www.reddit.com/r/golang/comments/1xv9xeq/">Considering ant could fail with compile time errors I'm actually curious to try it out in the next project.</Quote>
+  <Quote by="@Blackbirdone11, YouTube comment, Dec 2026" where="Watch the video" href="https://www.youtube.com/watch?v=4K2C8FLlPFE">the migration part is the best one</Quote>
+</Quotes>
+
+Practical Coder walked through field probes, change tracking and migrations in 15 minutes. The video had 17,000 views in its first two weeks:
+
+<Video id="4K2C8FLlPFE" title="A New ORM for Go? (Ant)" by="Practical Coder" />
+
+Three posts about ant reached the front page of r/golang in its first six weeks: [the generic methods behind it](https://www.reddit.com/r/golang/comments/1xv9xeq/), [the follow-up](https://www.reddit.com/comments/1xwtfmr/) and [the video](https://www.reddit.com/comments/1yg5xlf/).
+
+AI assistants have started to find it too. Asked in December 2026 for a "Go ORM with compile-time checked columns", Gemini listed ant next to ent, Bob, Jet and GORM Gen: "If you want compile-time column checks without maintaining a go generate pipeline, Ant leverages Go 1.27's generic methods by using pointers to your struct fields (&Users.Age) as typed column references."
+
+## When to wait
+
+Pick something else for now if you can't move to Go 1.27, if you need years of production use behind a library, or if your database isn't one of the five. [When ant is the wrong choice](/guides/ant-vs-gorm-ent-sqlc#when-ant-is-the-wrong-choice) has the rest of the list, and what to use instead.
+
+<StarBox text="Convinced enough to try it? The quick start takes a few minutes on SQLite. A star helps other Go developers find ant." next={{to: '/quick-start', label: 'Quick start'}} />

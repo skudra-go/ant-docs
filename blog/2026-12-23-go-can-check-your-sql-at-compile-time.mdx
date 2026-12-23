@@ -1,0 +1,142 @@
+---
+slug: go-compile-time-sql
+title: "Go can check your SQL at compile time now"
+description: "Rename a Go struct field and the build passes, but a query breaks in production. How a pointer to a field can name a column, and what Go 1.27's generic methods changed."
+authors: [borderss]
+tags: [go, generics, design]
+image: /img/blog/compile-time-sql.png
+keywords: [go compile time sql, type-safe sql go, go 1.27 generic methods, golang generic methods example, go struct field name from pointer, field probes, rename struct field sql, golang sql type check]
+---
+
+This bug gets past everything a normal Go project runs.
+
+```go no-check
+type User struct {
+	ID    int64
+	Name  string
+	Email string
+}
+
+var u User
+
+err := db.Get(&u, `SELECT id, name, email FROM users WHERE id = $1`, id)
+```
+
+Rename `Email` to `EmailAddress` in your editor. gopls updates every use in the project, `go build` passes, `go vet` passes, and then somebody opens the page:
+
+```text
+missing destination name email in *main.User
+```
+
+That message is from [sqlx](https://github.com/jmoiron/sqlx). Other libraries that map rows onto structs fail in their own way, and at least one gives you an empty string and no error at all.
+
+The compiler checked every use of `Email` except the one inside the quotes.
+
+{/* truncate */}
+
+## The name is written twice
+
+Once as a field, which Go checks, and once as text, which it can't read. There are two usual ways to live with that. You run every query in a test, or you generate Go code from your schema so that the names become Go. Both work. A test only helps the queries it runs, and generated code has to be generated again after each change.
+
+But Go already has an expression that names a field and gets checked: `&u.Email`. Misspell it and the build stops. Rename the field and your editor follows. It even has a type, `*string`.
+
+The one thing it lacks is the name. A pointer is an address, and an address doesn't know it's called "email".
+
+## Getting the name back out
+
+It can be worked out, though. Make one empty `User` and keep it around. Every field sits at a fixed distance from the start of the struct, so subtract one address from the other, and `reflect` can tell you which field lives there:
+
+```go no-check
+var Users = new(User) // never holds any data
+
+func column[T, V any](probe *T, field *V) string {
+	offset := uintptr(unsafe.Pointer(field)) - uintptr(unsafe.Pointer(probe))
+
+	for f := range reflect.TypeFor[T]().Fields() {
+		if f.Offset == offset {
+			return strings.ToLower(f.Name)
+		}
+	}
+
+	return ""
+}
+
+func gt[V any](field *V, value V) string {
+	return fmt.Sprintf("%s > %v", column(Users, field), value)
+}
+```
+
+```go no-check
+fmt.Println(gt(&Users.Age, 18)) // age > 18
+```
+
+`gt` uses one type, `V`, for the field and for the value, so they have to match. Two mistakes that used to wait for the database now stop the build:
+
+```text
+cannot use "18" (untyped string constant) as int value in argument to gt
+Users.Mail undefined (type *User has no field or method Mail)
+```
+
+A struct that exists only so you can point at its fields is called a field probe in the docs I'll get to below. I like the name, since it's what it does: you touch a field and find out which column it is.
+
+<i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(This is a toy. It pastes the value into the SQL, where a real library sends it as a parameter, and it would mix up a struct with its own first field, because they share an address.)</i>
+
+## What changed in Go 1.27
+
+Pointers and `reflect` have always been there, and `gt` only needs the generics from Go 1.18. What was missing is the rest of the query.
+
+People write queries as a chain, and the steps need types. Sorting needs a column that can be sorted. Loading a user's posts needs a field that holds posts. Until Go 1.27 a method couldn't have type parameters of its own, so this didn't compile:
+
+```go no-check
+func (q *Query[T]) OrderBy[V cmp.Ordered](field *V) *Query[T]
+```
+
+Now it does. Before, a library had to nest functions inside each other so that you read the query from the middle outwards, take `any` and check when the query runs, or generate a method for each field. A lot of what people argue about when they compare Go database libraries comes from that one missing feature.
+
+## What it looks like in a real library
+
+One library that does this is [ant](https://github.com/skudra-go/ant), a Go ORM. I maintain it, so judge this part accordingly.
+
+{/*
+```go
+type User struct {
+	ant.Base
+	Name         string
+	EmailAddress string
+	Age          int
+}
+```
+*/}
+
+```go
+var Users = ant.Fields[User]()
+
+users, err := db.Users.
+	Where(ant.Gt(&Users.Age, 18)).
+	OrderBy(&Users.EmailAddress).
+	Limit(10).
+	All(ctx)
+// SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."email_address" LIMIT $2
+```
+
+`Users` is the [field probe](/models/field-probes), and nothing in that query is a string. Rename the field in your editor and the query is renamed too, because to gopls it's the same field.
+
+The table has to follow, and that's a separate job. ant compares the structs with your migration files, writes the `RENAME COLUMN` as SQL for you to review, and fails CI if you forget.
+
+You can [break the query yourself](/#demo-compile) in the browser and see what `go build` says.
+
+## What the compiler still can't see
+
+The first gap is whose field it is. `&Posts.Title` is a `*string` like any other, so using it in a query of users compiles. ant refuses it when the query runs, or in `go vet` with its analyzer. Generated code catches this one at build time.
+
+The second is the database. If the table has no such column, the struct is wrong and Go has no way to know. That is what migrations and a check in CI are for.
+
+And SQL you write as text is still text, so test those queries.
+
+## Do you need this?
+
+If you have a dozen queries and a test runs each of them, strings are fine. If you love SQL, [sqlc](https://sqlc.dev) reads your actual statements and checks them against the schema, which covers more than field pointers can, as long as you don't mind the generate step.
+
+The idea is useful without any library, though. Your struct fields are names the compiler already checks. Anything you attach to them instead of to a string gets renamed, completed and type-checked along with the rest of your code, and that goes for sort keys and audit logs as much as for SQL.
+
+If you want the longer version, [field pointers as column names](/blog/field-pointers-as-column-names) covers the parts the toy skips: pinning the memory, telling a struct from its first field, and what a lookup costs. And if a renamed field has already bitten you, there's [a guide to renaming one safely](/guides/rename-struct-field-sql) with whichever library you use.

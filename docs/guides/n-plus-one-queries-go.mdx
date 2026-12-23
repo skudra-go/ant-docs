@@ -1,0 +1,136 @@
+---
+title: "Find and fix N+1 queries in Go"
+sidebar_label: N+1 queries
+description: "A page got slow and no single query looks slow. How to spot an N+1 in Go, fix it with GORM, database/sql or sqlx, and write a test that stops the next one."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+The page was fast with ten rows in development, and it takes two seconds in production. The slow query log is empty, because no single query is slow. There are just hundreds of them: one for the list, then one more for every row in it.
+
+```go no-check title="GORM 1.31"
+db.Find(&authors)
+
+for i := range authors {
+	db.Where("author_id = ?", authors[i].ID).Find(&authors[i].Books)
+}
+```
+
+```sql no-check title="Sends"
+SELECT * FROM "authors"
+SELECT * FROM "books" WHERE author_id = 1
+SELECT * FROM "books" WHERE author_id = 2
+SELECT * FROM "books" WHERE author_id = 3
+-- and so on, once per author
+```
+
+That is an N+1: one query for N rows, then N more. Each is a round trip to the database, so at 1 ms a trip, 500 authors wait half a second for queries that take almost no time to run.
+
+In Go the loop is nearly always one you wrote. GORM, Bun, ent and ant don't load a relation when you read a field, as ORMs in some other languages do. The loop is often hidden a level down, though, in a function such as `toResponse(author)` that runs a query.
+
+## Find it
+
+Start with a log of every statement in development. In GORM, `db.Debug()` prints the statements of one chain, and `logger.Default.LogMode(logger.Info)` prints all of them. The same line over and over is the sign.
+
+In production, ask the database which statements run most. In PostgreSQL, the `pg_stat_statements` extension counts them. An N+1 has a high `calls` and a low `mean_exec_time`:
+
+```sql
+SELECT calls, mean_exec_time, query
+FROM pg_stat_statements
+ORDER BY calls DESC
+LIMIT 10;
+```
+
+A trace shows it too. With OpenTelemetry on the database driver, an N+1 is a staircase of short spans under one request.
+
+## Fix it with one more query
+
+Collect the keys, load all the children at once, and match them up in Go. Two queries, however many rows.
+
+### GORM
+
+```go no-check
+err := db.Preload("Books").Find(&authors).Error
+// SELECT * FROM "authors"
+// SELECT * FROM "books" WHERE "books"."author_id" IN (1,2,3)
+```
+
+For a relation that points to one row, such as a book's author, `Joins` does it in one query:
+
+```go no-check
+err := db.Joins("Author").Find(&books).Error
+// SELECT ... FROM "books" LEFT JOIN "authors" "Author" ON "books"."author_id" = "Author"."id"
+```
+
+### database/sql and sqlx
+
+Pass the keys as an array on PostgreSQL. With pgx's `database/sql` driver a Go slice works as it is:
+
+```go no-check
+rows, err := sqlDB.QueryContext(ctx,
+	`SELECT author_id, title FROM books WHERE author_id = ANY($1)`, ids)
+```
+
+Then fill a `map[int64][]Book` by `author_id`. On other databases, `sqlx.In` expands `IN (?)` into one mark per key.
+
+A `JOIN` also takes one query, and repeats the author's columns for each book. That is fine for one relation. With two lists, such as books and awards, every book is paired with every award, and ten of each become a hundred rows. Use a query per list.
+
+## Stop it from coming back
+
+Someone will add a field to the page and a query to the loop. A test that counts statements catches it, as long as its data has more than a few rows: with one author, an N+1 is two queries and looks fine.
+
+You can count them with a GORM logger, a pgx `QueryTracer` or a wrapped driver, then fail the test when a request sends more than you expect.
+
+## Batched loading, and a test that counts for you
+
+In ant, a typed Go ORM, `Include` is the batched form, and it takes the field itself instead of its name:
+
+```go title="ant"
+users, err := db.Users.
+	// spot-next-line
+	Include(&Users.Posts).
+	All(ctx)
+// SELECT ... FROM "users"
+// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, $3)
+```
+
+Its test helper runs a test in a transaction that rolls back, and counts the statements while it's there. A test fails when one read runs more than ten times:
+
+{/*
+```go
+var shared *AppDB
+
+func listPage(ctx context.Context, db *AppDB) error {
+	return nil
+}
+```
+*/}
+
+```go
+func TestListPage(t *testing.T) {
+	// spot-next-line
+	db := anttest.Isolate(t, shared)
+
+	err := listPage(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+```
+
+```text
+--- FAIL: TestListPage
+    anttest: statement ran over 10 times, which looks like N+1: consider Include
+        sql: SELECT ... FROM "posts" WHERE "posts"."user_id" = $1
+```
+
+The same check can [log a warning in the running app](/tooling/diagnostics#warn-in-the-running-app), with the statement that repeats. A loop that opens a new session for each row isn't caught, because each session is counted by itself.
+
+## Next
+
+- [Diagnostics](/tooling/diagnostics): limits, budgets per request, and joins that multiply rows.
+- [Loading relations](/relations/loading): filter, order and limit what loads, several levels deep.
+- [Migrating from GORM](/guides/migrating-from-gorm) and [from sqlx](/guides/migrating-from-sqlx): one model or one query at a time.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM whose tests fail on an N+1. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

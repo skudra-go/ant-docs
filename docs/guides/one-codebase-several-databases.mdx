@@ -1,0 +1,117 @@
+---
+title: "One Go codebase on PostgreSQL, MySQL and SQLite"
+sidebar_label: One app, several databases
+description: "Support PostgreSQL, MySQL, MariaDB, SQLite and SQL Server from one Go codebase: what differs in SQL, how sqlc, goqu, GORM and ant handle it, how to test it."
+# Other libraries' calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+Someone wants to run your open source app on SQLite on a small server at home, and a company wants it on the MySQL it already has. You wrote it for PostgreSQL. A reader on r/golang asked the obvious question: "what are the alternatives to ORMs if you do want flexibility like this?"
+
+Two ways need no ORM, and two are ORMs. The choice depends on how much SQL you have and how much of it differs.
+
+## What differs between the databases
+
+`database/sql` gives you one Go API for all of them. The SQL inside the strings is where they disagree:
+
+| | PostgreSQL | MySQL and MariaDB | SQLite | SQL Server |
+| --- | --- | --- | --- | --- |
+| Placeholder | `$1` | `?` | `?` | `@p1` |
+| Quoted name | `"users"` | `` `users` `` | `"users"` | `[users]` |
+| First ten rows | `LIMIT 10` | `LIMIT 10` | `LIMIT 10` | `OFFSET 0 ROWS FETCH NEXT 10 ROWS ONLY` |
+| Read a generated key | `RETURNING id` | `LastInsertId` | Either | `OUTPUT INSERTED.id` |
+| Insert or update | `ON CONFLICT … DO UPDATE` | `ON DUPLICATE KEY UPDATE` | `ON CONFLICT … DO UPDATE` | `MERGE` |
+| Undo a failed schema change | In a transaction | Not possible: each statement commits | In a transaction | In a transaction |
+
+Then there are the differences that raise no error. `LIKE` ignores case on MySQL and SQL Server with their default collations, and doesn't on PostgreSQL. MySQL reports 0 affected rows for an update that changes nothing, which looks like a missing row. These show up only when the tests run on that database.
+
+## The options
+
+They go from the most control over each statement to the least SQL written twice.
+
+### Plain SQL, once per database
+
+Put the queries behind an interface and write one implementation for each database. You control every statement, and you write each of them two or three times. It works well for a small number of queries.
+
+[sqlc](https://sqlc.dev) does this with checked SQL. Its config takes one entry per engine, each with its own schema, queries and output package. It supports PostgreSQL, MySQL and SQLite. Each engine gets its own generated types, so you still write the interface over them.
+
+### A query builder with dialects
+
+[goqu](https://github.com/doug-martin/goqu) renders one Go expression for several databases, and squirrel can switch between placeholder formats. Both take column names as strings, and leave scanning and migrations to you.
+
+### An ORM
+
+GORM and [Bun](https://bun.uptrace.dev) have a driver or dialect for each database, and ent supports PostgreSQL, MySQL, MariaDB and SQLite. You write a query once. Any raw fragment you pass in goes to the database as it is, so keep those few and portable.
+
+GORM reaches the most databases of the three through its drivers. [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc) compares them on the rest.
+
+### An ORM with checked columns
+
+ant, a typed Go ORM, runs on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. Models and queries name no database, and columns are pointers to fields, so there is no string in the query to be wrong on one of them:
+
+```go title="ant"
+users, err := db.Users.
+	Where(ant.Gt(&Users.Age, 18)).
+	OrderBy(&Users.Name).
+	Limit(10).
+	All(ctx)
+```
+
+```sql title="What each database gets"
+-- PostgreSQL
+SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name" LIMIT $2
+-- MySQL and MariaDB
+SELECT ... FROM `users` WHERE `users`.`age` > ? ORDER BY `users`.`name` LIMIT ?
+-- SQLite
+SELECT ... FROM "users" WHERE "users"."age" > ? ORDER BY "users"."name" LIMIT ?
+-- SQL Server
+SELECT ... FROM [users] WHERE [users].[age] > @p1 ORDER BY [users].[name] OFFSET 0 ROWS FETCH NEXT @p2 ROWS ONLY
+```
+
+The dialect is chosen in one place, when the program starts:
+
+```go title="ant"
+var dialects = map[string]dialect.Dialect{
+	"postgres":  postgres.Dialect,
+	"mysql":     mysql.Dialect,
+	"mariadb":   mysql.MariaDB,
+	"sqlite":    sqlite.Dialect,
+	"sqlserver": sqlserver.Dialect,
+}
+
+func Open(ctx context.Context, name, dsn string) (*AppDB, error) {
+	d, ok := dialects[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown database %q", name)
+	}
+
+	// spot-next-line
+	return ant.Open[AppDB](ctx, d, dsn)
+}
+```
+
+Not everything exists everywhere. When a database lacks a feature, such as `Upsert` on SQL Server, ant returns `ant.ErrUnsupported` before it sends anything. [Databases](/reference/databases) lists every gap.
+
+## Migrations
+
+The schema differs more than the queries do: `bigserial`, `AUTO_INCREMENT` and `IDENTITY` are three spellings of one key column. Keep a folder of migrations for each database, and write each change in all of them. goose and golang-migrate can both run a folder you choose at startup.
+
+ant writes each folder from the same structs when [`PerDialect`](/migrations/configuration) is set. A change a database can't do, such as a partial index on MySQL, is refused when the file is written.
+
+## Test on every database you list
+
+A database that isn't in CI is one you don't support yet. Run the same tests against each of them, with a container per server and a file for SQLite, and pick the database from an environment variable so that a contributor can run only one. [catalog](/examples#catalog) is a small program set up this way, with one test suite that passes on all five.
+
+ant tests itself like that: [the same suite](/reference/compatibility#how-ant-is-tested) runs on five databases for each change to its code.
+
+If you only need two databases and have a dozen queries, write the SQL twice. The other options pay off when there are more of either.
+
+## Next
+
+- [Databases](/reference/databases): what each one lacks in ant, and which driver to import.
+- [Several databases in one program](/recipes/several-databases): a context for each, or a database per tenant.
+- [Type-safe SQL in Go](/guides/type-safe-sql-in-go): generators, string builders and field pointers compared.
+- [Migrating from GORM](/guides/migrating-from-gorm) and [from sqlc](/guides/migrating-from-sqlc): one model at a time.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM for PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />
