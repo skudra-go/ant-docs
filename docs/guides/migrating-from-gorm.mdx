@@ -202,7 +202,7 @@ GORM's `First` orders by the primary key. ant's `First` takes the order you give
 
 ### `Save` and `Updates` {#save-and-updates}
 
-GORM's `Save` writes every column, and `Updates` with a struct skips zero values, so `Updates(User{Age: 0})` leaves the age alone. ant writes zero values like any other, and `SaveChanges` writes only the columns that changed since the entity was loaded. Code that relied on `Updates` skipping fields should load the row, change it and call `SaveChanges`.
+GORM's `Save` [writes every column](/guides/gorm-save-updates-all-columns), and `Updates` with a struct [skips zero values](/guides/gorm-zero-values), so `Updates(User{Age: 0})` leaves the age alone. ant writes zero values like any other, and `SaveChanges` writes only the columns that changed since the entity was loaded. Code that relied on `Updates` skipping fields should load the row, change it and call `SaveChanges`.
 
 A struct built by hand, such as a request body, isn't tracked, so `SaveChanges` has nothing to compare it with. [`ant.MarkModified`](/tracking/entity-states#write-every-column) makes the next save write every column, as GORM's `Save` does.
 

@@ -4,7 +4,7 @@ sidebar_label: Diagnostics
 description: "Find N+1 queries in a Go app: ant warns when a statement repeats in one request, a request spends too long in the database, or a join multiplies rows."
 ---
 
-A loop that runs one query per row is a common cause of slow pages, and nothing in the code looks wrong. ant counts repeated reads for you: in a test it fails the test, and in the app it logs a warning.
+A loop that runs one query per row is a common cause of slow pages, and nothing in the code looks wrong. ant counts repeated reads for you: in a test it fails the test, and in the app it logs a warning. [Find and fix N+1 queries in Go](/guides/n-plus-one-queries-go) covers the same problem in GORM and `database/sql`.
 
 ## Fail a test on an N+1 read
 

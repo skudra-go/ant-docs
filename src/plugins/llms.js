@@ -36,10 +36,11 @@ const widgets = new Set([
   'StarBox',
   'TryIt',
   'TwoPaths',
+  'Video',
 ]);
 
 // Wrappers whose content is kept and whose tags are dropped.
-const wrappers = new Set(['Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode', 'FeatureGrid']);
+const wrappers = new Set(['Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode', 'FeatureGrid', 'Quotes']);
 
 // What a wrapper's opening tag says before its content, when it needs saying.
 const labels = {
@@ -141,6 +142,18 @@ function toMarkdown(source, {link, testsURL}) {
         const m = line.trim().match(/^<Route\b[^>]*>(.*)<\/Route>$/);
 
         out.push(`- [${attr(line, 'title')}](${link(attr(line, 'to'))}): ${m ? m[1] : ''}`);
+      } else if (name === 'Quote') {
+        const m = line.trim().match(/^<Quote\b[^>]*>(.*)<\/Quote>$/);
+        const href = attr(line, 'href');
+        const source = href ? ` ([source](${href}))` : '';
+
+        out.push(`> "${m ? m[1] : ''}"`, '>', `> ${attr(line, 'by')}${source}`, '');
+      } else if (name === 'VideoCard') {
+        const m = line.trim().match(/^<VideoCard\b[^>]*>(.*)<\/VideoCard>$/);
+
+        out.push(
+          `[${attr(line, 'title')}](https://www.youtube.com/watch?v=${attr(line, 'id')}), ${attr(line, 'by')}: ${m ? m[1] : ''}`,
+        );
       } else if (name === 'TabItem' && !closing) {
         out.push(`**${attr(line, 'label')}:**`);
       } else if (name === 'CollapsibleCode' && !closing) {

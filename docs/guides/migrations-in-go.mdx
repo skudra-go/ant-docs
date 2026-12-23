@@ -16,7 +16,7 @@ db.AutoMigrate(&User{})
 
 `AutoMigrate` compares the struct with the live database and changes the database on the spot. In [GORM's words](https://gorm.io/docs/migration.html), it creates "tables, missing foreign keys, constraints, columns and indexes", changes a column's type when its size or precision changed, and won't delete unused columns, to protect your data.
 
-There is no file to review before it runs and no history of what changed, which suits prototypes and tests. For versioned migrations, GORM's docs point to Atlas.
+There is no file to review before it runs and no history of what changed, which suits prototypes and tests. It can also [cut long values](/guides/gorm-automigrate-production) when you shorten a column. For versioned migrations, GORM's docs point to Atlas.
 
 ## goose
 

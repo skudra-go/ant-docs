@@ -13,12 +13,13 @@ import Showcase from '@site/src/components/Showcase';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import FeatureCard, {FeatureGrid, ProjectCard} from '@site/src/components/FeatureCard';
+import {VideoCard} from '@site/src/components/Video';
 
 <Hero />
 
 ## See it work
 
-Columns are field pointers, not strings, so the compiler checks them, and renaming a field renames it in every query. Change the query below, edit a user, add a field, or turn Include off.
+Each column in this query is a pointer to a struct field, so the compiler checks it, and renaming the field renames it in every query. Break the query, edit a user, add a field, or turn Include off.
 
 <AntDemo />
 
@@ -70,14 +71,52 @@ err = session.SaveChanges(ctx)
 
 <Showcase />
 
+## What people said
+
+<Quotes>
+  <Quote by="A commenter on r/golang, Dec 2026" where="Read the thread" href="https://www.reddit.com/comments/1yg5xlf/">Ant is probably the best ORM out there for Go but still an ORM is an ORM.</Quote>
+  <Quote by="A jOOQ and Jet user on r/golang, Nov 2026" where="Read the thread" href="https://www.reddit.com/r/golang/comments/1xv9xeq/">Considering ant could fail with compile time errors I'm actually curious to try it out in the next project.</Quote>
+  <Quote by="An ent user on r/golang, Dec 2026" where="Read the thread" href="https://www.reddit.com/comments/1yg5xlf/">extremely interesting. if this gets traction, i might consider using it over ent</Quote>
+  <Quote by="A Gopher on the Gophers Slack, Nov 2026">As far as ORMs go it looks great!</Quote>
+</Quotes>
+
+<VideoCard id="4K2C8FLlPFE" title="A New ORM for Go? (Ant)" by="Practical Coder on YouTube, 5 December 2026">“Ant, which offers a novel way of interacting with your database through Go.”</VideoCard>
+
+Opinions aside, [why trust ant](/proof) has what you can check yourself: the tests, the benchmarks, the design decisions, and how to leave if it doesn't work out.
+
+## Run it yourself {#install}
+
+One command saves a user on SQLite, loads it back and updates it. It needs Go 1.27 or later, and no project or Docker.
+
+```bash
+go run github.com/skudra-go/ant-examples/examples/hello@latest
+```
+
+```text
+Created Alice
+Alice is 30 and has 2 posts
+Happy birthday, Alice
+```
+
+To add ant to your own module, with the driver for your [database](/reference/databases):
+
+```bash
+go get github.com/skudra-go/ant
+go get github.com/jackc/pgx/v5/stdlib
+```
+
 ## Where are you coming from?
 
 <Routes>
   <Route to="/guides/migrating-from-gorm" title="From GORM">Each call next to ant's, and how to move one model at a time.</Route>
-  <Route to="/guides/migrating-from-bun" title="From Bun">The same query in both, what change tracking adds, and what to keep.</Route>
-  <Route to="/guides/migrating-from-sqlc" title="From sqlc or raw SQL">Keep the SQL you have, use your own migration tool, and what you give up.</Route>
-  <Route to="/quick-start" title="Build something now">A program on SQLite in a few minutes. Needs only Go, no Docker.</Route>
+  <Route to="/guides/migrating-from-ent" title="From ent">The same checks from plain structs, without the generate step.</Route>
+  <Route to="/guides/migrating-from-sqlc" title="From sqlc">Keep the SQL you have, and what you give up.</Route>
+  <Route to="/guides/migrating-from-bun" title="From Bun">The same query in both, and what change tracking adds.</Route>
+  <Route to="/guides/migrating-from-sqlx" title="From sqlx or database/sql">Keep your queries, and drop the scanning code around them.</Route>
+  <Route to="/blog/laravel-go-orm" title="From Laravel Go">One API served twice, with Laravel's model package and with ant.</Route>
 </Routes>
+
+Starting something new? The [quick start](/quick-start) takes a few minutes, and [choose your path](/choose-your-path) covers the rest, an existing database included.
 
 ## Next to GORM, Bun, ent and sqlc {#next-to-gorm-bun-and-ent}
 
@@ -147,6 +186,19 @@ When each library hears about a mistake in that query:
 Some mistakes compile in ant too, such as a column of another model. [Mistakes ant catches](/mistakes-ant-catches) lists them, with the step that finds each. [ant vs GORM, ent and sqlc](/guides/ant-vs-gorm-ent-sqlc) says when another library is the better pick.
 
 Single-row queries cost about the same in every library. Change tracking makes large reads slower, so the context `Open` returns doesn't track, and `NoTracking` turns it off for a read-only query on a session. [Benchmarks](/reference/benchmarks) has the numbers.
+
+## Sound familiar?
+
+Six common problems, each with the fix in the library you use now, then how ant avoids it.
+
+<Routes>
+  <Route to="/guides/gorm-zero-values" title="I set Active to false and it stayed true">GORM skips false, 0 and empty strings in a struct update.</Route>
+  <Route to="/guides/rename-struct-field-sql" title="I renamed a field and a query broke">The compiler can't see a column name inside a string.</Route>
+  <Route to="/guides/gorm-preload-typos" title="Preload: unsupported relations">A relation's name in Preload doesn't match the struct.</Route>
+  <Route to="/guides/sqlc-dynamic-queries" title="Ten optional filters in sqlc">One query with ten nullable parameters, or a builder beside it.</Route>
+  <Route to="/guides/n-plus-one-queries-go" title="The page got slow and I don't know why">A loop that runs one query per row, and how to find it.</Route>
+  <Route to="/guides/gorm-automigrate-production" title="AutoMigrate changed my tables">What it alters when your program starts, and how to review it first.</Route>
+</Routes>
 
 ## What else it does
 
@@ -344,30 +396,8 @@ Double-entry bookkeeping for several tenants: transfers that are safe to retry, 
 </ProjectCard>
 </FeatureGrid>
 
-## Install
-
-```bash
-go get github.com/skudra-go/ant
-go get github.com/jackc/pgx/v5/stdlib  # or the driver for your database
-```
-
-ant needs Go 1.27 or later, because it uses generic methods.
-
-## Databases
-
-|  | PostgreSQL | MySQL | MariaDB | SQLite | SQL Server |
-| --- | :---: | :---: | :---: | :---: | :---: |
-| Queries, writes, relations, tracking, transactions | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Migrations | ✓ | ✓ | ✓ | ✓ | ✓ |
-
 ## Feedback
 
 The core query API, the 134 names most code uses, [only grows from v0.9.0](/reference/compatibility#before-10). The rest of ant is pre-1.0 and can still change. If something reads awkwardly, is missing, or doesn't work with your database, [open an issue](https://github.com/skudra-go/ant/issues/new/choose). Questions and ideas go in [Discussions](https://github.com/skudra-go/ant/discussions).
 
-## Next
-
-<Routes>
-  <Route to="/quick-start" title="Quick start">A program that saves and queries a user, on any of the five databases.</Route>
-  <Route to="/choose-your-path" title="Choose your path">Where to start for a new project, an existing database, several databases, or money.</Route>
-  <Route to="/why-ant" title="Why ant">What ant fixes, what it costs, and its limits.</Route>
-</Routes>
+<StarBox text="ant is open source and free. A star on GitHub helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

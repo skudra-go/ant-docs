@@ -1,0 +1,118 @@
+---
+title: "GORM Preload not working: unsupported relations for schema"
+sidebar_label: GORM Preload fails
+description: "Fix GORM's \"unsupported relations for schema\" and \"define a valid foreign key for relations\" errors, and find out why Preload leaves a slice empty."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+`Preload` takes the relation's name as a string, and it has to match the Go field exactly. `Preload("Post")` on a struct whose field is `Posts` compiles, then fails when it runs:
+
+```go no-check title="GORM 1.31"
+type User struct {
+	ID    int64
+	Name  string
+	Posts []Post
+}
+
+err := db.Preload("Post").Find(&users).Error
+// Post: unsupported relations for schema User
+```
+
+Use the field's name, with its capital letter and its plural:
+
+```go no-check
+err := db.Preload("Posts").Find(&users).Error
+```
+
+## The slice is empty and there is no error
+
+The error is easy to lose. GORM has already loaded the users when it looks at the relation, so `users` is filled, `Posts` is `nil`, and the page renders with no posts. Check that something reads `.Error`:
+
+```go no-check
+db.Preload("Post").Find(&users) // the error is dropped here
+```
+
+If the error is read and it's `nil`, look at these next:
+
+- `Preload` was called on a line of its own. `db.Preload("Posts")` returns a new `*gorm.DB` and leaves `db` as it was, so chain `Find` onto it.
+- A condition such as `Preload("Posts", "published = ?", true)` left every post out.
+- The posts were soft-deleted. A model with `gorm.DeletedAt` hides those rows in a preload too.
+
+## Each error and its fix
+
+| GORM says | Means | Fix |
+| --- | --- | --- |
+| `Post: unsupported relations for schema User` | `User` has no relation called `Post`. A lowercase `posts` gives the same error | Use the Go field's name, not the table's |
+| `invalid field found for struct User's field Posts: define a valid foreign key for relations or implement the Valuer/Scanner interface` | GORM found no foreign key. For `Posts []Post` it looks for `UserID` in `Post` | Add `UserID`, or name yours with `gorm:"foreignKey:AuthorID"` |
+
+For a relation of a relation, write the path from the outer struct: `Preload("Posts.Comments")`. A typo in the second part gives the same error, but only once the outer table has a row. On an empty table it returns `nil`, so test it with data.
+
+## Make the string harder to get wrong
+
+GORM can preload everything one level down, which avoids the names and loads more than you may want:
+
+```go no-check
+db.Preload(clause.Associations).Find(&users)
+```
+
+GORM's [generics API](https://gorm.io/docs/the_generics_way.html) takes the same strings and gives the same error. Its optional [CLI](https://github.com/go-gorm/cli) generates typed helpers for fields and associations, if you don't mind a generate step. In any case, write one test per preload that reads `.Error` and checks the length of the slice.
+
+## Pass the field, not its name
+
+ant, a typed Go ORM, takes a pointer to the relation's field, so the compiler checks it:
+
+```go title="ant"
+users, err := db.Users.
+	// spot-next-line
+	Include(&Users.Posts).
+	All(ctx)
+// SELECT ... FROM "users"
+// SELECT ... FROM "posts" WHERE "posts"."user_id" IN ($1, $2, $3)
+```
+
+```go compile-fail
+db.Users.Include(&Users.Post)
+```
+
+```text title="go build"
+Users.Post undefined (type *User has no field or method Post)
+```
+
+`Include(&Users.Name)` doesn't compile either, because `Name` isn't a list of rows. A relation with no foreign key is refused when the program opens the database, before any query runs. The next level is a pointer too:
+
+{/*
+```go
+type Comment struct {
+	ID     int64
+	PostID int64
+	Text   string
+}
+
+type Post struct {
+	ant.Base
+	UserID   int64
+	Title    string
+	Comments []Comment
+}
+```
+*/}
+
+```go title="ant"
+users, err := db.Users.
+	Include(&Users.Posts, func(q *ant.Query[Post]) *ant.Query[Post] {
+		return q.Include(&Posts.Comments)
+	}).
+	All(ctx)
+```
+
+Forgetting `Include` still compiles. The field stays `nil`, while a relation that was loaded and has no rows is an empty slice, so code can [tell the two apart](/relations/loading#tell-not-loaded-from-none).
+
+## Next
+
+- [Find and fix N+1 queries](/guides/n-plus-one-queries-go): what happens without a preload.
+- [Loading relations](/relations/loading): filter, order and limit what loads.
+- [Migrating from GORM](/guides/migrating-from-gorm): each GORM call next to ant's, one model at a time.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM where a misspelled relation doesn't compile. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

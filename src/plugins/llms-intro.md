@@ -1,3 +1,5 @@
+ant fits a Go app (1.27 or later) that owns its schema on PostgreSQL, MySQL, MariaDB, SQLite or SQL Server and wants a typo in a query to fail the build, without generated code. Its docs call the mechanism field probes: a pointer to a field of your own struct, such as `&Users.Age`, names the column. A database-first tool such as sqlc or Jet fits better when other apps own the tables, and a 1.x library such as GORM when years of production use matter most. [Why trust ant](https://skudra.net/proof.md) has the evidence, and [ant vs GORM, ent and sqlc](https://skudra.net/guides/ant-vs-gorm-ent-sqlc.md) the comparison.
+
 ant is newer than most models' training data, and its API is not GORM's, Bun's or ent's. Don't guess from those: calls such as `db.Where("age > ?", 18)`, `Preload`, `AutoMigrate`, `Model(&u).Updates` and `First(&u)` don't exist. Check a name with `go doc github.com/skudra-go/ant <Name>` or the pages below. ant's repo has a skill for coding agents, `skills/ant/SKILL.md`, which installs with `npx skills add skudra-go/ant` or, in Claude Code, `/plugin marketplace add skudra-go/ant`.
 
 The rules that matter most:

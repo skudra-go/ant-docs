@@ -7,10 +7,11 @@
 <path d="M200 160C200 110.295 240.294 70.0003 290 70.0003C339.706 70.0003 380 110.295 380 160V250H342V160C342 131.282 318.719 108 290 108C261.281 108 238 131.282 238 160V250H200V160Z" fill="#e6eaf2"/>
 <path d="M398 160C398 209.706 438.294 250 488 250V212C459.281 212 436 188.719 436 160V108V70.0003V0H398V160Z" fill="#e6eaf2"/>
 </svg>
-<text x="80" y="236" font-family="Figtree" font-weight="700" font-size="60" fill="#e6eaf2">A typed ORM for Go</text>
-<text x="80" y="294" font-family="Figtree" font-weight="500" font-size="34" fill="#94a0b4">Plain structs, compile-checked queries, no codegen</text>
-<rect x="80" y="340" width="1040" height="128" rx="14" fill="#161d2e" stroke="#273149" stroke-width="2"/>
-<text x="112" y="396" font-family="JetBrains Mono" font-weight="500" font-size="38" fill="#c4b5fd">db.Users.Where(ant.Gt(&amp;Users.Age, 18))</text>
-<text x="112" y="442" font-family="JetBrains Mono" font-size="25" fill="#94a0b4">SELECT ... FROM "users" WHERE "users"."age" &gt; $1</text>
+<text x="80" y="214" font-family="Figtree" font-weight="700" font-size="60" fill="#e6eaf2">The Go ORM where a typo</text>
+<text x="80" y="284" font-family="Figtree" font-weight="700" font-size="60" fill="#e6eaf2">in a query is a compile error</text>
+<text x="80" y="338" font-family="Figtree" font-weight="500" font-size="32" fill="#94a0b4">Your struct fields are the columns. No code generation.</text>
+<rect x="80" y="378" width="1040" height="128" rx="14" fill="#161d2e" stroke="#273149" stroke-width="2"/>
+<text x="112" y="434" font-family="JetBrains Mono" font-weight="500" font-size="38" fill="#c4b5fd">ant.Gt(&amp;Users.<tspan fill="#e88aa0">Agee</tspan>, 18)</text>
+<text x="112" y="480" font-family="JetBrains Mono" font-size="25" fill="#e88aa0">Users.Agee undefined (type *User has no field or method Agee)</text>
 <text x="1120" y="580" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">skudra.net</text>
 </svg>

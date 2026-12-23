@@ -79,7 +79,7 @@ GORM and Bun scan rows into your own structs, but the columns in the query are s
 
 ## Name columns with field pointers
 
-ant takes a pointer to a field of your own struct as the column. The compiler checks that the field exists and that the value compared with it has the field's type. Nothing is generated: the struct is the schema.
+ant takes a pointer to a field of your own struct as the column. It calls the value you point into a [field probe](/models/field-probes). The compiler checks that the field exists and that the value compared with it has the field's type. Nothing is generated: the struct is the schema.
 
 ```go title="ant"
 var Users = ant.Fields[User]()
@@ -114,4 +114,4 @@ The approach needs Go 1.27's generic methods. The same pointers reach [inside a 
 - You want plain structs and no generator, and can live with strings: **GORM** or **Bun**.
 - You want plain structs, no generator, and checked columns: **ant**.
 
-[ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc) compares those libraries in more depth, including speed and migrations.
+[ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc) compares those libraries in more depth, including speed and migrations. If you use sqlc and need optional filters, see [sqlc dynamic queries](/guides/sqlc-dynamic-queries).

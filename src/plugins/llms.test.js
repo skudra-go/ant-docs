@@ -101,6 +101,31 @@ test('drops widgets, heading ids, and rewrites site links', () => {
   );
 });
 
+test('a quote keeps its words, who said them and the source, and a video card its link', () => {
+  const out = md([
+    '<Quotes>',
+    '  <Quote by="A Gopher on r/golang" where="Read the thread" href="https://r.example/1">looks great</Quote>',
+    '  <Quote by="A Gopher on Slack">nice</Quote>',
+    '</Quotes>',
+    '<VideoCard id="abc" title="A video" by="Someone on YouTube">"A line."</VideoCard>',
+  ]);
+
+  assert.equal(
+    out,
+    [
+      '> "looks great"',
+      '>',
+      '> A Gopher on r/golang ([source](https://r.example/1))',
+      '',
+      '> "nice"',
+      '>',
+      '> A Gopher on Slack',
+      '',
+      '[A video](https://www.youtube.com/watch?v=abc), Someone on YouTube: "A line."',
+    ].join('\n'),
+  );
+});
+
 test('fails on a component it has no Markdown for', () => {
   assert.throws(() => md(['<NewWidget />']), /no Markdown form for <NewWidget>/);
 });

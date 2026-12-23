@@ -10,6 +10,18 @@ import LostUpdate from '@site/src/components/LostUpdate';
 
 Four problems Go ORMs commonly have, and how ant, GORM, Bun, ent and sqlc each handle them. Code for the other libraries comes from their docs; the GORM and Bun SQL was captured from real runs. For the short version, and when each library is the better pick, see [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc).
 
+## Three ways to name a column
+
+The choice that shapes a Go database library is how your code names a column, because that decides when you hear about a typo.
+
+| Approach | Used by | A typo in a column fails | What you pay |
+| --- | --- | --- | --- |
+| Strings | GORM, Bun, Laravel Go | When the query runs | Tests that cover every query |
+| Generated code | ent, sqlc, Jet, Bob, GORM's CLI | When you generate or build | A generate step, and generated code to keep in sync |
+| Field probes | ant | When you build | Go 1.27 or later |
+
+A [field probe](/models/field-probes) is a copy of your struct that holds no data: `var Users = ant.Fields[User]()`. `&Users.Age` points at a field in it, ant knows which column that address belongs to, and the compiler checks it like any other Go value.
+
 ## One query, four libraries
 
 Users over 18 with their posts, sorted by name, 10 at a time. The red strings are not checked. A typo in one is a runtime error. A [test](https://github.com/skudra-go/ant/tree/main/tools/compare) runs all four and checks they return the same rows.
@@ -455,6 +467,14 @@ Single-row reads and writes cost about the same in every library, because the ro
 
 [Benchmarks](/reference/benchmarks) has the full tables and how to run them.
 
+## If several apps share the database
+
+ant is for apps that own their database: the structs are the source of truth, and migrations follow them. If several apps share one database, or a DBA owns the schema, a database-first tool such as sqlc or Jet fits better, because its Go code is generated from the tables. ant can [work on such a database](/guides/existing-database), and you then keep the structs in step yourself, with `migrate drift` to tell you what differs.
+
+## If you leave
+
+If you leave ant, you keep your structs, your SQL and your migration files. Models are plain structs, many with `ant.Base` embedded, which is three fields you can copy. Migrations are SQL files in your repository that other tools can run. [Can I get out?](/proof#can-i-get-out) has the details.
+
 ## Limits
 
 - **Some mistakes compile.** A field pointer from another model's probe, a pointer that isn't from a probe, and a `Find` key of the wrong type are refused when the query runs, not at build time. [antvet](/tooling/antvet) reports them in `go vet`. ent and sqlc catch these at build or generate time. [Mistakes ant catches](/mistakes-ant-catches) says when each one shows up.
@@ -465,4 +485,6 @@ Single-row reads and writes cost about the same in every library, because the ro
 - **Tracking holds memory.** A tracker grows until it's discarded and serves one unit of work at a time, so use an `ant.Session` per request.
 - **The last write wins** when two requests change the same field. Add an `ant:"version"` field to make the second save fail instead.
 
-If one of these rules ant out, [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc) says when each of the others is the better pick. If not, [choose your path](/choose-your-path) suggests where to start.
+If one of these rules ant out, [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc) says when each of the others is the better pick. If not, [choose your path](/choose-your-path) suggests where to start, and [why trust ant](/proof) has the evidence behind this page.
+
+<Quote by="A commenter on r/golang, Nov 2026" where="Read the thread" href="https://www.reddit.com/comments/1xwtfmr/">not everyone is happy about ORMs, but I guess you enable people and let them make decisions</Quote>

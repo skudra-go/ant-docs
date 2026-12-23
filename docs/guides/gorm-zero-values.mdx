@@ -1,0 +1,116 @@
+---
+title: "GORM doesn't update zero values: false, 0 and empty strings"
+sidebar_label: GORM skips zero values
+description: "You set Active to false, GORM returns no error, and the row still says true. Why Updates skips false, 0 and empty strings, and four ways to write them."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+You set `user.Active = false`, call `db.Updates(&user)`, get no error, and the row still says `true`. When you pass GORM a struct, `Updates` writes only the fields that aren't zero, and `false`, `0` and `""` are Go's zero values.
+
+```go no-check title="GORM 1.31"
+db.First(&user, 1) // Active: true, Age: 36
+
+user.Active = false
+user.Age = 0
+
+err := db.Updates(&user).Error // nil
+```
+
+```sql no-check title="Sends"
+UPDATE "users" SET "created_at"='…',"updated_at"='…',"name"='Ada',"email"='ada@example.com'
+WHERE "id" = 1
+-- no age, no active
+```
+
+To write the zeros, name the columns:
+
+```go no-check
+db.Model(&user).Select("Active", "Age").Updates(&user)
+// UPDATE "users" SET "updated_at"='…',"age"=0,"active"=false WHERE "id" = 1
+```
+
+## Why GORM skips them
+
+A Go struct can't say whether `Age: 0` was set or never touched, because both are `0`. GORM has to guess, and [its docs](https://gorm.io/docs/update.html#Updates-multiple-columns) say which way: a struct update writes non-zero fields only.
+
+The same rule shows up in two places that are easier to miss:
+
+- In conditions, `db.Where(&User{Name: "Ada", Active: false})` filters by name and leaves `active` out, so it returns active users too.
+- With a default such as `gorm:"default:true"` on `Active`, creating a user with `Active: false` inserts `true`, and sets the field on your struct to `true` as well.
+
+## Four ways to write a zero in GORM
+
+The first two change one call. The third changes the model, and the fourth has a side effect to know about.
+
+### Name the columns with `Select`
+
+This is the call above. It writes each column you name, zero or not. Check the spelling: `Select("Activ")` returns no error and leaves the column out, which is the bug you started with.
+
+### Pass a map
+
+```go no-check
+db.Model(&user).Updates(map[string]any{"active": false, "age": 0})
+```
+
+A map holds only what you put in it, so GORM writes all of it. A misspelled key at least fails when it runs, with `column "activ" of relation "users" does not exist`.
+
+### Make the field a pointer
+
+With `Active *bool`, `nil` means not set and a pointer to `false` is a value. This also fixes the `default:true` case on insert. Every read of the field then needs a `nil` check.
+
+### Write every column
+
+`db.Select("*").Updates(&user)` and `db.Save(&user)` write the whole row, zeros included. They also write back every column you didn't change, which can [undo someone else's edit](/guides/gorm-save-updates-all-columns).
+
+## Compare with what was loaded
+
+The guess goes away if the library remembers what the row looked like. That is change tracking, and some ORMs do it for you. ant, a typed Go ORM, keeps a copy of each row a session loads, and `SaveChanges` writes the columns that differ from the copy:
+
+{/*
+```go
+type User struct {
+	ant.Base
+	Name   string
+	Email  string `ant:"unique"`
+	Age    int
+	Active bool
+}
+```
+*/}
+
+```go title="ant"
+session := ant.Session(db)
+user, err := session.Users.Find(ctx, id)
+
+user.Active = false
+user.Age = 0
+
+// spot-next-line
+err = session.SaveChanges(ctx)
+// UPDATE "users" SET "age" = $1, "active" = $2, "updated_at" = $3
+// WHERE "users"."id" = $4
+```
+
+A zero counts as a change like any other value, and saving with no change sends nothing. The copy costs memory, so for reads you won't save, use [a context that doesn't track](/tracking/sessions).
+
+To write one column without loading the row, name it with a field pointer. `&Users.Activ` wouldn't compile:
+
+```go title="ant"
+n, err := db.Users.
+	Where(ant.Eq(&Users.ID, id)).
+	Update(ctx, ant.Set(&Users.Active, false))
+// UPDATE "users" SET "active" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+```
+
+ant shares one of GORM's cases. On insert, a zero in a field tagged [`default`](/models/nullable-and-defaults#database-defaults) is left for the database to fill in, so put a default only where zero means nothing.
+
+[Zero values, lost updates and snapshots](/blog/zero-values-and-change-tracking) has the longer version, with what tracking costs in time and memory.
+
+## Next
+
+- [GORM Save updates all fields](/guides/gorm-save-updates-all-columns): the opposite problem.
+- [Migrating from GORM](/guides/migrating-from-gorm): each GORM call next to ant's, one model at a time.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM that writes the zeros you set. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

@@ -8,6 +8,16 @@ api_links: qualified
 
 These are solid ways to talk to a SQL database from Go. They differ in when a mistake shows up, what you have to keep in step, and what the library does for you after a row is loaded. ant's aim is compile-time checked columns without code generation: type-safe queries like ent and sqlc, with plain Go structs and no code generation. This page compares them on the points that decide a choice, says where ant loses, and says when each one fits. [Why ant](/why-ant) has the longer, side-by-side version.
 
+## Three ways to name a column
+
+| Approach | Used by | A typo in a column fails | What you pay |
+| --- | --- | --- | --- |
+| Strings | GORM, Bun, Laravel Go | When the query runs | Tests that cover every query |
+| Generated code | ent, sqlc, Jet, Bob, GORM's CLI | When you generate or build | A generate step, and generated code to keep in sync |
+| Field probes | ant | When you build | Go 1.27 or later |
+
+[Field probes](/models/field-probes) are ant's name for the third way: `&Users.Age` is a pointer into a copy of your struct, and ant knows which column it stands for.
+
 ## At a glance
 
 |  | ant | GORM 1.31 | ent 0.14 | sqlc 1.30 | Bun 1.3 | sqlx 1.4 | Jet / Bob |
@@ -56,6 +66,8 @@ A query builder that stays close to SQL, and among the fastest on small queries 
 
 Schemas as Go code, generated query methods, and the strongest compile-time checks of these libraries: it also catches a column from the wrong model, which ant leaves to [antvet](/tooling/antvet). Pick it when your data is graph-shaped, or when you want those checks and don't mind running `go generate` after every schema change.
 
+<Quote by="An ent user on r/golang, Dec 2026" where="Read the thread" href="https://www.reddit.com/comments/1yg5xlf/">extremely interesting. if this gets traction, i might consider using it over ent</Quote>
+
 ### sqlc
 
 You write SQL, and sqlc generates typed Go functions for it, as fast as hand-written code. Pick it when your team thinks in SQL and doesn't want relations loaded for it or changes tracked. A new shape of update needs a new statement.
@@ -75,7 +87,7 @@ Queries the compiler checks without generated code, change tracking that writes 
 ## When ant is the wrong choice
 
 - **You can't use Go 1.27.** ant needs generic methods.
-- **You need maximum stability today.** ant is pre-1.0 and a young project, first released 2026-11-02. The [core query API](/reference/compatibility#before-10) only grows from v0.9.0, but the rest can still break. Each release lists what it broke. GORM, sqlc, Bun and sqlx are 1.x and have years of use behind them.
+- **You need maximum stability today.** ant is pre-1.0 and a young project, first released 2026-11-02. The [core query API](/reference/compatibility#before-10) only grows from v0.9.0, but the rest can still break. Each release lists what it broke, and [why trust ant](/proof) has what there is to go on so far. GORM, sqlc, Bun and sqlx are 1.x and have years of use behind them.
 - **You write a lot of hand-tuned SQL.** sqlc fits better: the SQL stays the source of truth, and each query becomes a typed function. ant has `ant.Raw` and `ant.SQLCond`, but they are the exception, not the design.
 - **You need the ecosystem.** GORM has years of plugins, answers and people who know it. ant is new.
 - **You need all of ant on another database than PostgreSQL.** PostgreSQL has every feature. The other four lack a few, such as `MERGE` on MySQL, MariaDB and SQLite, or `UpdateReturning` on MySQL and MariaDB, and [databases](/reference/databases) lists them.
@@ -95,5 +107,6 @@ Each guide takes one library's calls and shows the ant version, and each moves o
 ## Next
 
 - [Why ant](/why-ant): the same query in four libraries, and four problems compared in code.
+- [Why trust ant](/proof): its tests, its record so far, and how to leave.
 - [Benchmarks](/reference/benchmarks): every number, and how they were measured.
 - [Type-safe SQL in Go](/guides/type-safe-sql-in-go): the approaches behind these libraries.

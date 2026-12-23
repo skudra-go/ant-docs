@@ -1,0 +1,132 @@
+---
+title: "GORM Save updates all fields and overwrites changes"
+sidebar_label: GORM Save writes every column
+description: "db.Save writes every column, so two requests on one row undo each other, and saving a deleted row brings it back. How to write only what changed in GORM."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+You load a user, change the name, call `db.Save(&user)`, and a change somebody else made a second earlier is gone. `Save` writes the whole row, with the values it had when you loaded it:
+
+```go no-check title="GORM 1.31"
+user.Name = "Ada L."
+
+db.Save(&user)
+```
+
+```sql no-check title="Sends"
+UPDATE "users" SET "created_at"='…',"updated_at"='…',"name"='Ada L.',
+	"email"='ada@example.com',"plan"='free',"age"=36,"active"=true
+WHERE "id" = 1
+```
+
+## How a change gets lost
+
+| Time | Request A | Request B | `plan` in the table |
+| --- | --- | --- | --- |
+| 1 | Loads Ada, `plan` is free | | free |
+| 2 | | Loads Ada, sets `plan` to pro, saves | pro |
+| 3 | Sets the name, saves every column | | free |
+
+Neither request did anything wrong, and neither got an error. Tests rarely show it, because it needs two requests on one row at the same time.
+
+`Save` can also bring a row back. If the user was deleted after you loaded it, the `UPDATE` matches no row, and GORM follows it with an `INSERT … ON CONFLICT ("id") DO UPDATE`. The deleted user exists again.
+
+## Write only what changed
+
+Naming the columns is enough when two requests change different ones. When they change the same one, you also need a version or a lock.
+
+### Name the columns
+
+`Updates` with a map writes the keys you give it and nothing else:
+
+```go no-check
+db.Model(&user).Updates(map[string]any{"name": "Ada L."})
+// UPDATE "users" SET "name"='Ada L.',"updated_at"='…' WHERE "id" = 1
+```
+
+For one column, `db.Model(&user).Update("name", "Ada L.")` does the same. `Updates` with a struct is shorter, and [skips false, 0 and empty strings](/guides/gorm-zero-values). None of the three brings a deleted row back.
+
+### Refuse a stale write
+
+Naming columns doesn't help when both requests change the same one. A version column does. GORM has [a plugin](https://github.com/go-gorm/optimisticlock) for it:
+
+```go no-check
+type User struct {
+	ID      int64
+	Name    string
+	Version optimisticlock.Version
+}
+
+result := db.Model(&user).Update("name", "Ada L.")
+// UPDATE "users" SET "name"='Ada L.',"version"="version"+1 WHERE "users"."version" = 1 AND "id" = 1
+
+if result.Error == nil && result.RowsAffected == 0 {
+	return ErrStale // your own error: somebody else saved first
+}
+```
+
+A stale write changes 0 rows and returns no error, so check `RowsAffected`. Don't pair the plugin with a plain `Save`: when the version doesn't match, `Save` falls back to the same `INSERT … ON CONFLICT DO UPDATE` and overwrites the row anyway. The plugin's README says to write `db.Select("*").Save(&user)`, which stops at 0 rows.
+
+### Lock the row
+
+If the new value depends on the old one, such as a balance, read the row with a lock in the transaction that writes it:
+
+```go no-check
+err := db.Transaction(func(tx *gorm.DB) error {
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, id).Error
+	if err != nil {
+		return err
+	}
+
+	return tx.Model(&user).Update("balance", user.Balance-amount).Error
+})
+```
+
+The second request waits at the `SELECT … FOR UPDATE` until the first commits.
+
+## Let the library work out the columns
+
+With a map, whoever saves has to know what changed. That gets harder when a few functions each touch the struct before the save. ant, a typed Go ORM, keeps a copy of each row a session loads, and writes the columns that differ from it:
+
+```go title="ant"
+session := ant.Session(db)
+user, err := session.Users.Find(ctx, id)
+
+user.Name = "Ada L."
+
+// spot-next-line
+err = session.SaveChanges(ctx)
+// UPDATE "users" SET "name" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+```
+
+Request B's plan survives, because request A never writes `plan`. A row that was deleted in the meantime isn't inserted again: the save returns `ant.ErrConcurrency`.
+
+When both change the same column, the last one still wins unless you add a version field. With one, a stale save is an error you can't miss by forgetting `RowsAffected`:
+
+```go title="ant"
+type Page struct {
+	ID      int64
+	Title   string
+	Slug    string `ant:"unique"`
+	// spot-next-line
+	Version int64  `ant:"version"`
+}
+```
+
+```sql
+UPDATE "pages" SET "title" = $1, "version" = $2
+WHERE "pages"."id" = $3 AND "pages"."version" = $4
+-- no row matches: SaveChanges returns ant.ErrConcurrency
+```
+
+[Optimistic concurrency](/lifecycle/optimistic-concurrency) shows how to retry, and how to [answer a client with a 409](/app/optimistic-concurrency). The copies take memory, so read lists and exports without tracking.
+
+## Next
+
+- [GORM skips zero values](/guides/gorm-zero-values): why `Updates` with a struct leaves out `false` and `0`.
+- [SaveChanges](/tracking/save-changes): what counts as a change, and how to preview a save.
+- [Migrating from GORM](/guides/migrating-from-gorm): each GORM call next to ant's, one model at a time.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM that writes only the columns you changed. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

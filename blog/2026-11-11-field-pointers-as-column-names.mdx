@@ -15,7 +15,7 @@ Every time I've picked a database library for a Go project, the choice came down
 
 On a few projects I skipped both and just used stored procedures. <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(I'll touch on stored procedures later)</i>
 
-Go 1.27 added generic methods, and they make a third option practical: name columns with pointers to your own struct fields. In `ant.Gt(&Users.Age, 18)` the compiler checks that `Age` exists and that `18` is an `int` without needing any generated code. I built [ant](https://github.com/skudra-go/ant) around that idea.
+Go 1.27 added generic methods, and they make a third option practical: name columns with pointers to your own struct fields. In `ant.Gt(&Users.Age, 18)` the compiler checks that `Age` exists and that `18` is an `int` without needing any generated code. I built [ant](https://github.com/skudra-go/ant) around that idea, and its docs call these pointers [field probes](/models/field-probes).
 
 This post covers the technical approach on how a pointer turns back into a column, what the new generics allow us to do, what it costs, and what mistakes can't be caught by the compiler (yet)
 

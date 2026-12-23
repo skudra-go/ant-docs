@@ -1,0 +1,142 @@
+---
+title: "sqlc dynamic queries and optional parameters"
+sidebar_label: sqlc dynamic queries
+description: "Optional filters in sqlc: one query with sqlc.narg, what it costs, when to add a query builder beside sqlc, and how to keep the builder's columns checked."
+# sqlc's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+"How do you do dynamic queries using SQLC?" someone asked on r/golang. "Dynamic query is unsolved unfortunately." was one answer, and another reader described what they would like to write:
+
+> I just want to do something like: repo.GetCatListing().filter(table.fieldName.gt(10))
+
+sqlc turns each SQL statement you write into one Go function, so a search page with ten optional filters doesn't fit it well. Two setups work: one statement with nullable parameters while the filters are few, and a query builder next to sqlc once they aren't.
+
+## One query with optional parameters
+
+`sqlc.narg` marks a parameter as nullable. Each condition then passes when its parameter is missing:
+
+```sql title="query.sql"
+-- name: SearchUsers :many
+SELECT * FROM users
+WHERE (sqlc.narg('name')::text IS NULL OR name ILIKE '%' || sqlc.narg('name') || '%')
+  AND (sqlc.narg('min_age')::int IS NULL OR age >= sqlc.narg('min_age'))
+  AND (sqlc.narg('active')::boolean IS NULL OR active = sqlc.narg('active'))
+ORDER BY name
+LIMIT 20;
+```
+
+sqlc 1.30 generates one struct for all of them, and you set the fields you have:
+
+```go no-check
+users, err := queries.SearchUsers(ctx, db.SearchUsersParams{
+	MinAge: pgtype.Int4{Int32: 18, Valid: true},
+})
+```
+
+Everything stays checked, and there is one query to read. It has three limits:
+
+- The sort can't be a parameter. `ORDER BY $1` sorts by a constant. The usual way around it is a `CASE WHEN` for each column and direction.
+- The planner sees every condition. When PostgreSQL reuses one plan for all calls, it can't rule out that a parameter is set, so it may skip an index that a query with only your filter would use. Run `EXPLAIN` on the combinations your users pick.
+- Each filter adds a line to the SQL and a field to the struct, and a join that only one filter needs runs every time.
+
+## A builder for the queries that change shape
+
+A builder writes only the conditions a request asked for. People often pair sqlc with squirrel or goqu for this:
+
+```go no-check title="squirrel 1.5"
+q := sq.Select("id", "name", "age").From("users").PlaceholderFormat(sq.Dollar)
+
+if minAge != nil {
+	q = q.Where(sq.GtOrEq{"age": *minAge})
+}
+
+rows, err := q.RunWith(sqlDB).QueryContext(ctx)
+```
+
+The SQL is right for each request. The column names are strings again, so this one query loses the check you picked sqlc for, and you scan the rows by hand.
+
+## Keep sqlc, and check the dynamic part too
+
+ant is a Go ORM whose queries take pointers to your struct's fields, so a builder query is checked by the compiler and nothing is generated for it. It runs on a `*sql.DB`, so it can share sqlc's pool. Keep sqlc for the statements that don't change, and use ant for the search page:
+
+{/*
+```go
+type Filter struct {
+	Name   string
+	MinAge *int
+	Active *bool
+}
+
+type User struct {
+	ant.Base
+	Name   string
+	Age    int
+	Active bool
+}
+```
+*/}
+
+```go title="ant"
+func Search(ctx context.Context, f Filter) ([]*User, error) {
+	// spot-start
+	q := db.Users.OrderBy(&Users.Name).Limit(20)
+
+	if f.Name != "" {
+		q = q.Where(ant.IContains(&Users.Name, f.Name))
+	}
+
+	if f.MinAge != nil {
+		q = q.Where(ant.Gte(&Users.Age, *f.MinAge))
+	}
+
+	if f.Active != nil {
+		q = q.Where(ant.Eq(&Users.Active, *f.Active))
+	}
+	// spot-end
+
+	return q.All(ctx)
+}
+```
+
+A request with a name and an age sends only those two conditions:
+
+```sql
+SELECT ... FROM "users"
+WHERE "users"."name" ILIKE $1 ESCAPE '!' AND "users"."age" >= $2
+ORDER BY "users"."name" LIMIT $3
+```
+
+`&Users.Agee` doesn't compile, and neither does comparing `Age` with a string. The sort can come from the request as well, through [a map of allowed columns](/app/list-endpoints#filters-sort-and-page).
+
+Put both on one pool with [`ant.Wrap`](/transactions/connections):
+
+{/*
+```go
+var sqlDB *sql.DB
+```
+*/}
+
+```go
+// queries := sqlcdb.New(sqlDB)
+db, err := ant.Wrap[AppDB](postgres.Dialect, sqlDB)
+```
+
+This needs sqlc's `database/sql` output. If sqlc generates code for pgx, open the pool with pgx and give ant the `*sql.DB` that `stdlib.OpenDBFromPool` returns for it. ant's structs are written by hand, so run [`migrate drift`](/migrations/commands#look-at-the-database) in CI to hear when they and the tables disagree.
+
+## Which one to use
+
+| Your query | Use |
+| --- | --- |
+| Always the same shape | sqlc |
+| Two or three optional filters, one sort | sqlc with `sqlc.narg` |
+| Many filters, a sort the user picks, or joins that depend on the filter | A builder: squirrel or goqu with strings, [Jet or Bob](/guides/type-safe-sql-in-go#generate-code-from-a-schema-or-from-sql) with generated columns, ant with field pointers |
+
+## Next
+
+- [Composing queries](/queries/composing): add parts when they are needed, and name the ones you reuse.
+- [Migrating from sqlc](/guides/migrating-from-sqlc): each kind of query in both, and what you give up.
+- [Type-safe SQL in Go](/guides/type-safe-sql-in-go): generators, string builders and field pointers compared.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM with checked columns in dynamic queries. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />
