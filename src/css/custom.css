@@ -1141,6 +1141,77 @@ button[class*='announcementBarClose_']:hover {
   }
 }
 
+/* One benchmark as bars. One measure, so one accent: ant's bars have it. */
+
+.speed {
+  margin: 1.4rem 0 1.2rem;
+}
+
+.speed__caption {
+  color: var(--ant-ink-soft);
+  font-size: 0.92rem;
+  margin-bottom: 0.9rem;
+}
+
+.speed__bars {
+  display: grid;
+  gap: 0.55rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.speed__row {
+  align-items: center;
+  display: grid;
+  font-size: 0.95rem;
+  gap: 0.2rem 1rem;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  margin: 0;
+}
+
+.speed__row--ant .speed__name {
+  font-weight: 650;
+}
+
+.speed__sub {
+  color: var(--ant-ink-soft);
+  font-size: 0.86rem;
+  font-weight: 400;
+}
+
+/* Room at the end for the longest bar's value. */
+.speed__track {
+  align-items: center;
+  display: flex;
+  gap: 0.6rem;
+  padding-right: 3.6rem;
+}
+
+.speed__bar {
+  background: var(--ant-ink-faint);
+  border-radius: 0 4px 4px 0;
+  flex: none;
+  height: 1rem;
+  opacity: 0.55;
+}
+
+.speed__row--ant .speed__bar {
+  background: var(--ant-accent);
+  opacity: 1;
+}
+
+.speed__value {
+  font-variant-numeric: tabular-nums;
+  margin-right: -3.6rem;
+}
+
+@media (max-width: 720px) {
+  .speed__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* A quote on its own, between paragraphs. */
 .markdown > .quote {
   margin: 1.2rem 0;
@@ -2293,6 +2364,17 @@ html[data-theme='dark'] {
 .markdown .verdict__table--bench td.verdict__baseline {
   border-left: 1px dashed var(--ant-ink-faint);
   padding-left: 0.9rem;
+}
+
+/* Two baselines are one group, so only the first has the rule. */
+.markdown .verdict__table--bench .verdict__baseline + .verdict__baseline {
+  border-left: 0;
+  padding-left: 0.3rem;
+}
+
+/* Wide enough that a column fits "NoTracking" on a phone, where it scrolls. */
+.markdown .verdict__table--bench {
+  min-width: 820px;
 }
 
 .verdict__none .verdict__fill {

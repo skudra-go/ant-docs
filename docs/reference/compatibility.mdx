@@ -37,7 +37,26 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.9.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0 and v0.8.0.
+The latest release is v0.10.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0 and v0.9.0.
+
+### v0.10.0
+
+No name changed or went away. Four setups that failed later, or could lose data, are refused up front:
+
+| Before | Now |
+| --- | --- |
+| `migrate up` ran the first migration on a database that already had its tables and no history | It refuses, and says to run [`baseline`](/migrations/adopting) instead |
+| `diff` wrote a key on a `text` or `blob` column, or one longer than 3072 bytes, for MySQL and MariaDB, and `up` failed halfway | `diff` and `EnsureCreated` refuse it |
+| A relation from a table to itself with `ant.Cascade` or `ant.SetNull` failed on SQL Server when `up` ran | Building the schema returns `ErrBadSchema` and names the column. Other databases take it as before |
+| A relation between an integer key and a text key opened, then loaded nothing or failed | `Open` returns `ErrBadSchema` and names both fields |
+
+The rest are additions and fixes:
+
+- Importing `pgxext` makes [reads on PostgreSQL run on pgx itself](/reference/databases#faster-reads-on-postgresql), with the same results.
+- An interceptor's `Outcome.Rows` says how many rows a statement wrote or read.
+- `netip.Addr` and `netip.Prefix` fields work on all five databases, and `GO` lines in a SQL Server migration run as its own tools run them.
+- `Include` with a limit and no order keeps rows in key order, where the database used to choose.
+- The change tracker, `FirstOrCreate` on MySQL and MariaDB, and raw SQL with names in backticks or brackets got data integrity fixes.
 
 ### v0.9.0
 
