@@ -1,9 +1,14 @@
 ---
 title: Metrics and tracing
-description: "Prometheus metrics for ant with no extra dependencies, and OpenTelemetry tracing in a separate Go module, with one span for each statement."
+description: "OpenTelemetry tracing and metrics for ant in a separate Go module, or Prometheus metrics with no extra dependencies: durations by table, errors and the pool."
 ---
 
-Both are [interceptors](/tooling/interceptors), so they see every statement a context runs, raw SQL included. Neither adds a dependency to ant's root module.
+All of these are [interceptors](/tooling/interceptors), so they see every statement a context runs, raw SQL included. None adds a dependency to ant's root module.
+
+| You use | Take |
+| --- | --- |
+| OpenTelemetry | [Spans](#opentelemetry-tracing) and [metrics](#opentelemetry-metrics) from `contrib/otel`, under OpenTelemetry's standard names |
+| Prometheus alone | [The `metrics` package](#metrics), which serves `/metrics` itself |
 
 ## OpenTelemetry tracing
 
@@ -105,6 +110,103 @@ Spans set `db.system` to `postgresql` unless told otherwise. On another database
 tracer := otel.New(provider.Tracer("ant"), otel.WithDialect(mysql.Dialect))
 ```
 
+## OpenTelemetry metrics {#opentelemetry-metrics}
+
+`NewMetrics` records how long each statement took, and `ObservePool` how busy a connection pool is. They are in `contrib/otel` from vNEXT on. The names are the ones OpenTelemetry's [database conventions](https://opentelemetry.io/docs/specs/semconv/db/database-metrics/) set, so a dashboard made for them works as it is.
+
+This program serves the numbers to Prometheus. With an OTLP exporter instead, only the exporter changes:
+
+```go no-check
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/skudra-go/ant"
+	antotel "github.com/skudra-go/ant/contrib/otel"
+	"github.com/skudra-go/ant/dialect/postgres"
+	"go.opentelemetry.io/otel/exporters/prometheus"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+)
+
+func main() {
+	ctx := context.Background()
+
+	exporter, err := prometheus.New(prometheus.WithoutScopeInfo())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(exporter))
+	defer provider.Shutdown(ctx)
+
+	meter := provider.Meter("ant")
+
+	m, err := antotel.NewMetrics(meter)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn, ant.WithInterceptor(m))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	if _, err := antotel.ObservePool(meter, db.DB(), "primary"); err != nil {
+		log.Fatal(err)
+	}
+
+	http.Handle("/metrics", promhttp.Handler())
+	log.Fatal(http.ListenAndServe(":2112", nil))
+}
+```
+
+After 40 reads and an insert that broke a unique index, a scrape holds these lines, without the other buckets:
+
+```text
+db_client_operation_duration_seconds_bucket{db_collection_name="users",db_operation_name="SELECT",db_system_name="postgresql",le="0.01"} 40
+db_client_operation_duration_seconds_sum{db_collection_name="users",db_operation_name="SELECT",db_system_name="postgresql"} 0.0335885
+db_client_operation_duration_seconds_count{db_collection_name="users",db_operation_name="SELECT",db_system_name="postgresql"} 40
+db_client_operation_duration_seconds_count{db_collection_name="users",db_operation_name="INSERT",db_response_status_code="23505",db_system_name="postgresql",error_type="Conflict"} 1
+db_client_connection_count{db_client_connection_pool_name="primary",db_client_connection_state="idle"} 1
+db_client_connection_count{db_client_connection_pool_name="primary",db_client_connection_state="used"} 0
+db_client_connection_limit{db_client_connection_pool_name="primary"} 10
+ant_pool_waits_total{db_client_connection_pool_name="primary"} 0
+ant_pool_wait_time_seconds_total{db_client_connection_pool_name="primary"} 0
+```
+
+The slowest tables, and the errors that need someone to look, are then one query each:
+
+```text
+topk(5, histogram_quantile(0.95, sum by (db_collection_name, le) (rate(db_client_operation_duration_seconds_bucket[5m]))))
+
+sum by (error_type) (rate(db_client_operation_duration_seconds_count{error_type=~"Unavailable|Internal"}[5m]))
+```
+
+### What the metrics hold
+
+| Metric | What it measures |
+| --- | --- |
+| `db.client.operation.duration` | A histogram of how long the database took to answer, in seconds. Its count is the number of statements |
+| `db.client.connection.count` | Open connections, by `db.client.connection.state`: `used` or `idle` |
+| `db.client.connection.limit` | The pool's maximum. Left out when the pool has none |
+| `ant.pool.waits`, `ant.pool.wait_time` | How often, and for how many seconds in all, callers waited for a connection |
+
+A duration has `db.operation.name`, `db.collection.name`, `db.namespace` and `db.system.name`, with the [values a span has](#what-a-span-holds). A failed statement adds two more:
+
+- `error.type` is the name of [`ant.KindOf`](/app/errors-to-http), such as `Conflict`, `Retry` or `Unavailable`. It is the same on every database.
+- `db.response.status_code` is PostgreSQL's SQLSTATE or SQL Server's error number. The MySQL and SQLite drivers don't offer theirs, so there it is left out.
+
+Every pool metric has `db.client.connection.pool.name`, the name given to `ObservePool`. With [replicas](/transactions/connections#read-replicas), call it once for each pool. If the waits grow, the pool is too small, or something holds connections too long.
+
+`NewMetrics` takes the tracer's options, so name the database with `WithDialect` when it isn't PostgreSQL. The SQL is never in a metric, so the number of series grows with your models and not with your queries. To drop the table as well, use an OpenTelemetry [view](https://opentelemetry.io/docs/languages/go/instrumentation/#registering-views).
+
+With the [tracer](#opentelemetry-tracing) set too, the histogram's buckets hold exemplars, which link them to sampled traces. The order of the two interceptors doesn't matter.
+
 ## Metrics
 
 The `metrics` package counts statements by kind (`SELECT`, `INSERT` and so on) and serves them in Prometheus text format. It has no dependencies.
@@ -162,7 +264,7 @@ The table is empty for joins, CTEs, raw SQL and transaction controls, which keep
 
 ### Read the numbers in code
 
-`Snapshot` returns the totals as data, for publishing through another meter such as an OpenTelemetry callback gauge:
+`Snapshot` returns the totals as data, for a health endpoint or a system neither package writes to:
 
 ```go
 for _, s := range m.Snapshot() {

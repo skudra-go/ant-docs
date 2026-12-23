@@ -95,7 +95,7 @@ On all five databases. What one can't do, `diff` refuses with the reason.
 - [Interceptors and events](/tooling/interceptors): code that runs around every statement and every save, or refuses one.
 - [Diagnostics](/tooling/diagnostics): tests that fail on an N+1 read, and warnings in the app for N+1 queries, slow requests and joins that multiply rows.
 - [Errors](/tooling/errors): every error ant returns, constraint violations by kind and by name, and the statement that failed.
-- [Metrics and tracing](/tooling/metrics-and-tracing): OpenTelemetry spans and Prometheus metrics.
+- [Metrics and tracing](/tooling/metrics-and-tracing): OpenTelemetry spans and metrics, or Prometheus metrics with no dependencies.
 - [antvet](/tooling/antvet): a `go vet` analyzer for the mistakes the compiler can't see, also in golangci-lint, your editor and GitHub Actions, with fixes.
 - [AI assistants](/tooling/ai-assistants): a skill and `llms.txt`, so an assistant writes ant instead of GORM.
 
