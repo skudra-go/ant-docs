@@ -66,7 +66,7 @@ type AppDB struct {
 }
 ```
 
-Write the group itself and not a pointer to it. Nothing fills a `*BillingTables`, so its tables would be missing from the app and from the schema, and the next `migrate diff` would drop them.
+Write the group itself and not a pointer to it. Nothing fills a `*BillingTables`, so `Open` and `migrate diff` refuse one and name the field. Up to v0.11.0 they didn't, and the next `migrate diff` dropped its tables.
 
 ## database
 

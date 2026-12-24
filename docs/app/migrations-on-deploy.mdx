@@ -76,7 +76,7 @@ A separate step, `go run ./cmd/migrate up` or the same command built into the im
 - a slow migration should not delay or time out a pod's readiness,
 - a failed migration should stop the deploy before any server changes.
 
-Either way, the old version keeps serving while the new schema is applied, so write a migration the old code can live with: add a nullable column first, deploy, and make it required in a later migration. `status --check` fails while anything waits, so it works as a gate after the step.
+Either way, the old version keeps serving while the new schema is applied, so write a migration the old code can live with: add a nullable column first, deploy, and make it required in a later migration. A [change of type](/migrations/deploying#a-column-changes-type) is the one to look up first. `status --check` fails while anything waits, so it works as a gate after the step.
 
 ## Several replicas start at once
 

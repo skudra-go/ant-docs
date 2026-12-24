@@ -1,10 +1,10 @@
 {
 	"module": "github.com/skudra-go/ant",
-	"version": "v0.11.0",
+	"version": "v0.11.1",
 	"packages": {
 		"ant": {
 			"path": "github.com/skudra-go/ant",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1",
 			"symbols": {
 				"Action": {
 					"kind": "type",
@@ -117,7 +117,7 @@
 				"Attempts": {
 					"kind": "func",
 					"decl": "func Attempts(n int) TxOption",
-					"doc": "Attempts retries a transaction that fails from a deadlock or serialization conflict, up to n runs in all, waiting a little longer each time."
+					"doc": "Attempts retries a transaction that fails with an error IsRetryable accepts, such as a deadlock, up to n runs in all, waiting a little longer each time."
 				},
 				"Avg": {
 					"kind": "func",
@@ -601,13 +601,13 @@
 					"kind": "method",
 					"decl": "func (d DeletedAt) MarshalJSON() ([]byte, error)",
 					"doc": "MarshalJSON writes null for a live row and the time for a deleted one.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#DeletedAt.MarshalJSON"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#DeletedAt.MarshalJSON"
 				},
 				"DeletedAt.UnmarshalJSON": {
 					"kind": "method",
 					"decl": "func (d *DeletedAt) UnmarshalJSON(data []byte) error",
 					"doc": "UnmarshalJSON reads null, which makes the row live, a time, or the {\"V\":...,\"Valid\":...} object DeletedAt was written as before it had MarshalJSON.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#DeletedAt.UnmarshalJSON"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#DeletedAt.UnmarshalJSON"
 				},
 				"DenseRank": {
 					"kind": "func",
@@ -1424,12 +1424,12 @@
 				"Interceptor.After": {
 					"kind": "method",
 					"decl": "After(ctx context.Context, s *Statement, o Outcome)",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Interceptor.After"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Interceptor.After"
 				},
 				"Interceptor.Before": {
 					"kind": "method",
 					"decl": "Before(ctx context.Context, s *Statement) (context.Context, error)",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Interceptor.Before"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Interceptor.Before"
 				},
 				"Into": {
 					"kind": "func",
@@ -1898,7 +1898,7 @@
 				"KindRetry": {
 					"kind": "const",
 					"decl": "const KindRetry ErrorKind",
-					"doc": "KindRetry is a deadlock, a serialization failure, or a lock timeout, which would likely work if run again."
+					"doc": "KindRetry is a deadlock, a serialization failure, a lock timeout, or a statement prepared before a migration changed a column's type, which would likely work if run again."
 				},
 				"KindUnavailable": {
 					"kind": "const",
@@ -2415,18 +2415,18 @@
 				"Outcome.Duration": {
 					"kind": "field",
 					"decl": "Duration time.Duration",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Outcome.Duration"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Outcome.Duration"
 				},
 				"Outcome.Err": {
 					"kind": "field",
 					"decl": "Err error",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Outcome.Err"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Outcome.Err"
 				},
 				"Outcome.Rows": {
 					"kind": "method",
 					"decl": "func (o Outcome) Rows() (int64, bool)",
 					"doc": "Rows returns the rows an INSERT, UPDATE, DELETE or MERGE affected, or the rows the caller read from a query, and false for any other statement.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Outcome.Rows"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Outcome.Rows"
 				},
 				"Page": {
 					"kind": "type",
@@ -3078,7 +3078,7 @@
 				"Retry": {
 					"kind": "type",
 					"decl": "type Retry struct{ … }",
-					"doc": "Retry says how to run a transaction again after a deadlock or serialization failure, which a database reports when two transactions collide and only one can win."
+					"doc": "Retry says how to run a transaction again after an error IsRetryable accepts: mostly a deadlock or serialization failure, which a database reports when two transactions collide and only one can win."
 				},
 				"Retry.Attempts": {
 					"kind": "field",
@@ -3195,7 +3195,7 @@
 					"kind": "method",
 					"decl": "func (s State) String() string",
 					"doc": "String returns the state's name.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/track#State.String"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/track#State.String"
 				},
 				"Statement": {
 					"kind": "type",
@@ -3205,24 +3205,24 @@
 				"Statement.Args": {
 					"kind": "field",
 					"decl": "Args []any",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Statement.Args"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Statement.Args"
 				},
 				"Statement.Replica": {
 					"kind": "field",
 					"decl": "Replica bool",
 					"doc": "read from a replica",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Statement.Replica"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Statement.Replica"
 				},
 				"Statement.SQL": {
 					"kind": "field",
 					"decl": "SQL string",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Statement.SQL"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Statement.SQL"
 				},
 				"Statement.Table": {
 					"kind": "field",
 					"decl": "Table string",
 					"doc": "Table is the one table the statement reads or writes, from the model ant built it for.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/exec#Statement.Table"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/exec#Statement.Table"
 				},
 				"Sub": {
 					"kind": "type",
@@ -3593,19 +3593,19 @@
 					"kind": "method",
 					"decl": "func (UnixMilli) ColumnType(string) string",
 					"doc": "ColumnType implements schema.Typed.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#UnixMilli.ColumnType"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#UnixMilli.ColumnType"
 				},
 				"UnixMilli.Scan": {
 					"kind": "method",
 					"decl": "func (t *UnixMilli) Scan(src any) error",
 					"doc": "Scan implements sql.Scanner.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#UnixMilli.Scan"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#UnixMilli.Scan"
 				},
 				"UnixMilli.Value": {
 					"kind": "method",
 					"decl": "func (t UnixMilli) Value() (driver.Value, error)",
 					"doc": "Value implements driver.Valuer.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#UnixMilli.Value"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#UnixMilli.Value"
 				},
 				"UnixTime": {
 					"kind": "type",
@@ -3616,19 +3616,19 @@
 					"kind": "method",
 					"decl": "func (UnixTime) ColumnType(string) string",
 					"doc": "ColumnType implements schema.Typed.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#UnixTime.ColumnType"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#UnixTime.ColumnType"
 				},
 				"UnixTime.Scan": {
 					"kind": "method",
 					"decl": "func (t *UnixTime) Scan(src any) error",
 					"doc": "Scan implements sql.Scanner.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#UnixTime.Scan"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#UnixTime.Scan"
 				},
 				"UnixTime.Value": {
 					"kind": "method",
 					"decl": "func (t UnixTime) Value() (driver.Value, error)",
 					"doc": "Value implements driver.Valuer.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/internal/meta#UnixTime.Value"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/internal/meta#UnixTime.Value"
 				},
 				"Unlink": {
 					"kind": "func",
@@ -3821,7 +3821,7 @@
 		},
 		"anttest": {
 			"path": "github.com/skudra-go/ant/anttest",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/anttest",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/anttest",
 			"symbols": {
 				"Diagnostics": {
 					"kind": "func",
@@ -3910,9 +3910,70 @@
 				}
 			}
 		},
+		"containers": {
+			"path": "github.com/skudra-go/ant/anttest/containers",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant/anttest/containers",
+			"symbols": {
+				"DSN": {
+					"kind": "func",
+					"decl": "func DSN(t testing.TB) string",
+					"doc": "DSN returns the data source name of the package's database, for a test that connects in its own way."
+				},
+				"Database": {
+					"kind": "type",
+					"decl": "type Database struct{ … }",
+					"doc": "Database is a database Run can start: Postgres, MySQL, MariaDB or SQLServer."
+				},
+				"Dialect": {
+					"kind": "func",
+					"decl": "func Dialect(t testing.TB) dialect.Dialect",
+					"doc": "Dialect returns the dialect of the package's database."
+				},
+				"MariaDB": {
+					"kind": "func",
+					"decl": "func MariaDB(version string) Database",
+					"doc": "MariaDB is MariaDB in the official image, such as MariaDB(\"11.8\") for mariadb:11.8."
+				},
+				"Migrate": {
+					"kind": "func",
+					"decl": "func Migrate[DB any](fsys fs.FS, config ...migrate.Config) Option",
+					"doc": "Migrate applies the migrations in fsys with migrate.Up once the database is up, before any test runs."
+				},
+				"MySQL": {
+					"kind": "func",
+					"decl": "func MySQL(version string) Database",
+					"doc": "MySQL is MySQL in the official image, such as MySQL(\"8.4\") for mysql:8.4."
+				},
+				"Open": {
+					"kind": "func",
+					"decl": "func Open[DB any](t testing.TB, options ...ant.Option) *DB",
+					"doc": "Open connects to the package's database and closes the connection when t ends."
+				},
+				"Option": {
+					"kind": "type",
+					"decl": "type Option func(*settings)",
+					"doc": "Option adjusts what Run does once the database is up."
+				},
+				"Postgres": {
+					"kind": "func",
+					"decl": "func Postgres(version string) Database",
+					"doc": "Postgres is PostgreSQL in the official image, such as Postgres(\"17\") for postgres:17."
+				},
+				"Run": {
+					"kind": "func",
+					"decl": "func Run(m *testing.M, db Database, options ...Option) int",
+					"doc": "Run starts db, applies the migrations options give, runs the tests and removes the container."
+				},
+				"SQLServer": {
+					"kind": "func",
+					"decl": "func SQLServer(version string) Database",
+					"doc": "SQLServer is SQL Server in Microsoft's image, such as SQLServer(\"2022-latest\") for mcr.microsoft.com/mssql/server:2022-latest."
+				}
+			}
+		},
 		"dialect": {
 			"path": "github.com/skudra-go/ant/dialect",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/dialect",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/dialect",
 			"symbols": {
 				"AppendNumbered": {
 					"kind": "func",
@@ -4550,7 +4611,7 @@
 		},
 		"ids": {
 			"path": "github.com/skudra-go/ant/ids",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/ids",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/ids",
 			"symbols": {
 				"NewSnowflake": {
 					"kind": "func",
@@ -4586,7 +4647,7 @@
 		},
 		"metrics": {
 			"path": "github.com/skudra-go/ant/metrics",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/metrics",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/metrics",
 			"symbols": {
 				"ByTable": {
 					"kind": "func",
@@ -4677,7 +4738,7 @@
 		},
 		"migrate": {
 			"path": "github.com/skudra-go/ant/migrate",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/migrate",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/migrate",
 			"symbols": {
 				"Absorbed": {
 					"kind": "const",
@@ -5149,7 +5210,7 @@
 		},
 		"mysql": {
 			"path": "github.com/skudra-go/ant/dialect/mysql",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/dialect/mysql",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/dialect/mysql",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -5167,15 +5228,40 @@
 			"path": "github.com/skudra-go/ant/contrib/otel",
 			"url": "https://pkg.go.dev/github.com/skudra-go/ant/contrib/otel",
 			"symbols": {
+				"Metrics": {
+					"kind": "type",
+					"decl": "type Metrics struct{ … }",
+					"doc": "Metrics is an ant.Interceptor that records how long each statement took."
+				},
+				"Metrics.After": {
+					"kind": "method",
+					"decl": "func (m *Metrics) After(ctx context.Context, s *ant.Statement, o ant.Outcome)",
+					"doc": "After implements ant.Interceptor."
+				},
+				"Metrics.Before": {
+					"kind": "method",
+					"decl": "func (m *Metrics) Before(ctx context.Context, _ *ant.Statement) (context.Context, error)",
+					"doc": "Before implements ant.Interceptor."
+				},
 				"New": {
 					"kind": "func",
 					"decl": "func New(tracer trace.Tracer, options ...Option) *Tracer",
 					"doc": "New returns an interceptor for tracer."
 				},
+				"NewMetrics": {
+					"kind": "func",
+					"decl": "func NewMetrics(meter metric.Meter, options ...Option) (*Metrics, error)",
+					"doc": "NewMetrics returns an interceptor that records each statement in meter's db.client.operation.duration histogram, whose count is also the number of statements."
+				},
+				"ObservePool": {
+					"kind": "func",
+					"decl": "func ObservePool(meter metric.Meter, pool *sql.DB, name string) (metric.Registration, error)",
+					"doc": "ObservePool reports pool's connections through meter whenever metrics are collected."
+				},
 				"Option": {
 					"kind": "type",
 					"decl": "type Option func(*Tracer)",
-					"doc": "Option configures a Tracer."
+					"doc": "Option configures a Tracer, and Metrics, which reads the ones that name the database."
 				},
 				"Tracer": {
 					"kind": "type",
@@ -5216,7 +5302,7 @@
 		},
 		"pgxext": {
 			"path": "github.com/skudra-go/ant/dialect/postgres/pgxext",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/dialect/postgres/pgxext",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/dialect/postgres/pgxext",
 			"symbols": {
 				"Batch": {
 					"kind": "type",
@@ -5272,7 +5358,7 @@
 		},
 		"postgres": {
 			"path": "github.com/skudra-go/ant/dialect/postgres",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/dialect/postgres",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/dialect/postgres",
 			"symbols": {
 				"Array": {
 					"kind": "type",
@@ -5455,7 +5541,7 @@
 		},
 		"qb": {
 			"path": "github.com/skudra-go/ant/qb",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/qb",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/qb",
 			"symbols": {
 				"Aliased": {
 					"kind": "func",
@@ -6501,7 +6587,7 @@
 		},
 		"schema": {
 			"path": "github.com/skudra-go/ant/schema",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/schema",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/schema",
 			"symbols": {
 				"AddCheck": {
 					"kind": "type",
@@ -8489,7 +8575,7 @@
 		},
 		"schematest": {
 			"path": "github.com/skudra-go/ant/schema/schematest",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/schema/schematest",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/schema/schematest",
 			"symbols": {
 				"Apply": {
 					"kind": "func",
@@ -8565,7 +8651,7 @@
 		},
 		"secure": {
 			"path": "github.com/skudra-go/ant/secure",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/secure",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/secure",
 			"symbols": {
 				"ErrNoKeys": {
 					"kind": "var",
@@ -8645,7 +8731,7 @@
 		},
 		"sqlite": {
 			"path": "github.com/skudra-go/ant/dialect/sqlite",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/dialect/sqlite",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/dialect/sqlite",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -8656,7 +8742,7 @@
 		},
 		"sqlserver": {
 			"path": "github.com/skudra-go/ant/dialect/sqlserver",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/dialect/sqlserver",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/dialect/sqlserver",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -8667,7 +8753,7 @@
 		},
 		"validate": {
 			"path": "github.com/skudra-go/ant/validate",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.0/validate",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.11.1/validate",
 			"symbols": {
 				"All": {
 					"kind": "func",

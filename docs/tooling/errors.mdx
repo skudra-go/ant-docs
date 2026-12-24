@@ -252,7 +252,7 @@ func status(err error) int {
 | `KindNotFound` | `ErrNotFound` |
 | `KindInvalid` | a `ValidationError` (including an integer too big for its column), `ErrCursor` or `ErrPaging`, a data exception such as a value too long or out of range, a `NOT NULL` or `CHECK` failure |
 | `KindConflict` | a unique or foreign key violation, `ErrConcurrency` |
-| `KindRetry` | a deadlock, a serialization failure or a lock timeout: nothing was committed, and running it again would likely work. Only the first two make `IsRetryable` true, so `Attempts` does not repeat a transaction that timed out waiting for a lock |
+| `KindRetry` | a deadlock, a serialization failure, a statement a migration made stale or a lock timeout: nothing was committed, and running it again would likely work. `IsRetryable` is true for all but the lock timeout, so `Attempts` does not repeat a transaction that timed out waiting for a lock |
 | `KindUnavailable` | the database, not the request: a connection failure, the server's own deadline, too many connections |
 | `KindCanceled` | a context the caller canceled |
 | `KindInternal` | everything else, and `nil` |
@@ -296,7 +296,7 @@ users, err := db.Users.All(ctx)
 | `ant.IsForeignKeyViolation` | `23503` |
 | `ant.IsNotNullViolation` | `23502` |
 | `ant.IsCheckViolation` | `23514` |
-| `ant.IsRetryable` | `40001` (serialization failure) and `40P01` (deadlock) |
+| `ant.IsRetryable` | `40001` (serialization failure), `40P01` (deadlock), and `0A000` or `XX000` from [a stale statement](/migrations/deploying#a-column-changes-type) |
 
 A lock timeout is `55P03` on PostgreSQL, MySQL and MariaDB (a lock wait or a `NOWAIT` that found the row locked) and SQL Server (error 1222). It is `KindRetry` and not `IsRetryable`.
 

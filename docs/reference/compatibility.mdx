@@ -37,7 +37,23 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.11.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0 and v0.10.0.
+The latest release is v0.11.1. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0 and v0.11.0.
+
+### v0.11.1
+
+Fixes only, and worth taking if you're on v0.11.0, which made every program that uses ant bigger: 27.9 MB instead of 18.9 with 21 models. v0.11.1 is back at 18.9. [This post](/blog/go-binary-size-methodbyname) says why.
+
+Two mistakes are refused earlier:
+
+| Before | Now |
+| --- | --- |
+| A [group of tables](/app/project-structure) behind a pointer, such as `*BillingTables`, opened, and its tables panicked on first use | `Open` and `migrate diff` return an error that names the field |
+| `ant.Context` behind a pointer made `Open` panic | `Open` returns an error that says what to write |
+
+The rest are fixes on PostgreSQL:
+
+- A statement that [a migration made stale](/migrations/deploying#a-column-changes-type) runs again, where a running app used to fail with `cached plan must not change result type`.
+- Saving several changed rows works in a table named like a built-in type, such as `line` or `money`.
 
 ### v0.11.0
 
