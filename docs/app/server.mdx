@@ -1,0 +1,179 @@
+---
+title: Start and stop the server
+description: Open ant once in a Go web service, set HTTP timeouts and a query deadline, answer a health check, and shut down without dropping requests.
+sidebar_label: Start and stop
+---
+
+The `main` of a service opens the database, serves requests and closes the database again. The order in which it stops matters: closed too early, the database is gone while requests still use it.
+
+## Open, serve, shut down
+
+```go
+func run() error {
+	// ctx ends on Ctrl+C, and on the SIGTERM that docker stop and Kubernetes send.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := ant.Open[AppDB](ctx, postgres.Dialect, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+
+	defer db.Close()
+
+	db.DB().SetMaxOpenConns(25)
+
+	server := &http.Server{
+		Addr:              ":8080",
+		Handler:           routes(db),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	failed := make(chan error, 1)
+
+	go func() { failed <- server.ListenAndServe() }()
+
+	select {
+	case err := <-failed:
+		return err // the port is taken, for example
+	case <-ctx.Done():
+	}
+
+	// spot-start
+	shutdown, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	return server.Shutdown(shutdown)
+	// spot-end
+}
+```
+
+`ant.Open` pings the database, so a wrong address or password stops the program at start with the driver's message. The context it returns does not track changes, so all requests can share it. A handler that edits rows takes [a session of its own](/app/session-per-request).
+
+The pool has no limit until you set one. [Connections](/transactions/connections#pool-settings) covers the settings.
+
+## Close the database last
+
+`Shutdown` stops taking requests and waits for the ones in flight. `run` returns after that, so the deferred `db.Close` comes last.
+
+It is easy to get this wrong, because `ListenAndServe` returns as soon as `Shutdown` is called, not when it is done. A `run` that ends there closes the database under the requests that are still running. We sent both versions a request that works for a second and then uses the database, and stopped the server in between:
+
+| `run` returns when | The client gets |
+| --- | --- |
+| `ListenAndServe` returns | `500 sql: database is closed` |
+| `Shutdown` returns | `200 saved` |
+
+Keep the time limit below the one of whatever stops the process. Kubernetes allows 30 seconds by default. Docker documents 10, but a daemon can be set to less (Docker Desktop gave ours 3), so say it yourself with `docker run --stop-timeout` or `stop_grace_period` in a compose file. When the limit runs out, `run` returns and the process ends. A transaction that was still open was never committed, so the database rolls it back.
+
+## Give each request a deadline
+
+The timeouts of `http.Server` guard against slow clients. They don't stop a slow query: after `WriteTimeout` the answer can't be sent any more, but the handler keeps running. A deadline on the request's context does stop it:
+
+```go
+func withDeadline(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// spot-next-line
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+```
+
+This is what happened to a query of three seconds on PostgreSQL:
+
+| | The query | The client gets |
+| --- | --- | --- |
+| `WriteTimeout` of 1 second | runs for 3 seconds | an empty reply after 3 seconds |
+| A deadline of 1 second | stops after 1 second | your error response after 1 second |
+| The client leaves after half a second | stops after half a second | |
+
+Set the deadline below `WriteTimeout`, so there is time left to write the answer. `ant.KindOf` gives `KindUnavailable` for a deadline and `KindCanceled` for a client that left, and [one function](/app/errors-to-http) turns both into a status.
+
+All of this needs the request's context in every call: `r.Context()`, never `context.Background()`.
+
+## Answer a health check
+
+```go
+func health(db *AppDB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+
+		// spot-next-line
+		err := db.DB().PingContext(ctx)
+		if err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+```
+
+The ping takes a connection from the pool. It fails when the database is down, and also when every connection has been busy for two seconds. Either way the instance can't serve requests, so a load balancer should send them elsewhere.
+
+On Kubernetes, make this the readiness probe and not the liveness probe. A failed liveness probe restarts the container, so while the database is down every instance would restart again and again. Point liveness at a handler that only answers 200.
+
+Register both outside the session and login middleware:
+
+```go
+func routes(db *AppDB) http.Handler {
+	mux := http.NewServeMux()
+
+	// spot-start
+	mux.HandleFunc("GET /livez", func(w http.ResponseWriter, r *http.Request) {})
+	mux.HandleFunc("GET /readyz", health(db))
+	// spot-end
+
+	mux.Handle("/", withDeadline(withSession(db, api())))
+
+	return mux
+}
+```
+
+{/*
+```go
+func api() http.Handler { return http.NewServeMux() }
+
+func withSession(db *AppDB, next http.Handler) http.Handler { return next }
+
+func runWorker(ctx context.Context, db *AppDB) error { return nil }
+
+var stop context.CancelFunc
+```
+*/}
+
+## Wait for the workers too
+
+A [background job](/app/background-jobs) in the same process uses the same pool. Give it the server's `ctx`, so a stop signal ends both, and wait for it before the database closes. These lines go in `run`, right after `defer db.Close()`:
+
+```go
+var workers sync.WaitGroup
+
+// spot-start
+defer func() {
+	stop() // ends ctx when the server failed to start
+	workers.Wait()
+}()
+// spot-end
+
+workers.Go(func() {
+	err := runWorker(ctx, db)
+	if err != nil {
+		slog.Error("worker stopped", "error", err)
+	}
+})
+```
+
+Deferred calls run in reverse order, so the workers finish first and the database closes after them.
+
+`Shutdown` knows nothing about goroutines you started yourself, and that includes one that a handler started to finish its work after the response.
+
+See it in the starter: [cmd/server/main.go](https://github.com/skudra-go/ant-examples/tree/main/starter/cmd/server/main.go), [internal/httpapi/server.go](https://github.com/skudra-go/ant-examples/tree/main/starter/internal/httpapi/server.go)

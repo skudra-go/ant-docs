@@ -9,7 +9,8 @@ Go through this before the first release of a service on ant. Each item says wha
 
 - **Set the pool's limits.** `database/sql` opens as many connections as it's asked for, and a database has a limit. The instances of your service share it, so multiply.
 - **Open once.** Share the context from `ant.Open` in the whole program, and close it once, at shutdown.
-- **Pass the request's context to every call**, with a deadline. A query stops when its context does.
+- **Pass the request's context to every call**, with a deadline. A query stops when its context does, but not at `http.Server`'s `WriteTimeout`.
+- **Shut the server down before the database**, or requests in flight fail with `sql: database is closed`. [Start and stop the server](/app/server) shows the order, with a health check.
 
 ```go
 // spot-start

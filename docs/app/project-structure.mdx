@@ -44,10 +44,12 @@ Put the probes next to the structs and call them `Users`, `Articles` and so on, 
 
 The router, the middleware and one file of handlers per part of the API. Handlers call ant directly: a repository layer would only rename what `db.Users.Where(...)` already says. What several endpoints share gets a name (conduit has `articleQuery`, `following` and `findOrCreateTags`), and nothing else does.
 
+If your service does have a layer of its own that holds the database, build it once at start with the shared context. To run it inside a transaction, give it [`ant.InTx(ctx, tx)`](/transactions#code-that-holds-db), and its calls through `db` join.
+
 A handler takes the request's session from the context, not a package variable and not the shared database. [A session per request](/app/session-per-request) shows how.
 
 ## cmd
 
-`cmd/server` reads the configuration, calls `database.Open` and `database.Migrate`, builds `httpapi.New` and serves. Keep `main` short enough that a test can build the same handler.
+`cmd/server` reads the configuration, calls `database.Open` and `database.Migrate`, builds `httpapi.New` and serves. [Start and stop the server](/app/server) has the whole function. Keep `main` short enough that a test can build the same handler.
 
 See it in conduit: [internal/models/models.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/models/models.go), [internal/database/database.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/database/database.go), [internal/httpapi/server.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/internal/httpapi/server.go), [cmd/server/main.go](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit/cmd/server/main.go)

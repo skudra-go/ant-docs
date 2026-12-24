@@ -3,13 +3,14 @@ title: Build an app
 description: Recipes for using ant in a Go web service, taken from a complete RealWorld Conduit API on net/http and PostgreSQL.
 ---
 
-This section shows where ant goes in a real Go web service: the project layout, the session per request, errors to HTTP statuses, list endpoints, the signed-in user, many-to-many relations, and more. Every recipe comes from [conduit](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit), a complete service that passes the RealWorld spec (13 of 13 Hurl files). It uses `net/http`, ant v0.8.0 and PostgreSQL, and has no repository layer.
+This section shows where ant goes in a real Go web service: the project layout, the session per request, errors to HTTP statuses, list endpoints, the signed-in user, many-to-many relations, and more. The recipes come from [conduit](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit), a complete service that passes the RealWorld spec (13 of 13 Hurl files). It uses `net/http`, ant v0.10.0 and PostgreSQL, and has no repository layer.
 
 To run it you need Go and Docker. `make up` starts PostgreSQL, `make run` starts the API on :8080 and applies the migrations, `make test` runs the handler tests, and `make spec` runs the official RealWorld tests against a server it starts. Decoding request bodies is covered in [Write from a request](/writing/from-a-request), and these pages don't repeat it.
 
 ## Recipes
 
 - [Project structure](/app/project-structure): what goes in each package.
+- [Start and stop the server](/app/server): one `ant.Open`, timeouts, a health check, and a shutdown that drops no request.
 - [A session per request](/app/session-per-request): open once, track per request.
 - [Errors to HTTP statuses](/app/errors-to-http): one function from error to response.
 - [List endpoints](/app/list-endpoints): filters, sorting and paging from query parameters.
