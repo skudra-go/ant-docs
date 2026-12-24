@@ -15,7 +15,7 @@ Pass `migrate.Config` to `migrate.Main` for the command line tool, or to `migrat
 | `PerDialect` | off | Keep each dialect's files in `Dir/<dialect>` |
 | `Name`, `Parse` | `0001_name.up.sql` | Write and read file names, with `migrate.Timestamped` built in |
 | `Render` | `schema.Script` | Replace how a plan becomes SQL |
-| `HistoryTable`, `HistorySchema` | `ant_migrations` | Where applied migrations are recorded |
+| `HistoryTable`, `HistorySchema` | `ant_migrations` | Where applied migrations are recorded. Each program that migrates the same database [needs one of its own](/migrations/teams#two-programs-one-database) |
 | `DSN` | none | The fallback after `--dsn` and `DATABASE_URL` |
 | `Options` | none | The `ant.Option`s your application opens with, such as `ant.WithNaming` and `ant.WithMigrations`: see [replace a part](/migrations/custom-dialect) |
 | `Skip` | none | Versions to leave unapplied |

@@ -1,7 +1,7 @@
 ---
 title: "Migrations in a team"
 sidebar_label: Working in a team
-description: "Go migrations in a team: when two branches add a migration, a snapshot that doesn't match the files, timestamps instead of numbers, and squashing history."
+description: "Go migrations in a team: when two branches add a migration, a snapshot that doesn't match the files, two programs on one database, timestamps and squashing."
 ---
 
 | What happened | What ant does | What to do |
@@ -51,6 +51,49 @@ Error: ant: applied migration was changed: 0002_add_ay was applied as 0002_add_b
 ```
 
 `repair` refuses it too, since accepting the file would record `0002_add_ay` as applied on a database that never ran it. Number the file no database has run after every one that has.
+
+## Two programs, one database {#two-programs-one-database}
+
+A second service with its own models and migrations can use the same database, but it needs a history table of its own. By default both write to `ant_migrations`, and each takes the other's migrations for its own files, edited or gone:
+
+```text
+Error: ant: applied migration was changed: 0001_create_audit was applied as 0001_create_users, a different migration
+Error: ant: applied migration is missing: 0002_add_email
+```
+
+:::danger[Don't run `repair` here]
+
+It removes the other program's history. If both programs named their first file the same, such as `0001_init`, it records yours as applied and never creates your tables.
+
+:::
+
+Name the history table in the second program, and list what belongs to the first in `Ignore`, so `drift` doesn't ask to drop it:
+
+```go title="audit/cmd/migrate/main.go"
+package main
+
+import (
+	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/skudra-go/ant/dialect/postgres"
+	"github.com/skudra-go/ant/migrate"
+
+	"example.com/app/models"
+)
+
+func main() {
+	migrate.Main[models.AppDB](postgres.Dialect, migrate.Config{
+		// spot-start
+		HistoryTable: "ant_migrations_audit",
+		Ignore:       []string{"users", "posts", "ant_migrations"},
+		// spot-end
+	})
+}
+```
+
+Give the first program an `Ignore` for the second's tables too. If the service also calls `migrate.Up` when it starts, pass it the same `Config`.
+
+`reset` empties the whole schema, so it drops both programs' tables.
 
 ## Avoid collisions with timestamps
 
