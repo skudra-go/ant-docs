@@ -28,6 +28,7 @@ const sidebars = {
       'app/index',
       'app/project-structure',
       'app/server',
+      'app/routers',
       'app/session-per-request',
       'app/errors-to-http',
       'app/list-endpoints',
