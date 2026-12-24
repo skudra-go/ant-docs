@@ -182,9 +182,13 @@ ant_pool_wait_time_seconds_total{db_client_connection_pool_name="primary"} 0
 The slowest tables, and the errors that need someone to look, are then one query each:
 
 ```text
-topk(5, histogram_quantile(0.95, sum by (db_collection_name, le) (rate(db_client_operation_duration_seconds_bucket[5m]))))
+topk(5, histogram_quantile(0.95, sum by (db_collection_name, le) (
+  rate(db_client_operation_duration_seconds_bucket[5m])
+)))
 
-sum by (error_type) (rate(db_client_operation_duration_seconds_count{error_type=~"Unavailable|Internal"}[5m]))
+sum by (error_type) (
+  rate(db_client_operation_duration_seconds_count{error_type=~"Unavailable|Internal"}[5m])
+)
 ```
 
 ### What the metrics hold
