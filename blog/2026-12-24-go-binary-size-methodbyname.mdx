@@ -1,0 +1,173 @@
+---
+slug: go-binary-size-methodbyname
+title: "Reduce Go binary size: the reflect call that keeps every method"
+description: "One MethodByName with a variable makes Go's linker keep every exported method in your program. What that costs, which popular libraries do it, a command that finds it, and a build tag that takes 8.7 MB off a Gin app."
+authors: [borderss]
+tags: [go]
+image: /img/blog/binary-size.png
+keywords: [reduce go binary size, golang binary size, go binary too big, go dead code elimination, reflect MethodByName linker, ReflectMethod dumpdep, whydeadcode, validator_novalidatefn, gin binary size, gorm binary size, ldflags -s -w]
+---
+
+I released a new version of [ant](https://github.com/skudra-go/ant), the Go ORM I maintain, and a program with 21 models grew from 18.9 MB to 27.9 MB. One line did it:
+
+```go no-check
+method, ok := t.MethodByName(name)
+```
+
+Go leaves out the methods your program never calls. With this line it can't know which ones those are, because `name` could be anything. So it keeps every exported method of every type, in your code and in all the libraries you import.
+
+{/* truncate */}
+
+## Strip it first
+
+If you haven't done this yet, start here:
+
+```sh
+go build -ldflags="-s -w" .
+```
+
+It drops the symbol table and the debug info. A service with `net/http`, pgx, Prometheus and `slog` went from 19.7 MB to 13.5. Panics still print their stack traces, but a debugger has nothing to work with.
+
+The rest of this post is about what's left after that.
+
+## Which calls do it
+
+| Call | Keeps |
+| --- | --- |
+| `v.MethodByName("Close")` | the methods named `Close` |
+| `v.MethodByName(name)` | **every exported method** |
+| `v.MethodByName(name)` in a loop over constants | **every exported method** |
+| `t.Method(0)`, `for m := range t.Methods()` | **every exported method** |
+| `t.NumMethod()`, `t.Implements(i)` | nothing extra |
+| `v.(interface{ Close() })` | the methods named `Close` with that signature |
+
+The [`reflect` documentation](https://pkg.go.dev/reflect#Value.MethodByName) says it:
+
+> Calling this method will cause the linker to retain all methods with this name in all packages. If the linker can't determine the name, it will retain all exported methods.
+
+The third row is the one that caught me. My loop went over eight names, all written out in the code. The compiler still sees a variable.
+
+It doesn't matter how often the call runs, or whether it runs at all. It's enough that your program could reach it.
+
+## What it costs
+
+Sizes in MB, without such a call and with one:
+
+| Program | Without | With | Stripped, without | Stripped, with |
+| --- | ---: | ---: | ---: | ---: |
+| Prints one line | 2.5 | 3.5 | 1.6 | 2.3 |
+| `net/http`, pgx, Prometheus, `slog` | 19.7 | 22.7 | 13.5 | 15.5 |
+| Gin with `ShouldBindJSON` | 22.6 | 31.2 | 15.3 | 21.3 |
+| ant with 21 models | 18.9 | 27.9 | 13.1 | 19.2 |
+
+It hurts most in code with generics or many types, because each one brings its own copy of the methods. It costs disk space, image size and pull time. It doesn't make the program slower.
+
+## Is it in your program?
+
+```sh
+go build -ldflags=-dumpdep . 2>&1 | grep -oE '^[^ ]+ <ReflectMethod>' | sort -u
+```
+
+No output means your program is fine. This is a Gin app:
+
+```text
+github.com/go-playground/validator/v10.tryCallValidateFn <ReflectMethod>
+reflect.(*rtype).Methods.func1 <ReflectMethod>
+reflect.Value.Methods.func1 <ReflectMethod>
+text/template.(*state).evalField <ReflectMethod>
+```
+
+Only the first line is a cause. Once every method is kept, so are the methods of `reflect` and `text/template` that make the same call, and they show up too.
+
+To see how your program gets there, give the same output to [whydeadcode](https://github.com/aarzilli/whydeadcode):
+
+```sh
+go build -ldflags=-dumpdep . 2>&1 | go run github.com/aarzilli/whydeadcode@latest
+```
+
+```text
+github.com/go-playground/validator/v10.tryCallValidateFn reachable from:
+	 github.com/go-playground/validator/v10.isValidateFn
+	 ...
+	 github.com/go-playground/validator/v10.New
+	 github.com/gin-gonic/gin/binding.(*defaultValidator).lazyinit.func1
+	 ...
+	 github.com/gin-gonic/gin/binding.JSON
+	 main.main.func1
+```
+
+It can list several. Fix the first one and run it again.
+
+## Libraries that do it
+
+I built a small program with each of these, using it the usual way.
+
+| Keeps every method | Doesn't |
+| --- | --- |
+| `text/template`, `html/template` | `fmt`, `encoding/json`, `log/slog`, `net/http` |
+| validator, and Gin when it binds a request | Gin without binding, Echo, chi, Fiber |
+| GORM | pgx, sqlx, Bun, golang-migrate |
+| | Cobra, Viper, zap, zerolog, logrus, gRPC, Prometheus |
+
+Templates need it. `{{ .User.Name }}` can call a method, and Go only finds out which when the template runs. If your program executes one, you can stop here.
+
+GORM makes the same mistake I did: it loops over the names of its callbacks.
+
+## Gin: one build tag
+
+`ShouldBindJSON` uses validator, and validator has a `validateFn` rule that calls a method by its name. If you don't use that rule, [turn it off](https://pkg.go.dev/github.com/go-playground/validator/v10#hdr-Build_tags):
+
+```sh
+go build -tags validator_novalidatefn .
+```
+
+My test app went from 31.2 MB to 22.6, and stripped from 21.3 to 15.3. Search your code for `validateFn` first, because with the tag that rule panics. The other rules work as before.
+
+## In your own code
+
+If you know the signature, you don't need `reflect`:
+
+```go
+func afterLoad(value any) {
+	// spot-next-line
+	if hook, ok := value.(interface{ AfterLoad() }); ok {
+		hook.AfterLoad()
+	}
+}
+```
+
+I did need it. ant tells you when you wrote a hook with the wrong parameters, and an interface can't find a method like that. So now each name is a constant in a call of its own:
+
+```go
+func findHook(t reflect.Type, name string) (reflect.Method, bool) {
+	switch name {
+	case "BeforeInsert":
+		return t.MethodByName("BeforeInsert")
+	case "AfterLoad":
+		return t.MethodByName("AfterLoad")
+	}
+
+	return reflect.Method{}, false
+}
+```
+
+It's repetitive, and it brought the program back to 18.9 MB.
+
+Then I added [a test](https://github.com/skudra-go/ant/blob/main/tests/benchmarks/size_test.go), since nothing else would have noticed. It builds a small program that has a method nobody calls, and fails if the method is in the binary. For an app, the `grep` above does the same job in CI:
+
+```sh
+if go build -ldflags=-dumpdep -o /dev/null . 2>&1 | grep '<ReflectMethod>'; then
+	exit 1
+fi
+```
+
+## In short
+
+- Build with `-ldflags="-s -w"`.
+- Look for `<ReflectMethod>` in the output of `-ldflags=-dumpdep`.
+- With Gin, try `-tags validator_novalidatefn`.
+- In your own code, give `MethodByName` a constant, or use an interface.
+
+ant v0.11.0 is the only version with this problem. [v0.11.1](https://github.com/skudra-go/ant/releases/tag/v0.11.1) fixes it.
+
+I measured on Linux with Go 1.27.5, `CGO_ENABLED=0`, Gin 1.12.0, validator 10.30.6 and GORM 1.31.2.
