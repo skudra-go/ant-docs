@@ -40,6 +40,7 @@ package main
 import (
 	"context"
 	"log"
+	"os"
 
 	"github.com/skudra-go/ant"
 	antotel "github.com/skudra-go/ant/contrib/otel"
@@ -47,6 +48,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
+	"example.com/app/models"
 )
 
 func main() {
@@ -63,10 +66,10 @@ func main() {
 
 	otel.SetTracerProvider(provider)
 
-	db, err := ant.Open[AppDB](
+	db, err := ant.Open[models.AppDB](
 		ctx,
 		postgres.Dialect,
-		dsn,
+		os.Getenv("DATABASE_URL"),
 		ant.WithInterceptor(antotel.New(otel.Tracer("ant"))),
 	)
 	if err != nil {
@@ -112,7 +115,7 @@ tracer := otel.New(provider.Tracer("ant"), otel.WithDialect(mysql.Dialect))
 
 ## OpenTelemetry metrics {#opentelemetry-metrics}
 
-`NewMetrics` records how long each statement took, and `ObservePool` how busy a connection pool is. They are in `contrib/otel` from vNEXT on. The names are the ones OpenTelemetry's [database conventions](https://opentelemetry.io/docs/specs/semconv/db/database-metrics/) set, so a dashboard made for them works as it is.
+`NewMetrics` records how long each statement took, and `ObservePool` how busy a connection pool is. They are in `contrib/otel` from v0.11.0 on. The names are the ones OpenTelemetry's [database conventions](https://opentelemetry.io/docs/specs/semconv/db/database-metrics/) set, so a dashboard made for them works as it is.
 
 This program serves the numbers to Prometheus. With an OTLP exporter instead, only the exporter changes:
 
@@ -123,6 +126,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/skudra-go/ant"
@@ -130,6 +134,8 @@ import (
 	"github.com/skudra-go/ant/dialect/postgres"
 	"go.opentelemetry.io/otel/exporters/prometheus"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+
+	"example.com/app/models"
 )
 
 func main() {
@@ -150,7 +156,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn, ant.WithInterceptor(m))
+	db, err := ant.Open[models.AppDB](
+		ctx,
+		postgres.Dialect,
+		os.Getenv("DATABASE_URL"),
+		ant.WithInterceptor(m),
+	)
 	if err != nil {
 		log.Fatal(err)
 	}

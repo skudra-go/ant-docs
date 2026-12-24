@@ -84,13 +84,13 @@ A skipped test is not a passing test. Check the skip count in CI, and set `TEST_
 
 ### Or let the tests start the database {#test-containers}
 
-From vNEXT on, `anttest/containers` starts the database in Docker, so `go test ./...` needs no compose file and no DSN. It is a module of its own, built on [testcontainers-go](https://golang.testcontainers.org/), so ant itself doesn't depend on it.
+From v0.11.0 on, `anttest/containers` starts the database in Docker, so `go test ./...` needs no compose file and no DSN. It is a module of its own, built on [testcontainers-go](https://golang.testcontainers.org/), so ant itself doesn't depend on it.
 
 ```bash
 go get github.com/skudra-go/ant/anttest/containers
 ```
 
-```go no-check
+```go
 func TestMain(m *testing.M) {
 	os.Exit(containers.Run(
 		m,

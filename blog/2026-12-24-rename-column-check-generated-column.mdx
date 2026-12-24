@@ -139,4 +139,4 @@ ant asks whether it was a rename, or takes the answer as a flag:
 go run ./cmd/migrate diff rename_price --rename lines.price=cost
 ```
 
-From the next release on, the file it writes for MySQL and SQL Server is the one from this post: the single statement, or three under a foreign key, or the drop and add in a transaction. It also warns when writes have to wait. Until then it wrote the plain rename, which failed on both. [What the diff writes](/migrations/generated-sql#rename-a-column-or-table) has the rest. It doesn't read your views, functions and triggers, so that search is still yours.
+From v0.11.0 on, the file it writes for MySQL and SQL Server is the one from this post: the single statement, or three under a foreign key, or the drop and add in a transaction. It also warns when writes have to wait. Before that it wrote the plain rename, which failed on both. [What the diff writes](/migrations/generated-sql#rename-a-column-or-table) has the rest. It doesn't read your views, functions and triggers, so that search is still yours.

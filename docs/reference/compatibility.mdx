@@ -37,7 +37,28 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.10.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0 and v0.9.0.
+The latest release is v0.11.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0 and v0.10.0.
+
+### v0.11.0
+
+No name changed or went away. Two mistakes that used to pass without a word are errors:
+
+| Before | Now |
+| --- | --- |
+| A model's `BeforeInsert`, `AfterLoad` or other hook with the wrong signature compiled and never ran | `Open` returns an error that shows [the right one](/lifecycle/hooks-and-observers). A `Validate() error` is still ignored |
+| `migrate up 0001` ignored the version and applied everything | It refuses, and says to use `--to`. Other commands that take no name, such as `status` and `drift`, refuse one too |
+
+Two smaller things to check when you upgrade:
+
+- Tests that match SQL text, with sqlmock for example, see a new condition from [`After`](/queries/ordering-and-paging#cursors) and fewer statements from [`UpdateMany`](/writing/bulk).
+- On SQL Server, a computed column that you indexed for a JSON condition has to [read the document the new way](/reference/databases#json), or the index isn't used.
+
+The rest are additions and fixes:
+
+- [`anttest/containers`](/testing#test-containers) starts a database in Docker for a package's tests.
+- `contrib/otel` records [metrics](/tooling/metrics-and-tracing#opentelemetry-metrics) next to its spans.
+- A deep `After` page costs what the first one does on every database.
+- `diff --rename` works for a column that a check or a [generated column](/migrations/generated-sql) reads, on MySQL and SQL Server.
 
 ### v0.10.0
 

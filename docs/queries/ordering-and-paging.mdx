@@ -228,7 +228,7 @@ Without `ThenByDesc`, ant adds the key in ascending order, and MySQL, MariaDB an
 
 With such an index, a page costs about the same however deep it is. Two orderings still cost more with depth: one whose first column has the same value in many rows, such as a status, and one that places its first column's `NULL`s last.
 
-Before vNEXT, PostgreSQL, SQLite and SQL Server read every row before the page, as `OFFSET` does. [This post](/blog/keyset-pagination-in-go) explains why.
+Before v0.11.0, PostgreSQL, SQLite and SQL Server read every row before the page, as `OFFSET` does. [This post](/blog/keyset-pagination-in-go) explains why.
 
 ### Page a column that can be NULL {#cursor-nulls}
 

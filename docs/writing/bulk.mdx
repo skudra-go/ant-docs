@@ -70,7 +70,7 @@ n, err := db.Users.UpdateMany(ctx, []*User{alice, bob}, ant.F(&Users.Age))
 // WHERE "users"."id" = "ant_rows"."ant_0"
 ```
 
-On PostgreSQL and SQLite, up to 200 rows share a statement from vNEXT on. 1,000 rows took 12 ms on a local PostgreSQL, where one statement per row took 746 ms. MySQL, MariaDB and SQL Server still get one `UPDATE` per row, and so does every database when you name a unique column, since rows may trade its values, or open ant with [`WithoutAutoTx`](/transactions).
+On PostgreSQL and SQLite, up to 200 rows share a statement from v0.11.0 on. 1,000 rows took 12 ms on a local PostgreSQL, where one statement per row took 746 ms. MySQL, MariaDB and SQL Server still get one `UPDATE` per row, and so does every database when you name a unique column, since rows may trade its values, or open ant with [`WithoutAutoTx`](/transactions).
 
 When every row gets the same value or an expression, a [bulk `Update`](/writing/update-and-delete#update) is one statement.
 
