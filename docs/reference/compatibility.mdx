@@ -96,7 +96,8 @@ The core query API is frozen from here on, and more mistakes are refused:
 
 | Before | Now |
 | --- | --- |
-| `MediaIDs` mapped to `media_i_ds`, and `IPv4Address` to `i_pv4_address` | `media_ids` and `ipv4_address`, and a model called `Settings` keeps the table `settings`. Rename such a column in a migration, or keep it with `ant:"column=media_i_ds"`. `migrate drift` lists every mismatch, so run it before you deploy |
+| `MediaIDs` mapped to `media_i_ds`, and `IPv4Address` to `i_pv4_address` | `media_ids` and `ipv4_address`, and a model called `Settings` keeps the table `settings`. Rename such a column in a migration, or keep it with `ant:"column=media_i_ds"`. `migrate drift` lists every mismatch, so run it before you deploy. It can't see raw SQL: `ant.Raw` ignores a column that matches no field, so a query that still selects `media_i_ds` leaves `MediaIDs` empty with no error. Search your SQL for the old names |
+| `Page[a.User]` and `Page[b.User]`, one generic model over two packages' types, had a table each | Package paths are no longer in the name, so both map to `page_users` and `Open` refuses them. Name one of the tables with `b.Table` |
 | `Update`, `UpdateMany` and `InsertMany` skipped the rules set with `b.Validate` | They check them before sending anything. `ant.WithoutValidation(ctx)` opts out. See [bulk writes](/writing/bulk#validation) |
 | `ant.CountOf(&Posts.ID)` was an expression | `ant.CountOf(ctx, q, &Posts.ID)` runs a query, as `SumOf` does. The expression is `ant.CountNonNull(&Posts.ID)` |
 | `Naming.Table` and `Naming.Column` took the Go name | They take ant's default name too: `func(goName, defaultName string) string` |

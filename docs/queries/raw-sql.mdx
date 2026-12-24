@@ -111,6 +111,25 @@ n, err := ant.Raw[any](db, `UPDATE users SET age = age + 1 WHERE age < ?`, 18).E
 // UPDATE users SET age = age + 1 WHERE age < $1
 ```
 
+On PostgreSQL, a raw statement that fails inside a transaction ends it: every later statement gets `current transaction is aborted`. ant's own writes take a savepoint first, and `Raw` doesn't. Run a statement that may fail in a `Tx` of its own, which is a savepoint when it's nested:
+
+```go
+err := db.Tx(ctx, func(tx *AppDB) error {
+	// spot-start
+	failed := tx.Tx(ctx, func(tx *AppDB) error {
+		_, err := ant.Raw[any](tx, `UPDATE users SET nope = 1`).Exec(ctx)
+
+		return err
+	})
+	// spot-end
+	if failed != nil {
+		log.Println("skipped:", failed)
+	}
+
+	return tx.Users.Insert(ctx, &User{Name: "Ann"}) // still works
+})
+```
+
 ## Keep SQL in a file
 
 `ant.RawFile` loads a statement from any `fs.FS`, including `go:embed`. A missing file is reported at the terminal call.

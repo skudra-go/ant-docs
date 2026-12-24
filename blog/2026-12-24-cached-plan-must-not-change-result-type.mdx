@@ -1,0 +1,148 @@
+---
+slug: cached-plan-must-not-change-result-type
+title: "\"cached plan must not change result type\" in Go"
+description: "PostgreSQL error 0A000 after a migration: which changes cause it with pgx, database/sql, lib/pq and GORM, who recovers alone and who fails until a restart, and three ways to deploy without it."
+authors: [borderss]
+tags: [go]
+image: /img/blog/cached-plan.png
+keywords: [cached plan must not change result type, sqlstate 0A000, pgx cached plan must not change result type, gorm cached plan must not change result type, gorm preparestmt, cache lookup failed for type, bind message has result formats but query has columns, pgx statement cache, default_query_exec_mode, postgres prepared statement after migration, golang zero downtime migration]
+---
+
+```text
+ERROR: cached plan must not change result type (SQLSTATE 0A000)
+```
+
+You ran a migration, and now requests that worked a minute ago fail with this. Refresh, and some of them work again.
+
+A prepared statement has fixed result columns. When a migration changes them, PostgreSQL refuses to run the statement, because the client still expects the old ones. And with pgx you have prepared statements even if you never wrote `Prepare`: it prepares every query the first time a connection runs it, and keeps it.
+
+{/* truncate */}
+
+## Which migrations do it
+
+| The migration | `SELECT *` | `SELECT id, qty` |
+| --- | --- | --- |
+| Adds a column | fails | works |
+| Drops another column | fails | works |
+| Changes the type of `qty` | fails | fails |
+| Changes the type of another column | fails | works |
+
+It takes very little. `text` to `varchar(50)` is a change of type. Adding a value to an enum isn't.
+
+So the first fix costs nothing: name your columns. Most migrations add one, and then nothing happens.
+
+Changing an enum has its own message. PostgreSQL can't remove a value from an enum, so migrations make a new type and drop the old one. A query with that enum as a parameter then fails with:
+
+```text
+ERROR: cache lookup failed for type 406807 (SQLSTATE XX000)
+```
+
+## Who recovers, and who doesn't
+
+I changed an `int` column to `bigint` and ran the same query again on the same connection:
+
+| How the query runs | After the migration |
+| --- | --- |
+| pgx, `pgxpool`, or `database/sql` with pgx | fails once, then works |
+| GORM | fails once, then works |
+| lib/pq, `db.Query` | works |
+| `db.Prepare`, with pgx or lib/pq | **fails every time** |
+| pgx, `conn.Prepare` | **fails every time** |
+| GORM with `PrepareStmt: true` | **fails every time** |
+
+pgx drops a statement from its cache when it fails, so the next run prepares it again. That's once for each query on each connection. With 10 connections and 5 queries, 50 of my 1,000 requests failed.
+
+A statement you prepared yourself stays as it was. GORM's `PrepareStmt` does the same as `db.Prepare`, and so does sqlc with `emit_prepared_queries`. Those fail until the connection closes, which usually means until you restart the app.
+
+GORM also reads with `SELECT *`, so there it's enough to add a column.
+
+## In a transaction
+
+The failed statement ends the transaction. If you run it again, you get:
+
+```text
+ERROR: current transaction is aborted, commands ignored until end of transaction block (SQLSTATE 25P02)
+```
+
+You have to roll back and start again from the beginning.
+
+## Fix 1: run it again
+
+The statement did nothing, so outside a transaction you can run it again, even if it's an `INSERT`. `0A000` is the code for anything PostgreSQL doesn't support, so check the routine too. That's what the JDBC driver and Rails do:
+
+```go no-check
+func isStalePlan(err error) bool {
+	var pgErr *pgconn.PgError
+
+	return errors.As(err, &pgErr) &&
+		pgErr.Code == "0A000" &&
+		pgErr.Routine == "RevalidateCachedQuery"
+}
+```
+
+Don't stop after two or three tries. The next connection you get can have the old statement as well. With three tries, 1 to 3 of my 1,000 requests still failed. With one more than the pool has connections, none did:
+
+```go no-check
+func retryStalePlan(db *sql.DB, run func() error) error {
+	err := run()
+
+	for range db.Stats().MaxOpenConnections {
+		if !isStalePlan(err) {
+			break
+		}
+
+		err = run()
+	}
+
+	return err
+}
+```
+
+`MaxOpenConnections` is 0 if you never called `SetMaxOpenConns`, and then this doesn't retry at all. Set it.
+
+## Fix 2: throw the connections away
+
+If the app knows that a migration just ran, it can start with fresh connections:
+
+```go no-check
+pool.Reset() // pgxpool
+
+db.SetMaxIdleConns(0) // database/sql: closes the idle ones
+db.SetMaxIdleConns(10)
+```
+
+Both took me from 50 failed requests to 0. `pool.Reset` also closes the connections in use, once they're given back. The `database/sql` version leaves those alone.
+
+This only helps in the process that ran the migration. Your other replicas don't know about it, so it won't save a rolling deploy.
+
+## Fix 3: turn the cache off
+
+```text
+postgres://user:pass@host/db?default_query_exec_mode=exec
+```
+
+- `exec` prepares nothing and still takes one round trip. pgx has to guess each parameter's type from its Go type, so a `map` for a `jsonb` column no longer works by itself.
+- `describe_exec` asks the server for the types every time, which costs a second round trip per query.
+- `cache_describe` sounds right and isn't. After adding a column, `SELECT *` failed with `bind message has 4 result formats but query has 5 columns`.
+
+I wouldn't do this only for migrations. You'd pay for it on every query, all year.
+
+## Or don't change the type
+
+The deploy that never shows this error adds a new column next to the old one, copies the values over in batches, switches the code, and drops the old column a release later. It's more work. For a big table you'd want it anyway, because `int` to `bigint` rewrites the whole table and blocks reads and writes until it's done.
+
+There's one more reason with `int` to `bigint`. The old statements keep their old parameter types too. You widen the column because the numbers are about to pass 2,147,483,647, and then the first one that does gets this from pgx, once per connection:
+
+```text
+unable to encode 3000000000 into binary format for int4 (OID 23): 3000000000 is greater than maximum value for int4
+```
+
+## In short
+
+- Name your columns, and adding one is safe.
+- pgx fails once per query and connection. Statements you prepare yourself fail until the connection closes.
+- For a type change, restart the app after the migration, retry on `0A000` with `RevalidateCachedQuery`, or add a new column.
+
+I found this while testing [ant](https://github.com/skudra-go/ant), the Go ORM I maintain. ant names its columns, so adding one was never a problem, but a changed type was. Releases after v0.11.0 run the statement again by themselves, and [`ant.Attempts`](/transactions/retries) does the same for a transaction.
+
+I tested PostgreSQL 17 with pgx v5.13.0, lib/pq v1.12.3 and GORM v1.31.2.
