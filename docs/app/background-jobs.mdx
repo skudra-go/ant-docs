@@ -83,7 +83,7 @@ func runWorker(ctx context.Context, db *WorkDB) error {
 }
 ```
 
-A run in progress sees the cancel as an error from the next ant call, rolls back, and returns. Make the work safe to start again, because a job killed halfway will be.
+A run in progress sees the cancel as an error from the next ant call, rolls back, and returns. Make the work safe to start again, because a job killed halfway will be. Wait for the loop to return before the database closes, as [Start and stop the server](/app/server#wait-for-the-workers-too) shows.
 
 ## Retry a lost collision
 

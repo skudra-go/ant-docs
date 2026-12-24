@@ -27,6 +27,7 @@ const sidebars = {
     section('Build an app', 'layers', [
       'app/index',
       'app/project-structure',
+      'app/server',
       'app/session-per-request',
       'app/errors-to-http',
       'app/list-endpoints',

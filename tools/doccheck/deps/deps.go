@@ -6,6 +6,8 @@ import (
 	_ "embed"
 	_ "net/http"
 	_ "net/http/httptest"
+	_ "os/signal"
+	_ "syscall"
 	_ "testing"
 
 	_ "github.com/google/uuid"
