@@ -10,8 +10,12 @@ import (
 	_ "syscall"
 	_ "testing"
 
+	_ "github.com/gin-gonic/gin"
+	_ "github.com/go-chi/chi/v5"
+	_ "github.com/gofiber/fiber/v3"
 	_ "github.com/google/uuid"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "github.com/labstack/echo/v5"
 	_ "github.com/microsoft/go-mssqldb"
 	_ "github.com/shopspring/decimal"
 	_ "go.opentelemetry.io/otel/trace"

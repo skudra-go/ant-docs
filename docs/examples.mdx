@@ -10,6 +10,7 @@ The projects live in [ant-examples](https://github.com/skudra-go/ant-examples), 
 | [hello](#hello) | ant in one file: models, a relation, a typed query, `SaveChanges` | Go |
 | [starter](#starter) | A project to copy with `gonew`: server, migrations, tests, Dockerfile | Docker |
 | [catalog](#catalog) | One program and one set of tests on all five databases | Go |
+| [routers](#routers) | One API on `net/http`, chi, Gin, Echo and Fiber | Go |
 | [conduit](#conduit) | The RealWorld API on `net/http`, the source of [Build an app](/app) | Docker |
 | [blog](#blog) | A JSON API on MySQL, with its whole migration history | Docker |
 | [audit](#audit) | Tables split by month, composite keys, retention, a high write rate | Docker |
@@ -66,6 +67,20 @@ go test ./...
 ```
 
 The README has the command for each of the other databases. [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/catalog)
+
+## routers
+
+The same small API on `net/http`, chi, Gin, Echo and Fiber, with one file per router. The tests send the same requests to all five and compare the answers, and check whether a query stops when its client leaves. [ant with chi, Gin, Echo and Fiber](/app/routers) explains the differences.
+
+It runs on SQLite, so it needs only Go:
+
+```bash
+cd ant-examples/examples/routers
+go run . gin    # or nethttp, chi, echo, fiber
+go test ./...
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/routers)
 
 ## conduit
 

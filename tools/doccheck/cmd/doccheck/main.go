@@ -75,7 +75,11 @@ var imports = []string{
 	`"syscall"`,
 	`"testing"`,
 	`"time"`,
+	`"github.com/gin-gonic/gin"`,
+	`"github.com/go-chi/chi/v5"`,
+	`"github.com/gofiber/fiber/v3"`,
 	`"github.com/google/uuid"`,
+	`"github.com/labstack/echo/v5"`,
 	`"github.com/shopspring/decimal"`,
 	`"github.com/skudra-go/ant"`,
 	`"github.com/skudra-go/ant/anttest"`,
@@ -557,8 +561,9 @@ func (c *checker) check(s sample, src string) []string {
 		Error: func(err error) {
 			text := err.Error()
 
-			if strings.Contains(text, "declared and not used") ||
-				strings.Contains(text, "imported and not used") {
+			// "declared and not used: err", "imported and not used", and "imported as
+			// chi and not used" when a path doesn't end in the package's name.
+			if strings.Contains(text, " and not used") {
 				return
 			}
 

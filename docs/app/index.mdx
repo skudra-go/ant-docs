@@ -11,6 +11,7 @@ To run it you need Go and Docker. `make up` starts PostgreSQL, `make run` starts
 
 - [Project structure](/app/project-structure): what goes in each package.
 - [Start and stop the server](/app/server): one `ant.Open`, timeouts, a health check, and a shutdown that drops no request.
+- [chi, Gin, Echo and Fiber](/app/routers): which context to pass, and where errors become a status.
 - [A session per request](/app/session-per-request): open once, track per request.
 - [Errors to HTTP statuses](/app/errors-to-http): one function from error to response.
 - [List endpoints](/app/list-endpoints): filters, sorting and paging from query parameters.

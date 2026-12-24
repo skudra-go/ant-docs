@@ -46,7 +46,7 @@ The router, the middleware and one file of handlers per part of the API. Handler
 
 If your service does have a layer of its own that holds the database, build it once at start with the shared context. To run it inside a transaction, give it [`ant.InTx(ctx, tx)`](/transactions#code-that-holds-db), and its calls through `db` join.
 
-A handler takes the request's session from the context, not a package variable and not the shared database. [A session per request](/app/session-per-request) shows how.
+A handler takes the request's session from the context, not a package variable and not the shared database. [A session per request](/app/session-per-request) shows how. On another router than `net/http`, [chi, Gin, Echo and Fiber](/app/routers) lists what changes.
 
 ## cmd
 

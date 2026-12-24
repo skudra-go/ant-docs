@@ -1,0 +1,311 @@
+---
+title: ant with chi, Gin, Echo and Fiber
+description: "Use the ant ORM with Gin, Echo, chi, Fiber or net/http: which context to pass to a query, where the session goes, and how an error becomes a status code."
+sidebar_label: chi, Gin, Echo and Fiber
+---
+
+ant works with any router. A handler needs two things from it: the request's context, for every query, and one place where a returned error becomes a status. Models, queries and `SaveChanges` stay the same.
+
+| Router | Context for ant | Path parameter | Where errors become a status |
+| --- | --- | --- | --- |
+| `net/http` | `r.Context()` | `r.PathValue("id")` | a function you call |
+| chi | `r.Context()` | `chi.URLParam(r, "id")` | a function you call |
+| Gin | `c.Request.Context()` | `c.Param("id")` | a middleware that reads `c.Errors` |
+| Echo | `c.Request().Context()` | `c.Param("id")` | `HTTPErrorHandler` |
+| Fiber | `c.Context()`, with a deadline of yours | `c.Params("id")` | `ErrorHandler` |
+
+The samples use chi v5, Gin 1.12, Echo v5 and Fiber v3. Each one renames a user in a session of its own, and `status` is the function from [errors to HTTP statuses](/app/errors-to-http). The [routers example](https://github.com/skudra-go/ant-examples/tree/main/examples/routers) runs the same API on all five.
+
+{/*
+```go
+type RenameUser struct {
+	Name string `json:"name"`
+}
+
+type api struct{ db *AppDB }
+
+var a api
+
+func status(err error) (int, string) { return 500, "internal error" }
+
+func fail(w http.ResponseWriter, err error) {}
+```
+*/}
+
+## chi and net/http
+
+chi's handlers are `net/http` handlers, so [the other pages of this section](/app) apply as they are. Only the path parameter is chi's own:
+
+```go
+func (a api) renameWithChi(w http.ResponseWriter, r *http.Request) {
+	// spot-next-line
+	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+	if err != nil {
+		http.Error(w, "bad ID", http.StatusBadRequest)
+
+		return
+	}
+
+	var in RenameUser
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, "bad body", http.StatusBadRequest)
+
+		return
+	}
+
+	session := ant.Session(a.db)
+
+	// spot-next-line
+	user, err := session.Users.Find(r.Context(), id)
+	if err != nil {
+		fail(w, err) // writes what status(err) says
+
+		return
+	}
+
+	user.Name = in.Name
+
+	if err := session.SaveChanges(r.Context()); err != nil {
+		fail(w, err)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+```
+
+## Gin
+
+```go
+func (a api) renameWithGin(c *gin.Context) {
+	// spot-next-line
+	ctx := c.Request.Context()
+
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "bad ID"})
+
+		return
+	}
+
+	var in RenameUser
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "bad body"})
+
+		return
+	}
+
+	session := ant.Session(a.db)
+
+	user, err := session.Users.Find(ctx, id)
+	if err != nil {
+		// spot-next-line
+		_ = c.Error(err)
+
+		return
+	}
+
+	user.Name = in.Name
+
+	if err := session.SaveChanges(ctx); err != nil {
+		_ = c.Error(err)
+
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+```
+
+`c.Error` keeps the error for a middleware, which answers it once the handler is done:
+
+```go
+func ginErrors(c *gin.Context) {
+	c.Next()
+
+	if err := c.Errors.Last(); err != nil {
+		code, message := status(err)
+		c.JSON(code, gin.H{"error": message})
+	}
+}
+```
+
+Register it with `r.Use(gin.Recovery(), ginErrors)`.
+
+### Pass the request's context, not c {#gin-context}
+
+`*gin.Context` is a `context.Context` too, so `Find(c, id)` compiles. By default it is never canceled, and the query goes on after the client has left. `c.Request.Context()` is canceled. Setting `ContextWithFallback` to `true` on the engine makes `c` follow the request's context.
+
+### A required field refuses zero {#gin-required}
+
+`binding:"required"` means "not the zero value", so a body with `"stock": 0` or `"sold": false` gets an error. Use a pointer when zero is a valid value:
+
+```go
+type StockPatch struct {
+	// spot-next-line
+	Stock *int `json:"stock" binding:"required"` // 0 is accepted, a missing field is not
+}
+```
+
+A pointer also tells a field that was not sent from one sent as zero, which a [partial update](/writing/from-a-request) needs on any router.
+
+## Echo
+
+Handlers return their error, so there is nothing to write between the query and the status:
+
+```go
+func (a api) renameWithEcho(c *echo.Context) error {
+	// spot-next-line
+	ctx := c.Request().Context()
+
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "bad ID")
+	}
+
+	var in RenameUser
+	if err := c.Bind(&in); err != nil {
+		return err
+	}
+
+	session := ant.Session(a.db)
+
+	user, err := session.Users.Find(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	user.Name = in.Name
+
+	if err := session.SaveChanges(ctx); err != nil {
+		return err
+	}
+
+	return c.NoContent(http.StatusNoContent)
+}
+```
+
+`HTTPErrorHandler` gets every one of them, Echo's own included: a body it could not read, or a route that isn't there. Those carry their status, so check for it first:
+
+```go
+func echoErrors(c *echo.Context, err error) {
+	code, message := status(err)
+
+	// spot-start
+	var own echo.HTTPStatusCoder
+	if errors.As(err, &own) {
+		code, message = own.StatusCode(), http.StatusText(own.StatusCode())
+	}
+	// spot-end
+
+	_ = c.JSON(code, map[string]string{"error": message})
+}
+```
+
+Set it with `e.HTTPErrorHandler = echoErrors`. In Echo v4 the handler takes an `echo.Context` without the pointer, and the error handler takes the error first.
+
+## Fiber
+
+Fiber handlers return their error too:
+
+```go
+func (a api) renameWithFiber(c fiber.Ctx) error {
+	id, err := strconv.ParseInt(c.Params("id"), 10, 64)
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "bad ID")
+	}
+
+	var in RenameUser
+	if err := c.Bind().JSON(&in); err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "bad body")
+	}
+
+	session := ant.Session(a.db)
+
+	// spot-next-line
+	user, err := session.Users.Find(c.Context(), id)
+	if err != nil {
+		return err
+	}
+
+	user.Name = in.Name
+
+	if err := session.SaveChanges(c.Context()); err != nil {
+		return err
+	}
+
+	return c.SendStatus(fiber.StatusNoContent)
+}
+```
+
+```go
+func fiberErrors(c fiber.Ctx, err error) error {
+	code, message := status(err)
+
+	if own, ok := errors.AsType[*fiber.Error](err); ok {
+		code, message = own.Code, own.Message
+	}
+
+	return c.Status(code).JSON(fiber.Map{"error": message})
+}
+```
+
+Set it with `fiber.New(fiber.Config{ErrorHandler: fiberErrors})`.
+
+### Set a deadline {#fiber-deadline}
+
+Fiber runs on fasthttp and not on `net/http`. fasthttp doesn't tell a handler that the client has left, and `c.Context()` is an empty context until you set one. A middleware gives every request a context that ends:
+
+```go
+func deadline(c fiber.Ctx) error {
+	// spot-start
+	ctx, cancel := context.WithTimeout(c.Context(), 10*time.Second)
+	defer cancel()
+
+	c.SetContext(ctx)
+	// spot-end
+
+	return c.Next()
+}
+```
+
+Register it before the routes with `app.Use(deadline)`. In Fiber v2 these methods are called `UserContext` and `SetUserContext`.
+
+### Copy strings you keep {#fiber-strings}
+
+Fiber reuses the memory behind `c.Params`, `c.Query` and the like for the next request. Passing such a string to a query is fine, because the query is done before the handler returns. One that outlives the handler, in a cache or a goroutine, changes under you: we kept `dune` from the first request, and after the third it read `ulys`. Copy it with `strings.Clone`, or set `Immutable: true` in `fiber.Config`. Strings decoded from a JSON body are copies already.
+
+### Shut down {#fiber-shutdown}
+
+A Fiber app is not an `http.Handler`, so `http.Server` can't run it. Give `Listen` the context that ends on a stop signal. It returns when the running requests are done, and the database closes after that:
+
+```go
+func run(ctx context.Context, app *fiber.App, db *AppDB) error {
+	defer db.Close()
+
+	return app.Listen(":8080", fiber.ListenConfig{
+		// spot-next-line
+		GracefulContext: ctx,
+	})
+}
+```
+
+The others are handlers, and [Start and stop the server](/app/server) works for them unchanged.
+
+## What happens when the client leaves
+
+We sent each router a request whose query takes 3 seconds on PostgreSQL, and closed the connection after half a second:
+
+| Context given to the query | The query ends after |
+| --- | --- |
+| Echo, `c.Request().Context()` | 0.5 s |
+| Gin, `c.Request.Context()` | 0.5 s |
+| Gin, `c` | 3.0 s |
+| Gin, `c` with `ContextWithFallback` | 0.5 s |
+| Fiber, `c.Context()` | 3.0 s |
+| Fiber, `c.Context()` with a deadline of 1 second | 1.0 s |
+
+`net/http` and chi hand out the same context as Echo. A query that runs on holds its connection, so clients that give up and retry can use up the pool.
+
+See it in the example: [chi/api.go](https://github.com/skudra-go/ant-examples/tree/main/examples/routers/chi/api.go), [gin/api.go](https://github.com/skudra-go/ant-examples/tree/main/examples/routers/gin/api.go), [echo/api.go](https://github.com/skudra-go/ant-examples/tree/main/examples/routers/echo/api.go), [fiber/api.go](https://github.com/skudra-go/ant-examples/tree/main/examples/routers/fiber/api.go), [main_test.go](https://github.com/skudra-go/ant-examples/tree/main/examples/routers/main_test.go)
