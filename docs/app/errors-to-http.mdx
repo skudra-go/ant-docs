@@ -112,7 +112,8 @@ A handler that finds nothing returns the error as it is. `Find`, `First` and `Si
 | `*ant.ValidationError` | 422 | a model rule failed, see [validation](/lifecycle/validation) |
 | `KindInvalid` | 422 | the client's mistake that ant found: `ErrPaging` from `?page=0`, `ErrCursor`, a `NOT NULL` or `CHECK` failure |
 | `KindConflict` | 409 | a foreign key that points at a row that does not exist, or any other conflict the checks above did not name |
-| `KindRetry`, `KindUnavailable` | 503 | nothing was committed |
+| `KindRetry` | 503 | nothing was committed, and trying again would likely work |
+| `KindUnavailable` | 503 | the database can't be reached, or your deadline passed. A write may still have happened, see [canceled queries](/reference/databases#canceled-queries) |
 | anything else | 500 | log it, show nothing |
 
 Check for a taken value before the insert if you want the 422 with the field name, and keep the unique index to settle the race: two requests can both pass the check, and the loser gets the 409.

@@ -150,6 +150,25 @@ A lock timeout (PostgreSQL's `lock_timeout`, MySQL's and MariaDB's lock wait tim
 
 `FirstOrCreate` in a transaction reads the row another writer inserted first `FOR UPDATE`. On MySQL and MariaDB the insert that lost already holds a share lock on that row, so two such transactions can still deadlock there (MariaDB: error 1020). The error is retryable, so run them with `ant.Attempts`.
 
+## Canceled queries on MySQL and MariaDB {#canceled-queries}
+
+When a context is canceled or its deadline passes, ant returns the error at once on every database. PostgreSQL, SQL Server and SQLite stop the statement too. The MySQL driver only closes the connection, and the server finishes what it was doing:
+
+- A slow query keeps running. `max_execution_time=1000` in the DSN makes MySQL stop a `SELECT` after a second, and `max_statement_time=1` makes MariaDB stop any statement.
+- A write that is one statement outside a transaction can still change the row after ant returned the error. That is an `Update` or `Delete` with a condition, and also a `SaveChanges` that has one statement to run. In [`db.Tx`](/transactions) it is rolled back.
+
+```go
+// spot-start
+err := db.Tx(ctx, func(tx *AppDB) error {
+	_, err := tx.Users.Where(ant.Eq(&Users.ID, id)).Update(ctx, ant.Set(&Users.Age, 31))
+
+	return err
+})
+// spot-end
+```
+
+[What a canceled context does to a query](/blog/go-context-canceled-sql-query) has the measurements.
+
 ## Row locks
 
 `ForUpdate` and `ForShare` lock the rows a query returns. `Count`, `Exists`, the aggregates and the total of `Page` read no rows to lock, and PostgreSQL refuses a lock on them, so they run without it on every database. With `IncludeJoined` the lock is on the query's own table, `FOR UPDATE OF`, since PostgreSQL refuses to lock the nullable side of a left join. MariaDB has no `OF`, and locks the related rows as well. MariaDB takes `ForUpdate` with `NoWait` and `SkipLocked`, from 10.6, but refuses `ForShare` with `ErrUnsupported`. `NoWait` on a locked row is the same `55P03` on every database that has it (MySQL error 3572, MariaDB 1205), so a job queue tells a busy row from a real failure by `ant.SQLState`.
