@@ -94,6 +94,8 @@ This is what happened to a query of three seconds on PostgreSQL:
 | A deadline of 1 second | stops after 1 second | your error response after 1 second |
 | The client leaves after half a second | stops after half a second | |
 
+On MySQL and MariaDB your handler gets the error just as early, but [the server finishes the query](/reference/databases#canceled-queries).
+
 Set the deadline below `WriteTimeout`, so there is time left to write the answer. `ant.KindOf` gives `KindUnavailable` for a deadline and `KindCanceled` for a client that left, and [one function](/app/errors-to-http) turns both into a status.
 
 All of this needs the request's context in every call: `r.Context()`, never `context.Background()`.

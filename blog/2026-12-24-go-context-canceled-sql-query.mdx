@@ -1,0 +1,135 @@
+---
+slug: go-context-canceled-sql-query
+title: "\"context deadline exceeded\", and MySQL updated the row anyway"
+description: "What a canceled context does to a SQL query in Go, measured on PostgreSQL, MySQL, MariaDB, SQL Server and SQLite: where the query stops, where it keeps running, and where a failed UPDATE still changes the row."
+authors: [borderss]
+tags: [go]
+image: /img/blog/context-canceled.png
+keywords: [golang context canceled sql query, context deadline exceeded mysql, go-sql-driver mysql cancel query, golang cancel sql query, mysql query still running after timeout, max_execution_time golang, max_statement_time mariadb, gin context canceled, golang http client disconnect cancel query, QueryContext timeout]
+---
+
+You give a query a deadline, the deadline passes, and Go returns `context deadline exceeded`. It's natural to read that as "the query was stopped". On PostgreSQL it was. On MySQL the server is still working on it, and if it was an `UPDATE`, the row is about to change.
+
+I maintain [ant](https://github.com/skudra-go/ant), a Go ORM that runs on five databases, and I wanted to know what its documentation should promise here. So I measured it.
+
+{/* truncate */}
+
+## Go returns on time, the server may not
+
+I ran a query that takes far longer than its deadline of half a second, and watched the server's own list of running queries from a second connection:
+
+| Database | Driver | Go gets the error after | The server stops after |
+| --- | --- | ---: | ---: |
+| PostgreSQL 17 | pgx | 0.5 s | 0.6 s |
+| PostgreSQL 17 | lib/pq | 0.5 s | 0.5 s |
+| SQL Server 2022 | go-mssqldb | 0.5 s | 0.5 s |
+| SQLite | modernc.org/sqlite | 0.5 s | 0.5 s, in your process |
+| MySQL 8.4 | go-sql-driver | 0.5 s | **over 25 s** |
+| MariaDB 11.8 | go-sql-driver | 0.5 s | **over 25 s** |
+
+I stopped watching at 25 seconds. On MySQL and MariaDB the query was still running.
+
+PostgreSQL and SQL Server have a message for "cancel what you're doing", and their drivers send it. The MySQL driver closes the connection instead, as its [README](https://github.com/go-sql-driver/mysql#contextcontext-support) says:
+
+> The `QueryContext`, `ExecContext`, etc. variants provided by `database/sql` will cause the connection to be closed if the provided context is cancelled or timed out before the result is received by the driver.
+
+A server that is busy computing doesn't look at its connection. It finishes the work and then finds nobody to send the result to.
+
+This matters most when things are already slow. Clients time out and retry, and every retry adds a query to the ones that are still running.
+
+## The failed UPDATE that didn't fail
+
+A read that runs on costs CPU. A write that runs on changes your data. I gave a slow `UPDATE` the same half-second deadline, waited until it had to be over, and read the row:
+
+| Database | `ExecContext` returns | The row, without a transaction | The row, in a transaction |
+| --- | --- | --- | --- |
+| PostgreSQL | an error | unchanged | unchanged |
+| SQL Server | an error | unchanged | unchanged |
+| MySQL | an error | **changed** | unchanged |
+| MariaDB | an error | **changed** | unchanged |
+
+If the caller sees the error and tries again, `SET stock = stock - 1` runs twice.
+
+A single statement outside a transaction commits by itself when it's done, and nobody is left to tell the server otherwise. In a transaction, the `COMMIT` never comes. The server notices the closed connection after the statement and rolls back.
+
+So on MySQL and MariaDB, put a write that must not happen twice in a transaction, even when it's one statement:
+
+```go
+func takeOne(ctx context.Context, db *sql.DB, id int64) error {
+	// spot-next-line
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	defer tx.Rollback()
+
+	take := "UPDATE products SET stock = stock - 1 WHERE id = ?"
+
+	_, err = tx.ExecContext(ctx, take, id)
+	if err != nil {
+		return err
+	}
+
+	// spot-next-line
+	return tx.Commit()
+}
+```
+
+A gap remains, on every database: when the connection breaks during `Commit` itself, you can't know whether it went through. A write that has to be safe to repeat needs something that recognizes the repeat, such as a unique request ID.
+
+The transaction doesn't free the row early either. On MySQL, the next `UPDATE` of the same row waited 7.9 seconds behind a request that had given up after half a second.
+
+## Give the server a deadline of its own
+
+What does stop the query is a limit the server enforces. go-sql-driver sets any variable it finds in the connection string, on every connection it opens:
+
+```text
+MySQL     user:pass@tcp(host:3306)/shop?max_execution_time=1000
+MariaDB   user:pass@tcp(host:3306)/shop?max_statement_time=1
+```
+
+With these, both servers stopped the same query after 1.0 second. They are not the same setting:
+
+| | MySQL `max_execution_time` | MariaDB `max_statement_time` |
+| --- | --- | --- |
+| Unit | milliseconds | seconds |
+| Covers | `SELECT` only | every statement |
+| My canceled `UPDATE` | still changed the row | changed nothing |
+
+MySQL has no such limit for writes, so there the transaction is what protects you.
+
+Set the limit a little above your longest request deadline. Migrations and reports need a pool of their own without it.
+
+PostgreSQL has `statement_timeout`. You don't need it for cancellation, but it covers the case where the process dies and can't cancel anything.
+
+## Is the context canceled at all?
+
+All of this assumes the query got a context that ends. With `net/http` that's `r.Context()`, which is canceled when the client disconnects. Two popular routers make it easy to pass one that isn't. I closed the client's connection half a second into a 3-second query on PostgreSQL:
+
+| Context passed to the query | The query ends after |
+| --- | ---: |
+| `net/http`, chi: `r.Context()` | 0.5 s |
+| Echo: `c.Request().Context()` | 0.5 s |
+| Gin: `c.Request.Context()` | 0.5 s |
+| Gin: `c` | 3.0 s |
+| Fiber: `c.Context()` | 3.0 s |
+
+`*gin.Context` implements `context.Context`, so passing `c` compiles, and by default it's never canceled. Setting `ContextWithFallback` on the engine changes that. Fiber runs on fasthttp, which doesn't report a client that left, so a Fiber handler needs a timeout of its own. [ant with chi, Gin, Echo and Fiber](/app/routers) has the code for both, and it's the same without ant.
+
+## Each cancel costs a connection
+
+After the deadline I tried to use the same connection again. On PostgreSQL, MySQL, MariaDB and SQL Server it was gone. Only SQLite's survived. `database/sql` hides this, because the pool opens a new one, but the next request pays for the connect and the login.
+
+That's fine for a user who closes a tab. A deadline that a good share of your requests hit means reconnecting all the time, just when the database is slowest. Fix the query, or raise the deadline.
+
+## In short
+
+- `context deadline exceeded` says that Go stopped waiting. PostgreSQL and SQL Server stop too. MySQL and MariaDB don't.
+- On those two, a failed write outside a transaction may still happen.
+- Set `max_execution_time` or `max_statement_time` in the connection string.
+- Check that your router's context really ends.
+
+This holds for ant as well, since it passes your context to the driver. When a `SaveChanges` needs several statements, ant runs them in a transaction. One that needs a single statement sends just that, so on MySQL and MariaDB put it in [`db.Tx`](/transactions) if running it twice would hurt.
+
+I tested pgx v5.13.0, lib/pq v1.12.3, go-sql-driver/mysql v1.11.0, go-mssqldb v1.12.0 and modernc.org/sqlite v1.64.0.
