@@ -52,7 +52,7 @@ n, err := db.Users.InsertMany(ctx, users, ant.WithConflict(ant.OnConflict(&Users
 
 `n` counts the rows written. With a conflict clause rows may be skipped, so nothing is read back into the structs, keys included: load the rows by their unique column when you need the IDs.
 
-With `DoUpdate` or `Set`, existing rows are updated instead. A model with a version increments it for each row updated, and `InsertMany` doesn't check it. See [upsert](/writing/upsert-and-merge#versioned-rows). The update carries the model's [global filters](/lifecycle/global-filters), so a conflict with another tenant's row writes nothing. On MySQL and MariaDB `n` counts an updated row twice and an inserted one once.
+With `DoUpdate` or `Set`, existing rows are updated instead. A model with a version increments it for each row updated, and `InsertMany` doesn't check it. See [upsert](/writing/upsert-and-merge#versioned-rows). The update carries the model's [global filters](/lifecycle/global-filters), so a conflict with another tenant's row writes nothing. On MySQL and MariaDB `n` counts an updated row twice, an inserted one once and a row that already has the same values not at all.
 
 ### Generated keys on MySQL {#generated-keys-on-mysql}
 
