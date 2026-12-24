@@ -339,6 +339,7 @@ A field pointer into an `ant.JSON` column, such as `&Users.Meta.V.Address.City`,
 - PostgreSQL's conditions need a `jsonb` column, as `ant.JSON`'s is. Reading values works on `json` too.
 - `JSONContains` on MySQL and MariaDB uses `JSON_CONTAINS`, which also matches a scalar or an object inside a nested array: `{"a":["x"]}` contains `{"a":"x"}`. PostgreSQL, SQLite and SQL Server match a scalar in an array only at the path you asked for.
 - SQL Server's `JSON_VALUE` reads a string of at most 4000 characters, and a longer one as NULL. `JSONText` of an object or an array is NULL there, and its JSON text elsewhere.
+- SQL Server's JSON functions fail on a document that is a bare `null`, which is how an empty pointer, map or slice in `ant.JSON` is stored. ant reads it as NULL there, with a `CASE` around the column. A computed column you index for a JSON condition has to read the column the same way: copy the expression from [`ToSQL`](/tooling/inspecting-queries).
 - Text inside a document compares case-sensitively on PostgreSQL, SQLite and MySQL, and by the collation on MariaDB and SQL Server, which ignore case by default.
 - A time inside a document compares in UTC, to the microsecond on PostgreSQL, MySQL and MariaDB, the millisecond on SQLite and 100 ns on SQL Server.
 - A type that writes its own JSON, as a decimal or a uuid does, reads as text: `Eq`, `Ne`, `In` and `Like` work, and `Gt`, `Lt` and `Between` are refused with `ant.ErrJSONPath`.

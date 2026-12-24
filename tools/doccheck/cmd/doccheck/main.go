@@ -83,6 +83,7 @@ var imports = []string{
 	`"github.com/shopspring/decimal"`,
 	`"github.com/skudra-go/ant"`,
 	`"github.com/skudra-go/ant/anttest"`,
+	`"github.com/skudra-go/ant/anttest/containers"`,
 	`"github.com/skudra-go/ant/contrib/otel"`,
 	`"github.com/skudra-go/ant/dialect"`,
 	`"github.com/skudra-go/ant/dialect/mysql"`,

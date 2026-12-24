@@ -82,6 +82,35 @@ func testDB(t *testing.T) *models.AppDB {
 
 A skipped test is not a passing test. Check the skip count in CI, and set `TEST_DATABASE_URL` there so none are skipped.
 
+### Or let the tests start the database {#test-containers}
+
+From v0.11.0 on, `anttest/containers` starts the database in Docker, so `go test ./...` needs no compose file and no DSN. It is a module of its own, built on [testcontainers-go](https://golang.testcontainers.org/), so ant itself doesn't depend on it.
+
+```bash
+go get github.com/skudra-go/ant/anttest/containers
+```
+
+```go
+func TestMain(m *testing.M) {
+	os.Exit(containers.Run(
+		m,
+		containers.Postgres("17"),
+		containers.Migrate[models.AppDB](migrations.Files),
+	))
+}
+
+func TestSignup(t *testing.T) {
+	// spot-next-line
+	db := anttest.Isolate(t, containers.Open[models.AppDB](t))
+
+	// ...
+}
+```
+
+`Run` starts one container per package, applies the migrations, and removes the container when the tests end. PostgreSQL adds about four seconds to a package. `MySQL`, `MariaDB` and `SQLServer` work the same way, and a whole image name also works, such as `Postgres("postgis/postgis:17-3.5")`.
+
+Without Docker the run fails and says so. To run only the tests that need no database, use `go test -short`: nothing starts, and every test that calls `Open` skips.
+
 ## Roll each test back
 
 `anttest.Isolate` gives a test a context bound to a transaction that rolls back when the test ends, so tests share a database without cleanup.

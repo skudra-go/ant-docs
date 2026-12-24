@@ -226,7 +226,7 @@ ALTER TABLE "people" RENAME CONSTRAINT "users_pkey" TO "people_pkey";
 ALTER TABLE "people" RENAME CONSTRAINT "users_email_key" TO "people_email_key";
 ```
 
-That file came from `--rename users.about=bio --rename users=people`. Indexes, checks and generated columns that name a renamed column are rewritten in the snapshot as PostgreSQL rewrites them in the database, so nothing is rebuilt for them.
+That file came from `--rename users.about=bio --rename users=people`. Indexes, checks and generated columns that name a renamed column are rewritten in the snapshot as PostgreSQL rewrites them in the database, so nothing is rebuilt for them. MariaDB and SQLite rewrite them too. [MySQL](#mysql-renames) and [SQL Server](#sql-server-dependents) refuse such a rename until they are gone, so `diff` takes them out and puts them back there.
 
 ### A typo in a rename stops diff
 
@@ -547,6 +547,21 @@ If a statement fails, the ones before it stay applied. `up` records the file as 
 
 Renaming a foreign key, as happens with a table rename, is a drop and an add there, since neither database has `RENAME CONSTRAINT` for one.
 
+### MySQL renames a column with what reads it {#mysql-renames}
+
+MySQL refuses to rename a column that a check, a generated column, an index on an expression or another column's default reads, unless the same statement drops that or writes it again. `diff --rename` writes that statement:
+
+```sql
+-- WARNING: something reads a column this renames, so MySQL goes through all of lines, and writes to it wait until it is done.
+ALTER TABLE `lines`
+    DROP CHECK `lines_price_check`,
+    RENAME COLUMN `price` TO `cost`,
+    MODIFY COLUMN `total` bigint GENERATED ALWAYS AS (qty * cost) STORED NOT NULL,
+    ADD CONSTRAINT `lines_price_check` CHECK (cost >= 0);
+```
+
+It is one statement, so it happens whole or not at all. When a foreign key is on the column, or points at it, MySQL can't combine the rename with the rest, and `diff` writes three: what reads the column goes, the column is renamed, and it comes back.
+
 ### SQLite rebuilds the table
 
 `ALTER TABLE` on SQLite adds a column, drops one nothing uses, and renames. A change to a column's type, nullability, default, key or checks makes a new table, copies the rows, drops the old one and renames the new one, as [SQLite's documentation](https://www.sqlite.org/lang_altertable.html#otheralter) describes. Here a status column gains a value, which changes its `CHECK`:
@@ -578,9 +593,13 @@ A rebuild would lose what the new table doesn't carry: a trigger, an index the m
 
 When a rebuild adds a column that is required and unique, the file has the same `UPDATE` placeholder as [above](#fill-a-new-column-from-existing-data), before the rows are copied.
 
-### SQL Server drops what depends on a column
+### SQL Server drops what depends on a column {#sql-server-dependents}
 
-SQL Server refuses to change a column's type or nullability while an index, key or check uses it. `diff` drops them before the change and makes them again after, and it finds a default by its column, so a default that was made by hand under a name SQL Server chose is dropped too. A column can't gain or lose `IDENTITY` there: `diff` refuses, and says to add a column, copy the values and drop the old one by hand.
+SQL Server refuses to change a column's type or nullability while an index, key or check uses it. `diff` drops them before the change and makes them again after, and it finds a default by its column, so a default that was made by hand under a name SQL Server chose is dropped too. A rename does the same with the checks and filtered indexes that read the column.
+
+It changes nothing about a computed column, nor the name, type or nullability of a column that one reads. So the computed column is dropped with the indexes and keys on it, and added again after the change, which puts it last in the table. A warning names it. All of it runs in the file's transaction.
+
+A column can't gain or lose `IDENTITY` there: `diff` refuses, and says to add a column, copy the values and drop the old one by hand.
 
 ### Enums, indexes and the rest
 

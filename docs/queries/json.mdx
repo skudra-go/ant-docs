@@ -141,9 +141,9 @@ Check with [`Explain`](/tooling/inspecting-queries#explain) that the query uses 
 | MySQL | ``JSON_UNQUOTE(NULLIF(JSON_EXTRACT(`customers`.`settings`, '$."address"."city"'), CAST('null' AS JSON))) = ?`` |
 | MariaDB | ``JSON_VALUE(`customers`.`settings`, '$."address"."city"') = ?`` |
 | SQLite | `json_extract("customers"."settings", '$."address"."city"') = ?` |
-| SQL Server | `JSON_VALUE([customers].[settings], N'$."address"."city"') = @p1` |
+| SQL Server | `JSON_VALUE(CASE WHEN DATALENGTH([customers].[settings]) > 8 OR ISJSON([customers].[settings]) = 1 THEN [customers].[settings] END, N'$."address"."city"') = @p1` |
 
-MySQL needs 8.0.21 or later.
+MySQL needs 8.0.21 or later. The `CASE` on SQL Server reads a document that is a bare `null` as NULL, since `JSON_VALUE` fails on one.
 
 ## What differs
 

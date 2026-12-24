@@ -93,7 +93,7 @@ No drift: the database matches the models.
 
 ### From the dump
 
-This is usually the right choice: a new database gets everything, including what your models don't describe. `adopt` strips the psql commands recent `pg_dump` versions write, such as `\restrict`, and the lines that give tables to roles or grant to them (`OWNER TO`, `GRANT`, `REVOKE`), which a database owned by another role could not run. It says how many of each it left out, and records a snapshot from your models. Put the grants an application needs in a migration of their own.
+This is usually the right choice: a new database gets everything, including what your models don't describe. `adopt` strips the psql commands recent `pg_dump` versions write, such as `\restrict`, and the lines that give tables to roles or grant to them (`OWNER TO`, `GRANT`, `REVOKE`), which a database owned by another role could not run. It says how many of each it left out, and records a snapshot from your models. Put the grants an application needs in a migration of their own. The dump has to be UTF-8. In Windows PowerShell 5.1, `>` writes UTF-16, which `adopt` refuses, so use `pg_dump -f schema.sql` there.
 
 ```bash
 go run ./cmd/migrate adopt schema.sql

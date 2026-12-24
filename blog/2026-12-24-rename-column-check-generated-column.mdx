@@ -1,0 +1,142 @@
+---
+slug: rename-column-check-constraint-generated-column
+title: "Rename a column that a CHECK or a generated column uses"
+description: "MySQL errors 3959 and 3108, SQL Server error 15336: why RENAME COLUMN is refused, the statement that works, how long it blocks writes, and the views and triggers that break without a word."
+authors: [borderss]
+tags: [go, tutorial]
+image: /img/blog/rename-column.png
+keywords: [mysql error 3959, mysql error 3108, column has a generated column dependency, check constraint uses column hence column cannot be dropped or renamed, rename column mysql check constraint, sp_rename 15336 enforced dependencies, rename computed column sql server, mysql rename column generated column, postgres rename column view trigger, golang database migrations]
+---
+
+```text
+ERROR 3959 (HY000): Check constraint 'price_positive' uses column 'price', hence column cannot be dropped or renamed.
+ERROR 3108 (HY000): Column 'price' has a generated column dependency.
+Msg 15336: Object 'blog_lines.price' cannot be renamed because the object participates in enforced dependencies.
+```
+
+The first two are MySQL, the third is SQL Server. All three say the same: something reads the column you want to rename.
+
+[ant](https://github.com/skudra-go/ant), the Go ORM I maintain, writes migrations for five databases, and a user's rename failed this way. PostgreSQL, MariaDB and SQLite had run the same rename without a complaint. So I tried it on all five, with everything I could think of that reads a column.
+
+{/* truncate */}
+
+## Who refuses what
+
+One table: a `price`, a `total` generated from it, and a check that the price isn't negative. Then `price` becomes `cost`.
+
+| What reads the column | PostgreSQL | MariaDB | SQLite | MySQL | SQL Server |
+| --- | --- | --- | --- | --- | --- |
+| A check | follows | follows | follows | error 3959 | error 15336 |
+| A generated column | follows | follows | follows | error 3108 | error 15336 |
+| An index on an expression | follows | | follows | error 3837 | |
+| The `WHERE` of a partial index | follows | | follows | | error 5074 |
+| Another column's default | | follows | | error 3766 | |
+
+An empty cell is something that database doesn't have. "Follows" means that the rename works and the expression has the new name afterwards. Here is PostgreSQL's table after a plain `ALTER TABLE ... RENAME COLUMN price TO cost`:
+
+```text
+ cost   | bigint |  | not null |
+ total  | bigint |  |          | generated always as (qty * cost) stored
+Check constraints:
+    "price_positive" CHECK (cost >= 0)
+```
+
+`CHANGE COLUMN` in MySQL gives the same error as `RENAME COLUMN`.
+
+## MySQL: one statement
+
+The advice you'll find is to drop the check, rename the column and add the check again. That's three statements, and MySQL commits each one. If the third fails, the check is gone.
+
+MySQL takes it all in one `ALTER TABLE`, though, as long as that statement also deals with everything that reads the column:
+
+```sql
+ALTER TABLE lines
+    DROP CHECK price_positive,
+    RENAME COLUMN price TO cost,
+    MODIFY COLUMN total bigint GENERATED ALWAYS AS (qty * cost) STORED,
+    ADD CONSTRAINT price_positive CHECK (cost >= 0);
+```
+
+It happens whole or not at all. The generated column stays in its place and keeps its indexes. `MODIFY COLUMN` replaces the whole definition, so repeat what `SHOW CREATE TABLE` says about it: `NOT NULL`, the comment, and `STORED` or `VIRTUAL`, which can't change here (error 3106).
+
+### With a foreign key it takes three
+
+If the renamed column has a foreign key, or another table's key points at it, that statement fails:
+
+```text
+ERROR 1846 (0A000): ALGORITHM=COPY is not supported. Reason: Columns participating in a foreign key are renamed. Try ALGORITHM=INPLACE.
+```
+
+MySQL adds a check by copying the table, and it won't rename such a column while it copies. Then it has to be drop, rename, add. Make a stored generated column a plain one in the first step instead of dropping it (`MODIFY COLUMN total bigint`), and it keeps its values and its place.
+
+### It isn't instant anymore
+
+A plain rename in MySQL only changes metadata. These took a different path, on a million rows in Docker on my PC:
+
+| | Time | Rows copied |
+| --- | ---: | ---: |
+| `RENAME COLUMN`, nothing reads it | 0.1 to 0.4 s | 0 |
+| The same, with a check dropped and added | 4.6 s | 1,000,000 |
+| The same, with a virtual generated column rewritten | 9.5 s | 1,000,000 |
+
+Reads go on during the copy, and writes wait. `ALGORITHM=INPLACE` doesn't help; MySQL refuses it for both.
+
+If your table is too large for that, dropping the check and renaming in one statement needs no copy (0.04 s here). You can add the check back at a quiet hour, or leave it to the application.
+
+## SQL Server: a transaction and a GO
+
+SQL Server can't change a computed column at all, so that one is dropped and added. DDL is transactional there, so nobody sees the table in between:
+
+```sql
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+ALTER TABLE lines DROP CONSTRAINT price_positive;
+ALTER TABLE lines DROP COLUMN total;
+EXEC sp_rename 'lines.price', 'cost', 'COLUMN';
+GO
+ALTER TABLE lines ADD total AS (qty * cost) PERSISTED;
+ALTER TABLE lines ADD CONSTRAINT price_positive CHECK (cost >= 0);
+COMMIT;
+```
+
+The `GO` matters. Without it I got `Invalid column name 'cost'`, because the batch is checked before the rename has run. From Go, that means two `Exec` calls in one transaction, as `GO` is a line for `sqlcmd` and not T-SQL.
+
+Indexes, unique constraints and foreign keys on the computed column have to go first and come back last. The column ends up at the end of the table, which matters if someone wrote `INSERT INTO lines VALUES (...)` without column names.
+
+## What breaks without an error
+
+An error at migration time is the good case. These renames succeeded, and something else failed later:
+
+| After the rename | PostgreSQL | MariaDB | MySQL | SQLite | SQL Server |
+| --- | --- | --- | --- | --- | --- |
+| A view that selects the column | works, under the **old** name | broken (1356) | broken (1356) | works, under the **new** name | broken (207) |
+| A trigger that reads `NEW.price` | **every insert fails** | **every insert fails** (1054) | **every insert fails** (1054) | follows | **every insert fails** (207) |
+
+The trigger is the nasty one, on four databases out of five. On PostgreSQL the rename goes through, the deploy looks fine, and the next insert says:
+
+```text
+ERROR:  record "new" has no field "price"
+CONTEXT:  PL/pgSQL function blog_f() line 1 at SQL statement
+```
+
+PostgreSQL keeps a function's body as text and reads it when it runs, so it can't know. Search for the old name before you rename. On PostgreSQL:
+
+```sql
+SELECT p.oid::regprocedure FROM pg_proc p WHERE p.prosrc ILIKE '%price%';
+```
+
+On MySQL and MariaDB, look in `information_schema.TRIGGERS.ACTION_STATEMENT` and `information_schema.VIEWS.VIEW_DEFINITION`. On SQL Server, in `sys.sql_modules.definition`. A view made `WITH SCHEMABINDING` is the exception there: it blocks the rename with 15336, like a check.
+
+And then there's your own application. Between the migration and the deploy, one version of it asks for a column that isn't there. If you can't take that gap, add the new column, write both, copy the old values, switch the reads and drop the old one later. That's more work than any of the statements above, and it's the only way without a gap.
+
+## In a Go migration tool
+
+If you write migrations by hand, the statements above are yours to paste. If a tool writes them from your models, check what it does with a rename at all. Many see a dropped column and a new one, which deletes the data.
+
+ant asks whether it was a rename, or takes the answer as a flag:
+
+```bash
+go run ./cmd/migrate diff rename_price --rename lines.price=cost
+```
+
+From v0.11.0 on, the file it writes for MySQL and SQL Server is the one from this post: the single statement, or three under a foreign key, or the drop and add in a transaction. It also warns when writes have to wait. Before that it wrote the plain rename, which failed on both. [What the diff writes](/migrations/generated-sql#rename-a-column-or-table) has the rest. It doesn't read your views, functions and triggers, so that search is still yours.

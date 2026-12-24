@@ -98,7 +98,7 @@ On PostgreSQL, a list longer than the parameters one statement can take (65,535)
 
 ## NULL
 
-`IsNull` and `IsNotNull` check for NULL. `Eq` with a nil pointer means the same thing:
+`IsNull` and `IsNotNull` check for NULL. `Eq` with a nil pointer means the same thing, and so does a nil slice or map, or the zero `netip.Addr` or `netip.Prefix`, as those are stored as NULL:
 
 ```go
 var noBio *string

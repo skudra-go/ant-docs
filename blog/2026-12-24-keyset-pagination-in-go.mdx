@@ -173,7 +173,7 @@ var cursor string
 ```
 */}
 
-Up to v0.10.0 it writes the first form, so on PostgreSQL, SQLite and SQL Server a deep page costs what `OFFSET` costs. [The fix](https://github.com/skudra-go/ant/pull/678) puts the bound in front and is in the next release. It comes with a test that reads the query plan, because a test that compares rows can't see this.
+Up to v0.10.0 it wrote the first form, so on PostgreSQL, SQLite and SQL Server a deep page cost what `OFFSET` costs. [Since v0.11.0](https://github.com/skudra-go/ant/pull/678) it puts the bound in front. It comes with a test that reads the query plan, because a test that compares rows can't see this.
 
 `ThenByDesc` on the ID is worth typing. ant adds the ID by itself when you leave it out, but in ascending order, and no index on `(created_at, id)` read backwards gives newest first with IDs going up. On MySQL that was 62 ms against 2 ms.
 

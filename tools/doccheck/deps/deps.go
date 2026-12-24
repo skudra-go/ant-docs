@@ -23,6 +23,7 @@ import (
 
 	_ "github.com/skudra-go/ant"
 	_ "github.com/skudra-go/ant/anttest"
+	_ "github.com/skudra-go/ant/anttest/containers"
 	_ "github.com/skudra-go/ant/contrib/otel"
 	_ "github.com/skudra-go/ant/dialect"
 	_ "github.com/skudra-go/ant/dialect/mysql"
