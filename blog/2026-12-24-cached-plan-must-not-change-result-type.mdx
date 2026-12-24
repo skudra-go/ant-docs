@@ -143,6 +143,6 @@ unable to encode 3000000000 into binary format for int4 (OID 23): 3000000000 is 
 - pgx fails once per query and connection. Statements you prepare yourself fail until the connection closes.
 - For a type change, restart the app after the migration, retry on `0A000` with `RevalidateCachedQuery`, or add a new column.
 
-I found this while testing [ant](https://github.com/skudra-go/ant), the Go ORM I maintain. ant names its columns, so adding one was never a problem, but a changed type was. Releases after v0.11.0 run the statement again by themselves, and [`ant.Attempts`](/transactions/retries) does the same for a transaction.
+I found this while testing [ant](https://github.com/skudra-go/ant), the Go ORM I maintain. ant names its columns, so adding one was never a problem, but a changed type was. Since v0.11.1 it runs the statement again by itself, and [`ant.Attempts`](/transactions/retries) does the same for a transaction.
 
 I tested PostgreSQL 17 with pgx v5.13.0, lib/pq v1.12.3 and GORM v1.31.2.

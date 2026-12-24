@@ -11,7 +11,7 @@ require (
 	github.com/labstack/echo/v5 v5.5.0
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/shopspring/decimal v1.6.0
-	github.com/skudra-go/ant v0.11.0
+	github.com/skudra-go/ant v0.11.1
 	github.com/skudra-go/ant/anttest/containers v0.11.0
 	github.com/skudra-go/ant/contrib/otel v0.11.0
 	go.opentelemetry.io/otel/trace v1.48.0

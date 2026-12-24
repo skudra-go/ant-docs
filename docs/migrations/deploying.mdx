@@ -94,7 +94,7 @@ On PostgreSQL, `diff` warns before it gets this far: [warnings about locks](/mig
 
 ## A column changes type while the app runs {#a-column-changes-type}
 
-On PostgreSQL, a migration that changes a column's type, or removes a value from an enum, breaks the statements that open connections have prepared. Each one fails once per connection:
+On PostgreSQL, a migration that changes a column's type, or removes a value from an enum, breaks the statements that open connections have prepared. PostgreSQL refuses each one once per connection:
 
 ```text
 ERROR: cached plan must not change result type (SQLSTATE 0A000)
@@ -103,7 +103,9 @@ ERROR: cache lookup failed for type 406807 (SQLSTATE XX000)
 
 Adding or dropping another column or adding an enum value doesn't, since ant names the columns it reads.
 
-Instances that start after the migration are fine. For the ones that keep running, restart them once it's applied, or don't change the type in place: add a new column, copy the values, switch the code to it, and drop the old column in a later release. [The post about this error](/blog/cached-plan-must-not-change-result-type) has the measurements.
+Outside a transaction, ant runs the statement again and your code never sees the error. The refused statement did nothing, so that's safe for a write too. In a transaction, everything before it has to run again as well, so ant does that only if you allow it with [`ant.Attempts` or `ant.WithRetry`](/transactions/retries). Without them the transaction returns the error, and `ant.KindOf` says `KindRetry`.
+
+Up to v0.11.0, both failed until every open connection had been through it. Restart the app after such a migration there. A change of type also rewrites a big table and locks it, so for one of those add a new column instead, copy the values, switch the code to it, and drop the old column in a later release. [The post about this error](/blog/cached-plan-must-not-change-result-type) has the measurements.
 
 ## Hand the SQL to someone else
 

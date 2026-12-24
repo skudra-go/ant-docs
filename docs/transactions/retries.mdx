@@ -105,11 +105,11 @@ var session *BankDB
 
 ## What is retryable
 
-`ant.IsRetryable` reports whether an error is a deadlock or a serialization failure, on every database:
+`ant.IsRetryable` reports whether running the transaction again would likely work. That's a deadlock or a serialization failure on every database, and a stale statement on PostgreSQL:
 
 | Database | Retryable errors |
 | --- | --- |
-| PostgreSQL | `40001` serialization failure, `40P01` deadlock |
+| PostgreSQL | `40001` serialization failure, `40P01` deadlock, and a statement prepared before [a migration changed its types](/migrations/deploying#a-column-changes-type) |
 | MySQL, MariaDB | Deadlock (1213) |
 | MariaDB 11.6 and later | Error 1020, a row changed since the transaction's snapshot, which rolls the transaction back |
 | SQL Server | Deadlock (1205) |

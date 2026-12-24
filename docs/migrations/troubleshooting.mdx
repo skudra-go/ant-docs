@@ -37,7 +37,7 @@ Another session holds the table, often a transaction left open, so `up` gave up 
 
 ## `cached plan must not change result type`
 
-The app was running while a migration changed a column's type, and its open connections still have the old statements. Restart it. [Deploying](/migrations/deploying#a-column-changes-type) says how to avoid it.
+The app was running while a migration changed a column's type, and its open connections still have the old statements. ant runs them again by itself, except in a transaction, which needs [`ant.Attempts`](/transactions/retries). Up to v0.11.0, or for queries that don't go through ant, restart the app. [Deploying](/migrations/deploying#a-column-changes-type) has the details.
 
 ## `applied migration was changed`
 

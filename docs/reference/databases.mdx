@@ -140,7 +140,7 @@ MySQL refuses an `UPDATE` or `DELETE` whose subquery reads the table being writt
 
 | Database | Retried |
 | --- | --- |
-| PostgreSQL | `40001` (serialization failure), `40P01` (deadlock) |
+| PostgreSQL | `40001` (serialization failure), `40P01` (deadlock), and a statement prepared before [a migration changed its types](/migrations/deploying#a-column-changes-type) |
 | MySQL, MariaDB | Deadlocks |
 | MariaDB | Error 1020. From 11.6 it rolls a transaction back when a row the transaction read changed since its snapshot |
 | SQL Server | Deadlocks |
