@@ -66,7 +66,7 @@ It is easy to get this wrong, because `ListenAndServe` returns as soon as `Shutd
 | `ListenAndServe` returns | `500 sql: database is closed` |
 | `Shutdown` returns | `200 saved` |
 
-Keep the time limit below the one of whatever stops the process. `docker stop` kills it after 10 seconds unless told otherwise, and Kubernetes after 30. When the limit runs out, `run` returns and the process ends. A transaction that was still open was never committed, so the database rolls it back.
+Keep the time limit below the one of whatever stops the process. Kubernetes allows 30 seconds by default. Docker documents 10, but a daemon can be set to less (Docker Desktop gave ours 3), so say it yourself with `docker run --stop-timeout` or `stop_grace_period` in a compose file. When the limit runs out, `run` returns and the process ends. A transaction that was still open was never committed, so the database rolls it back.
 
 ## Give each request a deadline
 
