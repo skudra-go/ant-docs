@@ -35,6 +35,10 @@ Keep a risky change in a file of its own on these databases, so a failure leaves
 
 Another session holds the table, often a transaction left open, so `up` gave up and rolled the migration back, on PostgreSQL and SQL Server. Nothing is left to repair. End that session or wait for it, then run `up` again, or set a longer wait with `--lock-timeout 1m`. [A migration waits for a lock](/migrations/deploying#a-migration-waits-for-a-lock) has the options. On MySQL and MariaDB a migration has no limit unless you set one, and one that gives up runs outside a transaction, so see the previous heading.
 
+## `cached plan must not change result type`
+
+The app was running while a migration changed a column's type, and its open connections still have the old statements. Restart it. [Deploying](/migrations/deploying#a-column-changes-type) says how to avoid it.
+
 ## `applied migration was changed`
 
 A file that has already run was edited. Put it back and make the change in a new migration. If the edit changes nothing, such as a comment, run `repair`. Line endings don't count as an edit.

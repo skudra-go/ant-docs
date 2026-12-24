@@ -36,6 +36,38 @@ var (
 
 Put the probes next to the structs and call them `Users`, `Articles` and so on, so a query reads `&models.Articles.Slug`. A misspelled field does not compile. Settings the struct can't say (keys, indexes, a join table) go in each model's `Configure` method, in the file of that model.
 
+{/*
+```go
+type Invoice struct {
+	ID     int64
+	Number string
+}
+
+type Payment struct {
+	ID        int64
+	InvoiceID int64
+}
+```
+*/}
+
+With many models, group the tables of each part of the app in a struct. Embed the group, or give it a name:
+
+```go
+type BillingTables struct {
+	Invoices ant.Table[Invoice]
+	Payments ant.Table[Payment]
+}
+
+type AppDB struct {
+	ant.Context
+	BillingTables // db.Invoices
+
+	Users ant.Table[User]
+}
+```
+
+Write the group itself and not a pointer to it. Nothing fills a `*BillingTables`, so its tables would be missing from the app and from the schema, and the next `migrate diff` would drop them.
+
 ## database
 
 `ant.Open[models.DB]` runs once per process, with the options this application wants (an interceptor for the statement log, for example). The server, the restore command and the tests all call the same `database.Open`, so they see the same database the same way. It also holds `Migrate`, which applies the embedded migrations. See [migrations](/migrations/overview).

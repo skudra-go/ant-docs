@@ -92,6 +92,19 @@ The flag comes first, then `ANT_LOCK_TIMEOUT`, then `Config.LockTimeout`. `0` ha
 
 On PostgreSQL, `diff` warns before it gets this far: [warnings about locks](/migrations/generated-sql#lock-warnings) lists the changes that keep a table locked while they run, with a way to do each online.
 
+## A column changes type while the app runs {#a-column-changes-type}
+
+On PostgreSQL, a migration that changes a column's type, or removes a value from an enum, breaks the statements that open connections have prepared. Each one fails once per connection:
+
+```text
+ERROR: cached plan must not change result type (SQLSTATE 0A000)
+ERROR: cache lookup failed for type 406807 (SQLSTATE XX000)
+```
+
+Adding or dropping another column or adding an enum value doesn't, since ant names the columns it reads.
+
+Instances that start after the migration are fine. For the ones that keep running, restart them once it's applied, or don't change the type in place: add a new column, copy the values, switch the code to it, and drop the old column in a later release. [The post about this error](/blog/cached-plan-must-not-change-result-type) has the measurements.
+
 ## Hand the SQL to someone else
 
 When a DBA applies changes, or ant can't reach the database, `script` writes a single SQL file. The guarded form below is PostgreSQL's and SQL Server's; on MySQL, MariaDB and SQLite, which have no `IF` outside a routine, `script` refuses and says to run `up`. `script --plain` still works. Each block checks the history table first, so the file is safe to run more than once, and `up` agrees with the result afterwards.
