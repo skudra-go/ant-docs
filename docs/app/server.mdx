@@ -68,6 +68,8 @@ It is easy to get this wrong, because `ListenAndServe` returns as soon as `Shutd
 
 Keep the time limit below the one of whatever stops the process. Kubernetes allows 30 seconds by default. Docker documents 10, but a daemon can be set to less (Docker Desktop gave ours 3), so say it yourself with `docker run --stop-timeout` or `stop_grace_period` in a compose file. When the limit runs out, `run` returns and the process ends. A transaction that was still open was never committed, so the database rolls it back.
 
+A container can also keep the signal from your server, when a shell starts it. [Graceful shutdown in Go](/blog/graceful-shutdown-in-go) shows which ways of starting it do.
+
 ## Give each request a deadline
 
 The timeouts of `http.Server` guard against slow clients. They don't stop a slow query: after `WriteTimeout` the answer can't be sent any more, but the handler keeps running. A deadline on the request's context does stop it:

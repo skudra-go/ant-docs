@@ -1,0 +1,208 @@
+---
+slug: graceful-shutdown-in-go
+title: "Graceful shutdown in Go, and the deploy that says \"sql: database is closed\""
+description: "What SIGTERM does to the requests in flight in a Go service, measured: the graceful shutdown that still drops every one of them, the one that drops none, and why your server may never get the signal."
+authors: [borderss]
+tags: [go, tutorial]
+image: /img/blog/graceful-shutdown.png
+keywords: [golang graceful shutdown, sql database is closed, go http server shutdown, http.ErrServerClosed, ListenAndServe Shutdown, golang SIGTERM docker, golang kubernetes graceful shutdown, signal.NotifyContext, docker exit code 137, go server context canceled deploy]
+---
+
+`sql: database is closed` shows up in the logs a few times, always during a deploy. The database is fine. The program closed its own pool while requests were still using it.
+
+I found this bug in [conduit](https://github.com/skudra-go/ant-examples/tree/main/examples/conduit), an example service for [ant](https://github.com/skudra-go/ant), the Go ORM I maintain. It caught the signal, it called `Shutdown` with a timeout, and it still dropped every request that was running.
+
+{/* truncate */}
+
+## What a deploy costs
+
+I wrote a small server that does what many handlers do: read from PostgreSQL, call a payment service that takes 200 ms, save the order. 50 clients kept ordering. Then I sent the server a real `SIGTERM` in a Linux container, ten times for each version, which makes 500 requests that were in flight:
+
+| How the server stops | Failed | Charged, not saved | The client got |
+| --- | ---: | ---: | --- |
+| It doesn't handle the signal | 500 | 499 | an empty reply |
+| `main` ends when `ListenAndServe` returns | 500 | 499 | an empty reply |
+| The same, with something slow after closing the pool | 498 | 498 | `500 sql: database is closed` |
+| The requests' context ends with the signal | 500 | 499 | `500 context canceled` |
+| `main` ends when `Shutdown` returns | **0** | **0** | `200` |
+
+The numbers are this high because nearly all of a request's time is the payment. A handler that takes 5 ms loses fewer. But look at the third column: the customer paid, and there is no order.
+
+The second row has a signal handler and a call to `Shutdown`. It did no better than the first.
+
+## The version that looks right
+
+```go
+func run(ctx context.Context, server *http.Server, db *sql.DB) error {
+	defer db.Close()
+
+	go func() {
+		<-ctx.Done()
+
+		server.Shutdown(context.Background())
+	}()
+
+	// spot-next-line
+	err := server.ListenAndServe()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+
+	return err
+}
+```
+
+`Shutdown` waits for the requests in flight, but it does so in its own goroutine. `ListenAndServe` doesn't wait with it. The [documentation](https://pkg.go.dev/net/http#Server.Shutdown) says so:
+
+> When Shutdown is called, Serve, ServeTLS, ListenAndServe, and ListenAndServeTLS immediately return ErrServerClosed. Make sure the program doesn't exit and waits instead for Shutdown to return.
+
+So `run` returns, the deferred `Close` closes the pool, `main` ends, and the process is gone. In my test that took 5 ms.
+
+Most of the time nothing is logged, because nothing is left to log it. You only see `sql: database is closed` when something after the `Close` keeps the process alive a little longer, such as sending the last traces. That error is the lucky case.
+
+You won't notice it on your own machine either. With no request running, Ctrl+C stops every version cleanly.
+
+## The version that works
+
+Call `Shutdown` where `run` has to wait for it, and leave `ListenAndServe` to the goroutine:
+
+```go
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	db, err := sql.Open("pgx", os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+
+	defer db.Close()
+
+	server := &http.Server{Addr: ":8080", Handler: routes(db)}
+	failed := make(chan error, 1)
+
+	go func() { failed <- server.ListenAndServe() }()
+
+	select {
+	case err := <-failed:
+		return err // the port is taken, for example
+	case <-ctx.Done():
+	}
+
+	// spot-start
+	shutdown, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+
+	return server.Shutdown(shutdown)
+	// spot-end
+}
+```
+
+{/*
+```go
+func routes(db *sql.DB) http.Handler { return http.NewServeMux() }
+```
+*/}
+
+The timeout starts from `context.Background()`, not from `ctx`. That one has already ended, and `Shutdown` would give up at once.
+
+A pgx pool has the same problem and the same fix. `pgxpool.Close` does wait for connections that are in use, but a request that is between two queries holds none. I ran it both ways: 499 of 500 failed, then 0.
+
+## Keep the signal out of your requests
+
+The fourth row of the table comes from this line:
+
+```go no-check
+server.BaseContext = func(net.Listener) context.Context { return ctx }
+```
+
+It looks tidy, one context for the whole program. But every request's context is now a child of the signal's, so `SIGTERM` cancels all of their queries at the same moment, and `Shutdown` then waits politely for handlers that have already failed.
+
+Give the signal's context to things that should stop early, such as a worker that polls a queue. Requests should be allowed to finish.
+
+## What Shutdown doesn't wait for
+
+### Goroutines a handler started
+
+A handler answers `202 Accepted` and finishes the work in a goroutine. `Shutdown` sees a request that is done. I had one run a query 300 ms after the response: the client got its `accepted`, and the query got `sql: database is closed`.
+
+Count them, and wait between `Shutdown` and `Close`:
+
+```go no-check
+var background sync.WaitGroup
+
+// in the handler
+background.Go(func() { sendReceipt(context.WithoutCancel(r.Context()), order) })
+
+// at the end of run
+err = server.Shutdown(shutdown)
+background.Wait()
+
+return err
+```
+
+`WithoutCancel` is there because a request's context ends as soon as its handler returns.
+
+### Streams
+
+A server-sent event stream or a long poll is a request that never ends. With one client connected, `Shutdown` waited for all of the three seconds I gave it. Tell the streams to end:
+
+```go no-check
+streams, end := context.WithCancel(context.Background())
+server.RegisterOnShutdown(end)
+
+// in the handler, beside r.Context().Done()
+case <-streams.Done():
+	return
+```
+
+With that it took 2 ms. WebSockets are the opposite case: `Shutdown` ignores them, so end them the same way and wait for them yourself.
+
+## Does the signal arrive at all?
+
+None of this helps when the server never gets the signal. `docker stop` and Kubernetes send `SIGTERM` to the first process in the container, and if that's a shell, it keeps the signal to itself. After the grace period everything is killed.
+
+I started the same server in different ways and ran `docker stop`:
+
+| The container runs | First process | Result |
+| --- | --- | --- |
+| `CMD ["/server"]` | the server | clean stop, exit code 0 |
+| `CMD /server`, on Debian | `sh` | killed, exit code 137 |
+| `CMD migrate && /server`, on Debian | `sh` | killed, exit code 137 |
+| `CMD migrate && /server`, on Alpine | the server | clean stop, exit code 0 |
+| A script that ends in `/server` | `sh` | killed, exit code 137 |
+| A script that ends in `exec /server` | the server | clean stop, exit code 0 |
+| `go run .` | `go` | dropped, exit code 143 |
+
+Alpine's shell replaces itself with the last command of a line, and Debian's doesn't. Neither does it for a script. Use the form with brackets, and `exec` in an entrypoint script.
+
+`docker run --init` doesn't save the script without `exec`. The signal reaches the shell, the shell dies, and the server is taken down with it (143).
+
+To check your own, stop a container and look at how it ended:
+
+```sh
+docker inspect -f '{{.State.ExitCode}}' my-service
+```
+
+137 means it was killed. 0 means your `main` returned.
+
+## How long do you have?
+
+Your timeout has to be shorter than the one of whatever stops you, or you're killed while you wait. Kubernetes gives a pod 30 seconds (`terminationGracePeriodSeconds`). Docker's documentation says 10, but Docker Desktop on my machine killed containers after 3. Set it with `--stop-timeout`, or `stop_grace_period` in a compose file.
+
+Kubernetes has one more surprise. It takes the pod out of the service [at the same time](https://kubernetes.io/docs/concepts/workloads/pods/pod-termination/) as it stops the container, not before. For a moment new requests still come in, and a server that has called `Shutdown` refuses them. A short sleep before the signal covers that:
+
+```yaml
+lifecycle:
+  preStop:
+    sleep:
+      seconds: 5
+```
+
+This `sleep` is on by default since Kubernetes 1.30 and needs no `sleep` binary in the image. The seconds count against the 30.
+
+## In ant
+
+ant uses `database/sql`, so all of this applies to it as it is. `db.Close` on the context from `ant.Open` closes the pool and belongs last. The docs now have [the whole function](/app/server), with timeouts and a health check, and conduit waits for `Shutdown`.
+
+If you want to know which version you have, send your service a slow request, stop the container while it runs, and see what the client gets.
