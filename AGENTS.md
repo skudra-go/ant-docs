@@ -16,6 +16,7 @@ npm run check          # samples, then the plugin tests, then a production build
 npm run check:samples  # type-check every Go fence in docs/ and blog/ against the release
 npm run fix:samples    # gofmt the fences, keeping spot comments
 npm test               # tests of the llms.txt plugin and structured data
+npm run record:playground  # rewrite the playground's SQL, after changing an example
 npm run api            # rewrite src/remark/api.json from the release, after bumping it
 ```
 
@@ -31,7 +32,8 @@ The owner often has `npm start` running on port 3000. Never stop it. Run a serve
 | `docs/quick-start.mdx`, `docs/index.mdx`, `docs/why-ant.mdx` | the first pages a newcomer reads; `why-ant` holds the comparisons with other libraries |
 | `blog/` | posts, also sample-checked |
 | `src/components/` | MDX components: `Compare`, `Tests` (links a page to ant's tests), `MarkedCode`, the home page widgets |
-| `src/components/AntDemo/` | the playground on the home page. `playground.mjs` holds the code it shows and the rules for what go build says; `recorded.json` holds the SQL, rows and migration files, written by `DATABASE_URL=... npm run record:demo` from ant on PostgreSQL. `src/ant-demo.test.mjs` checks the rules against the compiler, that every file shown builds and is gofmt'ed, and the migrations against `migrate diff`, so after a bump run `npm run record:demo`, then `npm test` |
+| `src/components/Playground/`, `tools/playground/` | the [playground](https://skudra.net/playground): ant itself as WebAssembly, on a page of its own and, with one example, on the home page. `examples.go` holds each example twice, as the lines the page shows and as code that runs, and its test checks that both send the same SQL. After changing one, `npm run record:playground` writes `recorded.json`, the SQL that is in the page before ant loads. `npm run playground` builds the WebAssembly into `static/ant-wasm/`, which git ignores; every build, test and start runs it |
+| `src/components/AntDemo/` | the demo on the home page. `playground.mjs` holds the code it shows and the rules for what go build says; `recorded.json` holds the SQL, rows and migration files, written by `DATABASE_URL=... npm run record:demo` from ant on PostgreSQL. `src/ant-demo.test.mjs` checks the rules against the compiler, that every file shown builds and is gofmt'ed, and the migrations against `migrate diff`, so after a bump run `npm run record:demo`, then `npm test` |
 | `src/remark/` | the API link plugin and `api.json`, the names of the release's API |
 | `src/plugins/llms.js`, `src/plugins/llms-intro.md` | `/llms.txt`, `/llms-full.txt` and a `.md` copy of each page. Keep `llms-intro.md` in step with ant's `skills/ant/SKILL.md` |
 | `tools/doccheck/` | the sample checker; `cmd/doccheck/prelude.txt` declares what every sample can use |

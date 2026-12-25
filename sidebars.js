@@ -18,6 +18,7 @@ const sidebars = {
     group('Start'),
     page('index', 'home'),
     page('quick-start', 'bolt'),
+    page('playground', 'play'),
     page('concepts', 'bulb'),
     page('why-ant', 'layers'),
     page('proof', 'shield'),

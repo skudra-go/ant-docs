@@ -5,6 +5,9 @@ build/
 .cache-loader/
 .DS_Store
 
+# Written by npm run playground, which every build runs.
+static/ant-wasm/
+
 # A local go.work points doccheck at an unreleased ant.
 go.work
 go.work.sum

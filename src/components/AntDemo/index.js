@@ -892,7 +892,7 @@ export default function AntDemo({only}) {
   const Tab = {compile: CompileTab, tracking: TrackingTab, migrations: MigrationsTab, relations: RelationsTab}[current];
 
   return (
-    <section ref={root} className="demo" aria-label="ant playground">
+    <section ref={root} className="demo" aria-label="ant demo">
       <div className="demo__bar">
         <span className="demo__dots" aria-hidden="true" />
         {only ? (

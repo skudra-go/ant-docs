@@ -1,0 +1,1849 @@
+{
+	"models": "type User struct {\n\tant.Base\n\tName  string\n\tEmail string `ant:\"unique\"`\n\tAge   int\n\tBio   *string\n\tPosts []Post\n}\n\ntype Post struct {\n\tant.Base\n\tUserID    int64\n\tTitle     string\n\tPublished bool\n\tViews     int\n\tMeta      ant.JSON[Meta]\n\tUser      *User\n\tTags      []Tag\n}\n\nfunc (Post) Configure(b *ant.ModelBuilder[Post]) {\n\tb.ManyToMany(&Posts.Tags).Through(\"post_tags\")\n}\n\ntype Tag struct {\n\tID   int64\n\tName string `ant:\"unique\"`\n}\n\ntype Meta struct {\n\tLanguage string   `json:\"language\"`\n\tMinutes  int      `json:\"minutes\"`\n\tTopics   []string `json:\"topics\"`\n}\n\ntype DB struct {\n\tant.Context\n\tUsers ant.Table[User]\n\tPosts ant.Table[Post]\n\tTags  ant.Table[Tag]\n}\n\nvar (\n\tUsers = ant.Fields[User]()\n\tPosts = ant.Fields[Post]()\n\tTags  = ant.Fields[Tag]()\n)",
+	"examples": [
+		{
+			"id": "filter",
+			"group": "Read",
+			"title": "Filter, sort and page",
+			"note": "A column is a pointer to a field, so the compiler checks its name and the type of the value.",
+			"lines": [
+				{
+					"code": "users, err := db.Users.Where("
+				},
+				{
+					"code": "\tant.Gte(&Users.Age, «age:18»),",
+					"key": "age"
+				},
+				{
+					"code": "\tant.IContains(&Users.Name, «name:ad»),",
+					"key": "name"
+				},
+				{
+					"code": "\tant.Ne(&Users.Bio, new(«bio:none»)),",
+					"key": "bio",
+					"off": true
+				},
+				{
+					"code": "\tant.In(&Users.Email, \"ada@example.com\", \"bob@example.com\"),",
+					"key": "in",
+					"off": true
+				},
+				{
+					"code": ")."
+				},
+				{
+					"code": "\tOrderBy(&Users.Name).",
+					"key": "order"
+				},
+				{
+					"code": "\tLimit(«limit:10»).",
+					"key": "limit"
+				},
+				{
+					"code": "\tOffset(«offset:20»).",
+					"key": "offset",
+					"off": true
+				},
+				{
+					"code": "\tAll(ctx)"
+				}
+			]
+		},
+		{
+			"id": "include",
+			"group": "Read",
+			"title": "Load relations",
+			"note": "Each relation is one more query, however many users come back.",
+			"lines": [
+				{
+					"code": "users, err := db.Users."
+				},
+				{
+					"code": "\tInclude(&Users.Posts, func(q *ant.Query[Post]) *ant.Query[Post] {",
+					"key": "posts"
+				},
+				{
+					"code": "\t\treturn q.Where(ant.Eq(&Posts.Published, true)).Include(&Posts.Tags)",
+					"key": "posts"
+				},
+				{
+					"code": "\t}).",
+					"key": "posts"
+				},
+				{
+					"code": "\tWhere(ant.Has(&Users.Posts, ant.Gt(&Posts.Views, «views:100»))).",
+					"key": "has"
+				},
+				{
+					"code": "\tOrderBy(&Users.ID)."
+				},
+				{
+					"code": "\tAll(ctx)"
+				}
+			]
+		},
+		{
+			"id": "json",
+			"group": "Read",
+			"title": "Look inside JSON",
+			"note": "The same field pointer reaches into a JSON column, and every database has its own way to get there.",
+			"lines": [
+				{
+					"code": "posts, err := db.Posts.Where("
+				},
+				{
+					"code": "\tant.Eq(&Posts.Meta.V.Language, «language:lv»),",
+					"key": "language"
+				},
+				{
+					"code": "\tant.Lt(&Posts.Meta.V.Minutes, «minutes:10»),",
+					"key": "minutes"
+				},
+				{
+					"code": "\tant.JSONContains(&Posts.Meta.V.Topics, []string{«topic:go»}),",
+					"key": "topics"
+				},
+				{
+					"code": ")."
+				},
+				{
+					"code": "\tOrderBy(&Posts.Meta.V.Minutes).",
+					"key": "order"
+				},
+				{
+					"code": "\tAll(ctx)"
+				}
+			]
+		},
+		{
+			"id": "report",
+			"group": "Read",
+			"title": "A report",
+			"note": "Rows that are no model go into a struct of your own, field by field.",
+			"lines": [
+				{
+					"code": "stats, err := ant.Project[AuthorStats]("
+				},
+				{
+					"code": "\tdb.Posts.Join(&Posts.User)."
+				},
+				{
+					"code": "\t\tWhere(ant.Eq(&Posts.Published, true)).",
+					"key": "where"
+				},
+				{
+					"code": "\t\tGroupBy(&Users.Name)."
+				},
+				{
+					"code": "\t\tHaving(ant.Count().Gt(«least:5»)),"
+				},
+				{
+					"code": "\tant.Into(&Stats.Name, &Users.Name),"
+				},
+				{
+					"code": "\tant.IntoExpr(&Stats.Posts, ant.Count()),"
+				},
+				{
+					"code": "\tant.IntoExpr(&Stats.Views, ant.Sum(&Posts.Views)),"
+				},
+				{
+					"code": ").All(ctx)"
+				}
+			]
+		},
+		{
+			"id": "save",
+			"group": "Write",
+			"title": "Change a struct, save it",
+			"note": "A session remembers what it loaded, and writes only the columns that changed. Switch every change off, and it sends nothing.",
+			"lines": [
+				{
+					"code": "session := ant.Session(db)"
+				},
+				{
+					"code": ""
+				},
+				{
+					"code": "user, err := session.Users.Find(ctx, «id:1»)"
+				},
+				{
+					"code": "if err != nil {"
+				},
+				{
+					"code": "\treturn err"
+				},
+				{
+					"code": "}"
+				},
+				{
+					"code": ""
+				},
+				{
+					"code": "user.Age = «age:37»",
+					"key": "age"
+				},
+				{
+					"code": "user.Name = «name:Ada Lovelace»",
+					"key": "name",
+					"off": true
+				},
+				{
+					"code": "user.Bio = nil // it was nil already",
+					"key": "bio",
+					"off": true
+				},
+				{
+					"code": ""
+				},
+				{
+					"code": "err = session.SaveChanges(ctx)"
+				}
+			]
+		},
+		{
+			"id": "insert",
+			"group": "Write",
+			"title": "Insert a graph",
+			"note": "The user goes first, and its new key goes into the posts.",
+			"lines": [
+				{
+					"code": "err := db.Users.Insert(ctx, &User{"
+				},
+				{
+					"code": "\tName:  «name:Grace»,"
+				},
+				{
+					"code": "\tEmail: \"grace@example.com\","
+				},
+				{
+					"code": "\tPosts: []Post{{Title: «title:Compilers»}, {Title: \"Nanoseconds\"}},",
+					"key": "posts"
+				},
+				{
+					"code": "})"
+				}
+			]
+		},
+		{
+			"id": "bulk",
+			"group": "Write",
+			"title": "Update many rows",
+			"note": "One statement, and no way to forget the condition: with none, ant refuses.",
+			"lines": [
+				{
+					"code": "n, err := db.Posts.Where("
+				},
+				{
+					"code": "\tant.Lt(&Posts.Views, «views:10»),",
+					"key": "where"
+				},
+				{
+					"code": ")."
+				},
+				{
+					"code": "\tUpdate(ctx,"
+				},
+				{
+					"code": "\t\tant.Set(&Posts.Published, false),"
+				},
+				{
+					"code": "\t\tant.Inc(&Posts.Views, «by:1»),",
+					"key": "inc"
+				},
+				{
+					"code": "\t)"
+				}
+			]
+		},
+		{
+			"id": "upsert",
+			"group": "Write",
+			"title": "Insert or update",
+			"note": "SQL Server has no such clause, and ant says so before it sends anything.",
+			"lines": [
+				{
+					"code": "wrote, err := db.Users.Upsert("
+				},
+				{
+					"code": "\tctx,"
+				},
+				{
+					"code": "\t&User{Name: «name:Ada», Email: \"ada@example.com\", Age: 36},"
+				},
+				{
+					"code": "\tant.OnConflict(&Users.Email)."
+				},
+				{
+					"code": "\t\tDoUpdate("
+				},
+				{
+					"code": "\t\t\tant.F(&Users.Name),"
+				},
+				{
+					"code": "\t\t\tant.F(&Users.Age),",
+					"key": "age"
+				},
+				{
+					"code": "\t\t),"
+				},
+				{
+					"code": ")"
+				}
+			]
+		},
+		{
+			"id": "links",
+			"group": "Write",
+			"title": "Set a post's tags",
+			"note": "The join table has the tags you pass, and no others.",
+			"lines": [
+				{
+					"code": "err := ant.SyncLinks("
+				},
+				{
+					"code": "\tctx, db,"
+				},
+				{
+					"code": "\t&Post{Base: ant.Base{ID: «post:7»}}, &Posts.Tags,"
+				},
+				{
+					"code": "\t&Tag{ID: 1},",
+					"key": "one"
+				},
+				{
+					"code": "\t&Tag{ID: 2},",
+					"key": "two"
+				},
+				{
+					"code": ")"
+				}
+			]
+		},
+		{
+			"id": "queue",
+			"group": "Together",
+			"title": "A job queue",
+			"note": "Workers take different rows, since each skips what another has locked. SQLite locks the whole database instead, with _txlock=immediate in its DSN.",
+			"lines": [
+				{
+					"code": "err := db.Tx(ctx, func(tx *DB) error {"
+				},
+				{
+					"code": "\tposts, err := tx.Posts."
+				},
+				{
+					"code": "\t\tWhere(ant.Eq(&Posts.Published, false))."
+				},
+				{
+					"code": "\t\tOrderBy(&Posts.ID)."
+				},
+				{
+					"code": "\t\tLimit(«limit:3»)."
+				},
+				{
+					"code": "\t\tForUpdate()."
+				},
+				{
+					"code": "\t\tSkipLocked().",
+					"key": "skip"
+				},
+				{
+					"code": "\t\tAll(ctx)"
+				},
+				{
+					"code": "\tif err != nil {"
+				},
+				{
+					"code": "\t\treturn err"
+				},
+				{
+					"code": "\t}"
+				},
+				{
+					"code": ""
+				},
+				{
+					"code": "\tfor _, p := range posts {"
+				},
+				{
+					"code": "\t\tp.Published = true"
+				},
+				{
+					"code": "\t}"
+				},
+				{
+					"code": ""
+				},
+				{
+					"code": "\t_, err = tx.Posts.UpdateMany(ctx, posts, ant.F(&Posts.Published))"
+				},
+				{
+					"code": ""
+				},
+				{
+					"code": "\treturn err"
+				},
+				{
+					"code": "})"
+				}
+			]
+		},
+		{
+			"id": "tables",
+			"group": "Together",
+			"title": "The tables",
+			"note": "What the models at the top become. A migration writes the same into a file for you to review.",
+			"lines": [
+				{
+					"code": "err := db.EnsureCreated(ctx)"
+				}
+			]
+		}
+	],
+	"start": {
+		"bulk": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "UPDATE \"posts\" SET \"published\" = $1, \"views\" = (\"posts\".\"views\" + $2), \"updated_at\" = $3 WHERE \"posts\".\"views\" < $4",
+						"args": [
+							false,
+							1,
+							"2026-01-01 12:00:00",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "UPDATE \"posts\" SET \"published\" = ?, \"views\" = (\"posts\".\"views\" + ?), \"updated_at\" = ? WHERE \"posts\".\"views\" < ?",
+						"args": [
+							false,
+							1,
+							"2026-01-01 12:00:00+00:00",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `views` = (`posts`.`views` + ?), `updated_at` = ? WHERE `posts`.`views` < ?",
+						"args": [
+							false,
+							1,
+							"2026-01-01 12:00:00",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `views` = (`posts`.`views` + ?), `updated_at` = ? WHERE `posts`.`views` < ?",
+						"args": [
+							false,
+							1,
+							"2026-01-01 12:00:00",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "UPDATE [posts] SET [published] = @p1, [views] = ([posts].[views] + @p2), [updated_at] = @p3 WHERE [posts].[views] < @p4",
+						"args": [
+							false,
+							1,
+							"2026-01-01 12:00:00",
+							10
+						]
+					}
+				]
+			}
+		],
+		"filter": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\", \"users\".\"bio\" FROM \"users\" WHERE \"users\".\"age\" >= $1 AND \"users\".\"name\" ILIKE $2 ESCAPE '!' ORDER BY \"users\".\"name\" LIMIT $3",
+						"args": [
+							18,
+							"%ad%",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\", \"users\".\"bio\" FROM \"users\" WHERE \"users\".\"age\" >= ? AND LOWER(\"users\".\"name\") LIKE LOWER(?) ESCAPE '!' ORDER BY \"users\".\"name\" LIMIT ?",
+						"args": [
+							18,
+							"%ad%",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`id`, `users`.`created_at`, `users`.`updated_at`, `users`.`name`, `users`.`email`, `users`.`age`, `users`.`bio` FROM `users` WHERE `users`.`age` >= ? AND LOWER(`users`.`name`) LIKE LOWER(?) ESCAPE '!' ORDER BY `users`.`name` LIMIT ?",
+						"args": [
+							18,
+							"%ad%",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`id`, `users`.`created_at`, `users`.`updated_at`, `users`.`name`, `users`.`email`, `users`.`age`, `users`.`bio` FROM `users` WHERE `users`.`age` >= ? AND LOWER(`users`.`name`) LIKE LOWER(?) ESCAPE '!' ORDER BY `users`.`name` LIMIT ?",
+						"args": [
+							18,
+							"%ad%",
+							10
+						]
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "SELECT [users].[id], [users].[created_at], [users].[updated_at], [users].[name], [users].[email], [users].[age], [users].[bio] FROM [users] WHERE [users].[age] >= @p1 AND LOWER([users].[name]) LIKE LOWER(@p2) ESCAPE '!' ORDER BY [users].[name] OFFSET 0 ROWS FETCH NEXT @p3 ROWS ONLY",
+						"args": [
+							18,
+							"%ad%",
+							10
+						]
+					}
+				]
+			}
+		],
+		"include": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\", \"users\".\"bio\" FROM \"users\" WHERE EXISTS (SELECT 1 FROM \"posts\" AS \"ant_related\" WHERE \"ant_related\".\"user_id\" = \"users\".\"id\" AND (\"ant_related\".\"views\" > $1)) ORDER BY \"users\".\"id\"",
+						"args": [
+							100
+						]
+					},
+					{
+						"sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\", \"posts\".\"published\", \"posts\".\"views\", \"posts\".\"meta\" FROM \"posts\" WHERE \"posts\".\"published\" = $1 AND \"posts\".\"user_id\" = ANY($2)",
+						"args": [
+							true,
+							[
+								1,
+								2,
+								3
+							]
+						]
+					},
+					{
+						"sql": "SELECT \"post_tags\".\"post_id\", \"post_tags\".\"tag_id\" FROM \"post_tags\" WHERE \"post_tags\".\"post_id\" = ANY($1)",
+						"args": [
+							[
+								1,
+								2,
+								3
+							]
+						]
+					},
+					{
+						"sql": "SELECT \"tags\".\"id\", \"tags\".\"name\" FROM \"tags\" WHERE \"tags\".\"id\" = ANY($1)",
+						"args": [
+							[
+								1,
+								2,
+								3
+							]
+						]
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\", \"users\".\"bio\" FROM \"users\" WHERE EXISTS (SELECT 1 FROM \"posts\" AS \"ant_related\" WHERE \"ant_related\".\"user_id\" = \"users\".\"id\" AND (\"ant_related\".\"views\" > ?)) ORDER BY \"users\".\"id\"",
+						"args": [
+							100
+						]
+					},
+					{
+						"sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\", \"posts\".\"published\", \"posts\".\"views\", \"posts\".\"meta\" FROM \"posts\" WHERE \"posts\".\"published\" = ? AND \"posts\".\"user_id\" IN (?, ?, ?)",
+						"args": [
+							true,
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT \"post_tags\".\"post_id\", \"post_tags\".\"tag_id\" FROM \"post_tags\" WHERE \"post_tags\".\"post_id\" IN (?, ?, ?)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT \"tags\".\"id\", \"tags\".\"name\" FROM \"tags\" WHERE \"tags\".\"id\" IN (?, ?, ?)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`id`, `users`.`created_at`, `users`.`updated_at`, `users`.`name`, `users`.`email`, `users`.`age`, `users`.`bio` FROM `users` WHERE EXISTS (SELECT 1 FROM `posts` AS `ant_related` WHERE `ant_related`.`user_id` = `users`.`id` AND (`ant_related`.`views` > ?)) ORDER BY `users`.`id`",
+						"args": [
+							100
+						]
+					},
+					{
+						"sql": "SELECT `posts`.`id`, `posts`.`created_at`, `posts`.`updated_at`, `posts`.`user_id`, `posts`.`title`, `posts`.`published`, `posts`.`views`, `posts`.`meta` FROM `posts` WHERE `posts`.`published` = ? AND `posts`.`user_id` IN (?, ?, ?)",
+						"args": [
+							true,
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT `post_tags`.`post_id`, `post_tags`.`tag_id` FROM `post_tags` WHERE `post_tags`.`post_id` IN (?, ?, ?)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT `tags`.`id`, `tags`.`name` FROM `tags` WHERE `tags`.`id` IN (?, ?, ?)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`id`, `users`.`created_at`, `users`.`updated_at`, `users`.`name`, `users`.`email`, `users`.`age`, `users`.`bio` FROM `users` WHERE EXISTS (SELECT 1 FROM `posts` AS `ant_related` WHERE `ant_related`.`user_id` = `users`.`id` AND (`ant_related`.`views` > ?)) ORDER BY `users`.`id`",
+						"args": [
+							100
+						]
+					},
+					{
+						"sql": "SELECT `posts`.`id`, `posts`.`created_at`, `posts`.`updated_at`, `posts`.`user_id`, `posts`.`title`, `posts`.`published`, `posts`.`views`, `posts`.`meta` FROM `posts` WHERE `posts`.`published` = ? AND `posts`.`user_id` IN (?, ?, ?)",
+						"args": [
+							true,
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT `post_tags`.`post_id`, `post_tags`.`tag_id` FROM `post_tags` WHERE `post_tags`.`post_id` IN (?, ?, ?)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT `tags`.`id`, `tags`.`name` FROM `tags` WHERE `tags`.`id` IN (?, ?, ?)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "SELECT [users].[id], [users].[created_at], [users].[updated_at], [users].[name], [users].[email], [users].[age], [users].[bio] FROM [users] WHERE EXISTS (SELECT 1 FROM [posts] AS [ant_related] WHERE [ant_related].[user_id] = [users].[id] AND ([ant_related].[views] > @p1)) ORDER BY [users].[id]",
+						"args": [
+							100
+						]
+					},
+					{
+						"sql": "SELECT [posts].[id], [posts].[created_at], [posts].[updated_at], [posts].[user_id], [posts].[title], [posts].[published], [posts].[views], [posts].[meta] FROM [posts] WHERE [posts].[published] = @p1 AND [posts].[user_id] IN (@p2, @p3, @p4)",
+						"args": [
+							true,
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT [post_tags].[post_id], [post_tags].[tag_id] FROM [post_tags] WHERE [post_tags].[post_id] IN (@p1, @p2, @p3)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					},
+					{
+						"sql": "SELECT [tags].[id], [tags].[name] FROM [tags] WHERE [tags].[id] IN (@p1, @p2, @p3)",
+						"args": [
+							1,
+							2,
+							3
+						]
+					}
+				]
+			}
+		],
+		"insert": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "INSERT INTO \"users\" (\"created_at\", \"updated_at\", \"name\", \"email\", \"age\", \"bio\") VALUES ($1, $2, $3, $4, $5, $6) RETURNING \"id\"",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							"Grace",
+							"grace@example.com",
+							0,
+							null
+						]
+					},
+					{
+						"sql": "INSERT INTO \"posts\" (\"created_at\", \"updated_at\", \"user_id\", \"title\", \"published\", \"views\", \"meta\") VALUES ($1, $2, $3, $4, $5, $6, $7), ($8, $9, $10, $11, $12, $13, $14) RETURNING \"id\"",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Compilers",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}",
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Nanoseconds",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}"
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "INSERT INTO \"users\" (\"created_at\", \"updated_at\", \"name\", \"email\", \"age\", \"bio\") VALUES (?, ?, ?, ?, ?, ?) RETURNING \"id\"",
+						"args": [
+							"2026-01-01 12:00:00+00:00",
+							"2026-01-01 12:00:00+00:00",
+							"Grace",
+							"grace@example.com",
+							0,
+							null
+						]
+					},
+					{
+						"sql": "INSERT INTO \"posts\" (\"created_at\", \"updated_at\", \"user_id\", \"title\", \"published\", \"views\", \"meta\") VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?) RETURNING \"id\"",
+						"args": [
+							"2026-01-01 12:00:00+00:00",
+							"2026-01-01 12:00:00+00:00",
+							1,
+							"Compilers",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}",
+							"2026-01-01 12:00:00+00:00",
+							"2026-01-01 12:00:00+00:00",
+							1,
+							"Nanoseconds",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}"
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "INSERT INTO `users` (`created_at`, `updated_at`, `name`, `email`, `age`, `bio`) VALUES (?, ?, ?, ?, ?, ?)",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							"Grace",
+							"grace@example.com",
+							0,
+							null
+						]
+					},
+					{
+						"sql": "INSERT INTO `posts` (`created_at`, `updated_at`, `user_id`, `title`, `published`, `views`, `meta`) VALUES (?, ?, ?, ?, ?, ?, ?)",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Compilers",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}"
+						]
+					},
+					{
+						"sql": "INSERT INTO `posts` (`created_at`, `updated_at`, `user_id`, `title`, `published`, `views`, `meta`) VALUES (?, ?, ?, ?, ?, ?, ?)",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Nanoseconds",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}"
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "INSERT INTO `users` (`created_at`, `updated_at`, `name`, `email`, `age`, `bio`) VALUES (?, ?, ?, ?, ?, ?) RETURNING `id`",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							"Grace",
+							"grace@example.com",
+							0,
+							null
+						]
+					},
+					{
+						"sql": "INSERT INTO `posts` (`created_at`, `updated_at`, `user_id`, `title`, `published`, `views`, `meta`) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?) RETURNING `id`",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Compilers",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}",
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Nanoseconds",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}"
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "INSERT INTO [users] ([created_at], [updated_at], [name], [email], [age], [bio]) OUTPUT INSERTED.[id] VALUES (@p1, @p2, @p3, @p4, @p5, @p6)",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							"Grace",
+							"grace@example.com",
+							0,
+							null
+						]
+					},
+					{
+						"sql": "INSERT INTO [posts] ([created_at], [updated_at], [user_id], [title], [published], [views], [meta]) OUTPUT INSERTED.[id] VALUES (@p1, @p2, @p3, @p4, @p5, @p6, @p7), (@p8, @p9, @p10, @p11, @p12, @p13, @p14)",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Compilers",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}",
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							1,
+							"Nanoseconds",
+							false,
+							0,
+							"{\"language\":\"\",\"minutes\":0,\"topics\":null}"
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			}
+		],
+		"json": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\", \"posts\".\"published\", \"posts\".\"views\", \"posts\".\"meta\" FROM \"posts\" WHERE (\"posts\".\"meta\" ->> 'language') = $1 AND CAST((\"posts\".\"meta\" ->> 'minutes') AS bigint) < $2 AND ((\"posts\".\"meta\" -> 'topics') @> CAST($3 AS jsonb)) ORDER BY CAST((\"posts\".\"meta\" ->> 'minutes') AS bigint)",
+						"args": [
+							"lv",
+							10,
+							"[\"go\"]"
+						]
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\", \"posts\".\"published\", \"posts\".\"views\", \"posts\".\"meta\" FROM \"posts\" WHERE json_extract(\"posts\".\"meta\", '$.\"language\"') = ? AND json_extract(\"posts\".\"meta\", '$.\"minutes\"') < ? AND (json_type(\"posts\".\"meta\", '$.\"topics\"') = 'array' AND EXISTS (SELECT 1 FROM json_each(\"posts\".\"meta\", '$.\"topics\"') AS ant_json1 WHERE (json_type(\"posts\".\"meta\", ant_json1.fullkey) = 'text' AND json_extract(\"posts\".\"meta\", ant_json1.fullkey) = ?))) ORDER BY json_extract(\"posts\".\"meta\", '$.\"minutes\"')",
+						"args": [
+							"lv",
+							10,
+							"go"
+						]
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "SELECT `posts`.`id`, `posts`.`created_at`, `posts`.`updated_at`, `posts`.`user_id`, `posts`.`title`, `posts`.`published`, `posts`.`views`, `posts`.`meta` FROM `posts` WHERE JSON_UNQUOTE(NULLIF(JSON_EXTRACT(`posts`.`meta`, '$.\"language\"'), CAST('null' AS JSON))) = ? AND JSON_VALUE(`posts`.`meta`, '$.\"minutes\"' RETURNING SIGNED) < ? AND JSON_CONTAINS(`posts`.`meta`, ?, '$.\"topics\"') = 1 ORDER BY JSON_VALUE(`posts`.`meta`, '$.\"minutes\"' RETURNING SIGNED)",
+						"args": [
+							"lv",
+							10,
+							"[\"go\"]"
+						]
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "SELECT `posts`.`id`, `posts`.`created_at`, `posts`.`updated_at`, `posts`.`user_id`, `posts`.`title`, `posts`.`published`, `posts`.`views`, `posts`.`meta` FROM `posts` WHERE JSON_VALUE(`posts`.`meta`, '$.\"language\"') = ? AND CAST(JSON_VALUE(`posts`.`meta`, '$.\"minutes\"') AS SIGNED) < ? AND JSON_CONTAINS(`posts`.`meta`, ?, '$.\"topics\"') = 1 ORDER BY CAST(JSON_VALUE(`posts`.`meta`, '$.\"minutes\"') AS SIGNED)",
+						"args": [
+							"lv",
+							10,
+							"[\"go\"]"
+						]
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "SELECT [posts].[id], [posts].[created_at], [posts].[updated_at], [posts].[user_id], [posts].[title], [posts].[published], [posts].[views], [posts].[meta] FROM [posts] WHERE JSON_VALUE(CASE WHEN DATALENGTH([posts].[meta]) > 8 OR ISJSON([posts].[meta]) = 1 THEN [posts].[meta] END, N'$.\"language\"') = @p1 AND CAST(JSON_VALUE(CASE WHEN DATALENGTH([posts].[meta]) > 8 OR ISJSON([posts].[meta]) = 1 THEN [posts].[meta] END, N'$.\"minutes\"') AS bigint) < @p2 AND (LEFT(LTRIM(CAST(JSON_QUERY(CASE WHEN DATALENGTH([posts].[meta]) > 8 OR ISJSON([posts].[meta]) = 1 THEN [posts].[meta] END, N'$.\"topics\"') AS nvarchar(max))), 1) = '[' AND EXISTS (SELECT 1 FROM OPENJSON(CASE WHEN DATALENGTH([posts].[meta]) > 8 OR ISJSON([posts].[meta]) = 1 THEN [posts].[meta] END, N'$.\"topics\"') AS ant_json1 WHERE (ant_json1.[type] = 1 AND ant_json1.[value] = @p3))) ORDER BY CAST(JSON_VALUE(CASE WHEN DATALENGTH([posts].[meta]) > 8 OR ISJSON([posts].[meta]) = 1 THEN [posts].[meta] END, N'$.\"minutes\"') AS bigint)",
+						"args": [
+							"lv",
+							10,
+							"go"
+						]
+					}
+				]
+			}
+		],
+		"links": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "DELETE FROM \"post_tags\" WHERE \"post_id\" = $1 AND NOT (\"tag_id\" IN ($2, $3))",
+						"args": [
+							7,
+							1,
+							2
+						]
+					},
+					{
+						"sql": "INSERT INTO \"post_tags\" (\"post_id\", \"tag_id\") VALUES ($1, $2), ($3, $4) ON CONFLICT DO NOTHING",
+						"args": [
+							7,
+							1,
+							7,
+							2
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "DELETE FROM \"post_tags\" WHERE \"post_id\" = ? AND NOT (\"tag_id\" IN (?, ?))",
+						"args": [
+							7,
+							1,
+							2
+						]
+					},
+					{
+						"sql": "INSERT INTO \"post_tags\" (\"post_id\", \"tag_id\") VALUES (?, ?), (?, ?) ON CONFLICT DO NOTHING",
+						"args": [
+							7,
+							1,
+							7,
+							2
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "DELETE FROM `post_tags` WHERE `post_id` = ? AND NOT (`tag_id` IN (?, ?))",
+						"args": [
+							7,
+							1,
+							2
+						]
+					},
+					{
+						"sql": "INSERT INTO `post_tags` (`post_id`, `tag_id`) VALUES (?, ?), (?, ?) ON DUPLICATE KEY UPDATE `post_id` = `post_id`",
+						"args": [
+							7,
+							1,
+							7,
+							2
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "DELETE FROM `post_tags` WHERE `post_id` = ? AND NOT (`tag_id` IN (?, ?))",
+						"args": [
+							7,
+							1,
+							2
+						]
+					},
+					{
+						"sql": "INSERT INTO `post_tags` (`post_id`, `tag_id`) VALUES (?, ?), (?, ?) ON DUPLICATE KEY UPDATE `post_id` = `post_id`",
+						"args": [
+							7,
+							1,
+							7,
+							2
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "DELETE FROM [post_tags] WHERE [post_id] = @p1 AND NOT ([tag_id] IN (@p2, @p3))",
+						"args": [
+							7,
+							1,
+							2
+						]
+					},
+					{
+						"sql": "MERGE INTO [post_tags] WITH (HOLDLOCK) USING (VALUES (@p1, @p2), (@p3, @p4)) AS [ant_pairs] ([post_id], [tag_id]) ON [post_tags].[post_id] = [ant_pairs].[post_id] AND [post_tags].[tag_id] = [ant_pairs].[tag_id] WHEN NOT MATCHED THEN INSERT ([post_id], [tag_id]) VALUES ([ant_pairs].[post_id], [ant_pairs].[tag_id]);",
+						"args": [
+							7,
+							1,
+							7,
+							2
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			}
+		],
+		"queue": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "SELECT \"posts\".\"id\", \"posts\".\"created_at\", \"posts\".\"updated_at\", \"posts\".\"user_id\", \"posts\".\"title\", \"posts\".\"published\", \"posts\".\"views\", \"posts\".\"meta\" FROM \"posts\" WHERE \"posts\".\"published\" = $1 ORDER BY \"posts\".\"id\" LIMIT $2 FOR UPDATE SKIP LOCKED",
+						"args": [
+							false,
+							3
+						]
+					},
+					{
+						"sql": "SAVEPOINT ant_sp_1",
+						"args": []
+					},
+					{
+						"sql": "UPDATE \"posts\" SET \"published\" = \"ant_rows\".\"ant_1\", \"updated_at\" = $1 FROM (VALUES ((NULL::\"posts\").\"id\", (NULL::\"posts\").\"published\"), ($2, $3), ($4, $5), ($6, $7)) AS \"ant_rows\" (\"ant_0\", \"ant_1\") WHERE \"posts\".\"id\" = \"ant_rows\".\"ant_0\"",
+						"args": [
+							"2026-01-01 12:00:00",
+							1,
+							true,
+							2,
+							true,
+							3,
+							true
+						]
+					},
+					{
+						"sql": "RELEASE SAVEPOINT ant_sp_1",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "ROLLBACK",
+						"args": []
+					}
+				],
+				"error": "ant: not supported by this database: row locks on sqlite"
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "SELECT `posts`.`id`, `posts`.`created_at`, `posts`.`updated_at`, `posts`.`user_id`, `posts`.`title`, `posts`.`published`, `posts`.`views`, `posts`.`meta` FROM `posts` WHERE `posts`.`published` = ? ORDER BY `posts`.`id` LIMIT ? FOR UPDATE SKIP LOCKED",
+						"args": [
+							false,
+							3
+						]
+					},
+					{
+						"sql": "SAVEPOINT ant_sp_1",
+						"args": []
+					},
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `updated_at` = ? WHERE `posts`.`id` = ?",
+						"args": [
+							true,
+							"2026-01-01 12:00:00",
+							1
+						]
+					},
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `updated_at` = ? WHERE `posts`.`id` = ?",
+						"args": [
+							true,
+							"2026-01-01 12:00:00",
+							2
+						]
+					},
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `updated_at` = ? WHERE `posts`.`id` = ?",
+						"args": [
+							true,
+							"2026-01-01 12:00:00",
+							3
+						]
+					},
+					{
+						"sql": "RELEASE SAVEPOINT ant_sp_1",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "SELECT `posts`.`id`, `posts`.`created_at`, `posts`.`updated_at`, `posts`.`user_id`, `posts`.`title`, `posts`.`published`, `posts`.`views`, `posts`.`meta` FROM `posts` WHERE `posts`.`published` = ? ORDER BY `posts`.`id` LIMIT ? FOR UPDATE SKIP LOCKED",
+						"args": [
+							false,
+							3
+						]
+					},
+					{
+						"sql": "SAVEPOINT ant_sp_1",
+						"args": []
+					},
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `updated_at` = ? WHERE `posts`.`id` = ?",
+						"args": [
+							true,
+							"2026-01-01 12:00:00",
+							1
+						]
+					},
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `updated_at` = ? WHERE `posts`.`id` = ?",
+						"args": [
+							true,
+							"2026-01-01 12:00:00",
+							2
+						]
+					},
+					{
+						"sql": "UPDATE `posts` SET `published` = ?, `updated_at` = ? WHERE `posts`.`id` = ?",
+						"args": [
+							true,
+							"2026-01-01 12:00:00",
+							3
+						]
+					},
+					{
+						"sql": "RELEASE SAVEPOINT ant_sp_1",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "ROLLBACK",
+						"args": []
+					}
+				],
+				"error": "ant: not supported by this database: row locks on sqlserver"
+			}
+		],
+		"report": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"name\" AS \"name\", COUNT(*) AS \"posts\", SUM(\"posts\".\"views\") AS \"views\" FROM \"posts\" JOIN \"users\" ON \"posts\".\"user_id\" = \"users\".\"id\" WHERE \"posts\".\"published\" = $1 GROUP BY \"users\".\"name\" HAVING COUNT(*) > $2",
+						"args": [
+							true,
+							5
+						]
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"name\" AS \"name\", COUNT(*) AS \"posts\", SUM(\"posts\".\"views\") AS \"views\" FROM \"posts\" JOIN \"users\" ON \"posts\".\"user_id\" = \"users\".\"id\" WHERE \"posts\".\"published\" = ? GROUP BY \"users\".\"name\" HAVING COUNT(*) > ?",
+						"args": [
+							true,
+							5
+						]
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`name` AS `name`, COUNT(*) AS `posts`, SUM(`posts`.`views`) AS `views` FROM `posts` JOIN `users` ON `posts`.`user_id` = `users`.`id` WHERE `posts`.`published` = ? GROUP BY `users`.`name` HAVING COUNT(*) > ?",
+						"args": [
+							true,
+							5
+						]
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`name` AS `name`, COUNT(*) AS `posts`, SUM(`posts`.`views`) AS `views` FROM `posts` JOIN `users` ON `posts`.`user_id` = `users`.`id` WHERE `posts`.`published` = ? GROUP BY `users`.`name` HAVING COUNT(*) > ?",
+						"args": [
+							true,
+							5
+						]
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "SELECT [users].[name] AS [name], COUNT(*) AS [posts], SUM([posts].[views]) AS [views] FROM [posts] JOIN [users] ON [posts].[user_id] = [users].[id] WHERE [posts].[published] = @p1 GROUP BY [users].[name] HAVING COUNT(*) > @p2",
+						"args": [
+							true,
+							5
+						]
+					}
+				]
+			}
+		],
+		"save": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\", \"users\".\"bio\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
+						"args": [
+							1,
+							1
+						]
+					},
+					{
+						"sql": "UPDATE \"users\" SET \"age\" = $1, \"updated_at\" = $2 WHERE \"users\".\"id\" = $3",
+						"args": [
+							37,
+							"2026-01-01 12:00:00",
+							1
+						]
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "SELECT \"users\".\"id\", \"users\".\"created_at\", \"users\".\"updated_at\", \"users\".\"name\", \"users\".\"email\", \"users\".\"age\", \"users\".\"bio\" FROM \"users\" WHERE \"users\".\"id\" = ? LIMIT ?",
+						"args": [
+							1,
+							1
+						]
+					},
+					{
+						"sql": "UPDATE \"users\" SET \"age\" = ?, \"updated_at\" = ? WHERE \"users\".\"id\" = ?",
+						"args": [
+							37,
+							"2026-01-01 12:00:00+00:00",
+							1
+						]
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`id`, `users`.`created_at`, `users`.`updated_at`, `users`.`name`, `users`.`email`, `users`.`age`, `users`.`bio` FROM `users` WHERE `users`.`id` = ? LIMIT ?",
+						"args": [
+							1,
+							1
+						]
+					},
+					{
+						"sql": "UPDATE `users` SET `age` = ?, `updated_at` = ? WHERE `users`.`id` = ?",
+						"args": [
+							37,
+							"2026-01-01 12:00:00",
+							1
+						]
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "SELECT `users`.`id`, `users`.`created_at`, `users`.`updated_at`, `users`.`name`, `users`.`email`, `users`.`age`, `users`.`bio` FROM `users` WHERE `users`.`id` = ? LIMIT ?",
+						"args": [
+							1,
+							1
+						]
+					},
+					{
+						"sql": "UPDATE `users` SET `age` = ?, `updated_at` = ? WHERE `users`.`id` = ?",
+						"args": [
+							37,
+							"2026-01-01 12:00:00",
+							1
+						]
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "SELECT [users].[id], [users].[created_at], [users].[updated_at], [users].[name], [users].[email], [users].[age], [users].[bio] FROM [users] WHERE [users].[id] = @p1 ORDER BY (SELECT NULL) OFFSET 0 ROWS FETCH NEXT @p2 ROWS ONLY",
+						"args": [
+							1,
+							1
+						]
+					},
+					{
+						"sql": "UPDATE [users] SET [age] = @p1, [updated_at] = @p2 WHERE [users].[id] = @p3",
+						"args": [
+							37,
+							"2026-01-01 12:00:00",
+							1
+						]
+					}
+				]
+			}
+		],
+		"tables": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"post_tags\" (\n    \"post_id\" bigint NOT NULL,\n    \"tag_id\" bigint NOT NULL,\n    CONSTRAINT \"post_tags_pkey\" PRIMARY KEY (\"post_id\", \"tag_id\")\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"posts\" (\n    \"id\" bigint GENERATED BY DEFAULT AS IDENTITY,\n    \"created_at\" timestamptz NOT NULL,\n    \"updated_at\" timestamptz NOT NULL,\n    \"user_id\" bigint NOT NULL,\n    \"title\" text NOT NULL,\n    \"published\" boolean NOT NULL,\n    \"views\" bigint NOT NULL,\n    \"meta\" jsonb NOT NULL,\n    CONSTRAINT \"posts_pkey\" PRIMARY KEY (\"id\")\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"tags\" (\n    \"id\" bigint GENERATED BY DEFAULT AS IDENTITY,\n    \"name\" text NOT NULL,\n    CONSTRAINT \"tags_pkey\" PRIMARY KEY (\"id\"),\n    CONSTRAINT \"tags_name_key\" UNIQUE (\"name\")\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"users\" (\n    \"id\" bigint GENERATED BY DEFAULT AS IDENTITY,\n    \"created_at\" timestamptz NOT NULL,\n    \"updated_at\" timestamptz NOT NULL,\n    \"name\" text NOT NULL,\n    \"email\" text NOT NULL,\n    \"age\" bigint NOT NULL,\n    \"bio\" text,\n    CONSTRAINT \"users_pkey\" PRIMARY KEY (\"id\"),\n    CONSTRAINT \"users_email_key\" UNIQUE (\"email\")\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX \"post_tags_tag_id_idx\" ON \"post_tags\" (\"tag_id\")",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX \"posts_user_id_idx\" ON \"posts\" (\"user_id\")",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE \"post_tags\" ADD CONSTRAINT \"post_tags_post_id_fkey\" FOREIGN KEY (\"post_id\") REFERENCES \"posts\" (\"id\") ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE \"post_tags\" ADD CONSTRAINT \"post_tags_tag_id_fkey\" FOREIGN KEY (\"tag_id\") REFERENCES \"tags\" (\"id\") ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE \"posts\" ADD CONSTRAINT \"posts_user_id_fkey\" FOREIGN KEY (\"user_id\") REFERENCES \"users\" (\"id\")",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"post_tags\" (\n    \"post_id\" integer NOT NULL,\n    \"tag_id\" integer NOT NULL,\n    CONSTRAINT \"post_tags_pkey\" PRIMARY KEY (\"post_id\", \"tag_id\"),\n    CONSTRAINT \"post_tags_post_id_fkey\" FOREIGN KEY (\"post_id\") REFERENCES \"posts\" (\"id\") ON DELETE CASCADE,\n    CONSTRAINT \"post_tags_tag_id_fkey\" FOREIGN KEY (\"tag_id\") REFERENCES \"tags\" (\"id\") ON DELETE CASCADE\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"posts\" (\n    \"id\" integer NOT NULL CONSTRAINT \"posts_pkey\" PRIMARY KEY AUTOINCREMENT,\n    \"created_at\" datetime NOT NULL,\n    \"updated_at\" datetime NOT NULL,\n    \"user_id\" integer NOT NULL,\n    \"title\" text NOT NULL,\n    \"published\" boolean NOT NULL,\n    \"views\" integer NOT NULL,\n    \"meta\" text NOT NULL,\n    CONSTRAINT \"posts_user_id_fkey\" FOREIGN KEY (\"user_id\") REFERENCES \"users\" (\"id\")\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"tags\" (\n    \"id\" integer NOT NULL CONSTRAINT \"tags_pkey\" PRIMARY KEY AUTOINCREMENT,\n    \"name\" text NOT NULL,\n    CONSTRAINT \"tags_name_key\" UNIQUE (\"name\")\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE \"users\" (\n    \"id\" integer NOT NULL CONSTRAINT \"users_pkey\" PRIMARY KEY AUTOINCREMENT,\n    \"created_at\" datetime NOT NULL,\n    \"updated_at\" datetime NOT NULL,\n    \"name\" text NOT NULL,\n    \"email\" text NOT NULL,\n    \"age\" integer NOT NULL,\n    \"bio\" text,\n    CONSTRAINT \"users_email_key\" UNIQUE (\"email\")\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX \"post_tags_tag_id_idx\" ON \"post_tags\" (\"tag_id\")",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX \"posts_user_id_idx\" ON \"posts\" (\"user_id\")",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `post_tags` (\n    `post_id` bigint NOT NULL,\n    `tag_id` bigint NOT NULL,\n    PRIMARY KEY (`post_id`, `tag_id`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `posts` (\n    `id` bigint NOT NULL AUTO_INCREMENT,\n    `created_at` datetime(6) NOT NULL,\n    `updated_at` datetime(6) NOT NULL,\n    `user_id` bigint NOT NULL,\n    `title` varchar(255) NOT NULL,\n    `published` tinyint(1) NOT NULL,\n    `views` bigint NOT NULL,\n    `meta` json NOT NULL,\n    PRIMARY KEY (`id`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `tags` (\n    `id` bigint NOT NULL AUTO_INCREMENT,\n    `name` varchar(255) NOT NULL,\n    PRIMARY KEY (`id`),\n    CONSTRAINT `tags_name_key` UNIQUE KEY `tags_name_key` (`name`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `users` (\n    `id` bigint NOT NULL AUTO_INCREMENT,\n    `created_at` datetime(6) NOT NULL,\n    `updated_at` datetime(6) NOT NULL,\n    `name` varchar(255) NOT NULL,\n    `email` varchar(255) NOT NULL,\n    `age` bigint NOT NULL,\n    `bio` varchar(255) NULL,\n    PRIMARY KEY (`id`),\n    CONSTRAINT `users_email_key` UNIQUE KEY `users_email_key` (`email`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX `post_tags_tag_id_idx` ON `post_tags` (`tag_id`)",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX `posts_user_id_idx` ON `posts` (`user_id`)",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE `post_tags` ADD CONSTRAINT `post_tags_post_id_fkey` FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`) ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE `post_tags` ADD CONSTRAINT `post_tags_tag_id_fkey` FOREIGN KEY (`tag_id`) REFERENCES `tags` (`id`) ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE `posts` ADD CONSTRAINT `posts_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `post_tags` (\n    `post_id` bigint NOT NULL,\n    `tag_id` bigint NOT NULL,\n    PRIMARY KEY (`post_id`, `tag_id`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `posts` (\n    `id` bigint NOT NULL AUTO_INCREMENT,\n    `created_at` datetime(6) NOT NULL,\n    `updated_at` datetime(6) NOT NULL,\n    `user_id` bigint NOT NULL,\n    `title` varchar(255) NOT NULL,\n    `published` tinyint(1) NOT NULL,\n    `views` bigint NOT NULL,\n    `meta` json NOT NULL,\n    PRIMARY KEY (`id`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `tags` (\n    `id` bigint NOT NULL AUTO_INCREMENT,\n    `name` varchar(255) NOT NULL,\n    PRIMARY KEY (`id`),\n    CONSTRAINT `tags_name_key` UNIQUE KEY `tags_name_key` (`name`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE `users` (\n    `id` bigint NOT NULL AUTO_INCREMENT,\n    `created_at` datetime(6) NOT NULL,\n    `updated_at` datetime(6) NOT NULL,\n    `name` varchar(255) NOT NULL,\n    `email` varchar(255) NOT NULL,\n    `age` bigint NOT NULL,\n    `bio` varchar(255) NULL,\n    PRIMARY KEY (`id`),\n    CONSTRAINT `users_email_key` UNIQUE KEY `users_email_key` (`email`)\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX `post_tags_tag_id_idx` ON `post_tags` (`tag_id`)",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX `posts_user_id_idx` ON `posts` (`user_id`)",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE `post_tags` ADD CONSTRAINT `post_tags_post_id_fkey` FOREIGN KEY (`post_id`) REFERENCES `posts` (`id`) ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE `post_tags` ADD CONSTRAINT `post_tags_tag_id_fkey` FOREIGN KEY (`tag_id`) REFERENCES `tags` (`id`) ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE `posts` ADD CONSTRAINT `posts_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE [post_tags] (\n    [post_id] bigint NOT NULL,\n    [tag_id] bigint NOT NULL,\n    CONSTRAINT [post_tags_pkey] PRIMARY KEY ([post_id], [tag_id])\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE [posts] (\n    [id] bigint IDENTITY(1,1) NOT NULL,\n    [created_at] datetime2 NOT NULL,\n    [updated_at] datetime2 NOT NULL,\n    [user_id] bigint NOT NULL,\n    [title] nvarchar(255) NOT NULL,\n    [published] bit NOT NULL,\n    [views] bigint NOT NULL,\n    [meta] nvarchar(max) NOT NULL,\n    CONSTRAINT [posts_pkey] PRIMARY KEY ([id])\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE [tags] (\n    [id] bigint IDENTITY(1,1) NOT NULL,\n    [name] nvarchar(255) NOT NULL,\n    CONSTRAINT [tags_pkey] PRIMARY KEY ([id]),\n    CONSTRAINT [tags_name_key] UNIQUE ([name])\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE TABLE [users] (\n    [id] bigint IDENTITY(1,1) NOT NULL,\n    [created_at] datetime2 NOT NULL,\n    [updated_at] datetime2 NOT NULL,\n    [name] nvarchar(255) NOT NULL,\n    [email] nvarchar(255) NOT NULL,\n    [age] bigint NOT NULL,\n    [bio] nvarchar(255) NULL,\n    CONSTRAINT [users_pkey] PRIMARY KEY ([id]),\n    CONSTRAINT [users_email_key] UNIQUE ([email])\n)",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX [post_tags_tag_id_idx] ON [post_tags] ([tag_id])",
+						"args": []
+					},
+					{
+						"sql": "CREATE INDEX [posts_user_id_idx] ON [posts] ([user_id])",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE [post_tags] ADD CONSTRAINT [post_tags_post_id_fkey] FOREIGN KEY ([post_id]) REFERENCES [posts] ([id]) ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE [post_tags] ADD CONSTRAINT [post_tags_tag_id_fkey] FOREIGN KEY ([tag_id]) REFERENCES [tags] ([id]) ON DELETE CASCADE",
+						"args": []
+					},
+					{
+						"sql": "ALTER TABLE [posts] ADD CONSTRAINT [posts_user_id_fkey] FOREIGN KEY ([user_id]) REFERENCES [users] ([id])",
+						"args": []
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			}
+		],
+		"upsert": [
+			{
+				"database": "PostgreSQL",
+				"statements": [
+					{
+						"sql": "INSERT INTO \"users\" (\"created_at\", \"updated_at\", \"name\", \"email\", \"age\", \"bio\") VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (\"email\") DO UPDATE SET \"name\" = \"excluded\".\"name\", \"age\" = \"excluded\".\"age\", \"updated_at\" = $7 RETURNING \"id\", \"created_at\", \"updated_at\", \"name\", \"email\", \"age\", \"bio\"",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							"Ada",
+							"ada@example.com",
+							36,
+							null,
+							"2026-01-01 12:00:00"
+						]
+					}
+				]
+			},
+			{
+				"database": "SQLite",
+				"statements": [
+					{
+						"sql": "INSERT INTO \"users\" (\"created_at\", \"updated_at\", \"name\", \"email\", \"age\", \"bio\") VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (\"email\") DO UPDATE SET \"name\" = \"excluded\".\"name\", \"age\" = \"excluded\".\"age\", \"updated_at\" = ? RETURNING \"id\", \"created_at\", \"updated_at\", \"name\", \"email\", \"age\", \"bio\"",
+						"args": [
+							"2026-01-01 12:00:00+00:00",
+							"2026-01-01 12:00:00+00:00",
+							"Ada",
+							"ada@example.com",
+							36,
+							null,
+							"2026-01-01 12:00:00+00:00"
+						]
+					}
+				]
+			},
+			{
+				"database": "MySQL",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "INSERT INTO `users` (`created_at`, `updated_at`, `name`, `email`, `age`, `bio`) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `age` = VALUES(`age`), `updated_at` = ?",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							"Ada",
+							"ada@example.com",
+							36,
+							null,
+							"2026-01-01 12:00:00"
+						]
+					},
+					{
+						"sql": "SELECT `id`, `created_at`, `updated_at`, `name`, `email`, `age`, `bio` FROM `users` WHERE `email` = ?",
+						"args": [
+							"ada@example.com"
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "MariaDB",
+				"statements": [
+					{
+						"sql": "BEGIN",
+						"args": []
+					},
+					{
+						"sql": "INSERT INTO `users` (`created_at`, `updated_at`, `name`, `email`, `age`, `bio`) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `age` = VALUES(`age`), `updated_at` = ?",
+						"args": [
+							"2026-01-01 12:00:00",
+							"2026-01-01 12:00:00",
+							"Ada",
+							"ada@example.com",
+							36,
+							null,
+							"2026-01-01 12:00:00"
+						]
+					},
+					{
+						"sql": "SELECT `id`, `created_at`, `updated_at`, `name`, `email`, `age`, `bio` FROM `users` WHERE `email` = ?",
+						"args": [
+							"ada@example.com"
+						]
+					},
+					{
+						"sql": "COMMIT",
+						"args": []
+					}
+				]
+			},
+			{
+				"database": "SQL Server",
+				"statements": [],
+				"error": "ant: not supported by this database: ON CONFLICT on sqlserver; use ant.Merge"
+			}
+		]
+	}
+}

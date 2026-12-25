@@ -68,6 +68,8 @@ SELECT ... FROM "users" WHERE "users"."age" > ? ORDER BY "users"."name" LIMIT ?
 SELECT ... FROM [users] WHERE [users].[age] > @p1 ORDER BY [users].[name] OFFSET 0 ROWS FETCH NEXT @p2 ROWS ONLY
 ```
 
+The [playground](/playground) shows the SQL of all five for other queries and for writes, and you can change them.
+
 The dialect is chosen in one place, when the program starts:
 
 ```go title="ant"
