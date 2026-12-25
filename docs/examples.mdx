@@ -11,6 +11,7 @@ The projects live in [ant-examples](https://github.com/skudra-go/ant-examples), 
 | [starter](#starter) | A project to copy with `gonew`: server, migrations, tests, Dockerfile | Docker |
 | [catalog](#catalog) | One program and one set of tests on all five databases | Go |
 | [routers](#routers) | One API on `net/http`, chi, Gin, Echo and Fiber | Go |
+| [tracing](#tracing) | A trace of every request in Jaeger, with its transaction and SQL | Docker |
 | [conduit](#conduit) | The RealWorld API on `net/http`, the source of [Build an app](/app) | Docker |
 | [blog](#blog) | A JSON API on MySQL, with its whole migration history | Docker |
 | [audit](#audit) | Tables split by month, composite keys, retention, a high write rate | Docker |
@@ -81,6 +82,21 @@ go test ./...
 ```
 
 [Source](https://github.com/skudra-go/ant-examples/tree/main/examples/routers)
+
+## tracing
+
+A shop on chi with OpenTelemetry: each request leaves a trace in Jaeger, with its route, its transaction and every statement. `go run . tour` sends one request of each kind and prints a link to each trace. One lists ten orders in 4 statements, and one lists the same ten in 21, with a query in a loop. The tests check the spans themselves. [Tracing](/tooling/metrics-and-tracing#what-a-trace-looks-like) shows what it looks like.
+
+Needs Docker:
+
+```bash
+cd ant-examples/examples/tracing
+docker compose up -d --wait    # PostgreSQL on 15445, Jaeger on 16686
+go run .
+go run . tour                  # in another terminal
+```
+
+[Source](https://github.com/skudra-go/ant-examples/tree/main/examples/tracing)
 
 ## conduit
 

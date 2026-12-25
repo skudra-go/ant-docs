@@ -155,6 +155,8 @@ function toMarkdown(source, {link, testsURL}) {
         out.push(
           `[${attr(line, 'title')}](https://www.youtube.com/watch?v=${attr(line, 'id')}), ${attr(line, 'by')}: ${m ? m[1] : ''}`,
         );
+      } else if (name === 'Screenshot') {
+        out.push(`![${attr(line, 'alt')}](${link(`/img/${attr(line, 'name')}-light.webp`)})`);
       } else if (name === 'TabItem' && !closing) {
         out.push(`**${attr(line, 'label')}:**`);
       } else if (name === 'CollapsibleCode' && !closing) {
@@ -302,7 +304,7 @@ module.exports = function llms(context, options) {
       fs.writeFileSync(path.join(outDir, 'llms.txt'), `${index.join('\n')}\n`);
       fs.writeFileSync(path.join(outDir, 'llms-full.txt'), `${intro}\n\n${full.join('\n\n')}`);
 
-      // Appended, so rules from a static/_headers, if one is ever added, stay.
+      // Appended to the rules of static/_headers.
       fs.appendFileSync(path.join(outDir, '_headers'), headers({site, baseUrl: siteConfig.baseUrl}));
     },
   };

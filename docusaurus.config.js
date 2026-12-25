@@ -103,6 +103,8 @@ const config = {
             '/blog/archive',
             '/blog/authors',
             '/blog/authors/**',
+            // The blog's older lists, which repeat the title of the first.
+            '/blog/page/**',
             '/blog/tags',
             '/blog/tags/**',
             '/search',

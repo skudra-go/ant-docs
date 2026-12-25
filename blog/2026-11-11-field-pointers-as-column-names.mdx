@@ -306,7 +306,7 @@ Also, this approach narrows the window for potential race conditions, since chan
 
 <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>Update, 24 December 2026: ant v0.10.0 is quite a bit faster on large reads, and measured on five machines instead of mine. Tracking now adds 12% to a read of 1000 rows, and 29% more memory. Finding one row takes 50 allocations without tracking, or 29 with `pgxext` imported. The [benchmarks page](/reference/benchmarks) has the current numbers.</i>
 
-From [`tools/compare`](https://github.com/skudra-go/ant/blob/main/tools/compare/results.txt), time per operation in microseconds, median of 10 runs:
+From [`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare/results), time per operation in microseconds, median of 10 runs:
 
 | | ant | ant NoTracking | GORM | Bun | ent | | Plain SQL (baseline) |
 | --- | ---: | ---: | ---: | ---: | ---: | - | ---: |

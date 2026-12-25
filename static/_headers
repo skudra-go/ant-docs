@@ -1,0 +1,5 @@
+# The names of the files in /assets hold a hash of what is in them, so a browser can
+# keep them. Everything else is checked again on each visit, Cloudflare's default.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
