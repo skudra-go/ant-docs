@@ -1,0 +1,28 @@
+---
+title: Playground
+description: "Try ant in your browser: change a line of Go and see the SQL it sends to PostgreSQL, SQLite, MySQL, MariaDB and SQL Server, side by side. Nothing to install."
+hide_table_of_contents: true
+---
+
+import Playground from '@site/src/components/Playground';
+
+Switch a line of Go off, or change a value, and see the SQL that ant sends to each of the five databases.
+
+<Playground />
+
+## What to try
+
+- [Turn off the condition of an update](/playground#bulk). ant refuses to write every row by accident, before it sends anything.
+- [Turn off every change to a loaded struct](/playground#save). `SaveChanges` finds nothing to write, so there is no `UPDATE`.
+- [Look inside a JSON column](/playground#json). The Go is one field pointer, and no two of the five databases spell it the same way.
+- [Take jobs from a queue](/playground#queue). SQLite and SQL Server can't lock rows this way, and ant says so.
+
+## What runs here
+
+This is ant itself, compiled to WebAssembly. It runs in this tab, and no server gets what you type.
+
+There is no database behind it. ant talks to a driver that writes down each statement and answers with made-up rows, so relations load and `SaveChanges` has something to compare. The SQL is what your database would get. The rows are not real, which is why the page doesn't show them.
+
+The values stand where the placeholders are, to make the SQL easier to read. ant sends them apart from the SQL, as `$1` and an argument. In your own program, [`ToSQL`](/tooling/inspecting-queries) shows the same without a database.
+
+For real rows, the [quick start](/quick-start) takes a few minutes, and on SQLite it needs nothing but Go.

@@ -445,6 +445,10 @@ button[class*='announcementBarClose_']:hover {
   --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M13 2 4 14h7l-1 8 9-12h-7z'/></svg>");
 }
 
+.nav-icon--play {
+  --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M7 4.5v15l12-7.5z'/></svg>");
+}
+
 .nav-icon--bulb {
   --icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z'/></svg>");
 }
@@ -2590,6 +2594,17 @@ html[data-theme='dark'] {
 /* Between the mobile menu and a wide screen, the navbar has room for "Star" only. */
 @media (max-width: 1180px) {
   .navbar .star-button__more {
+    display: none;
+  }
+}
+
+/* Below that, the navbar leaves out what the sidebar has too. */
+.navbar__item.navbar__link {
+  white-space: nowrap;
+}
+
+@media (min-width: 997px) and (max-width: 1240px) {
+  .navbar__items > .navbar-roomy {
     display: none;
   }
 }

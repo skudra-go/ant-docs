@@ -30,6 +30,7 @@ const widgets = new Set([
   'FieldTrace',
   'Hero',
   'LostUpdate',
+  'Playground',
   'QueryLog',
   'SaveDemo',
   'Showcase',

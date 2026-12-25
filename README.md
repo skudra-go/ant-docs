@@ -136,7 +136,7 @@ Flags go in the fence's info string:
 
 ## A new ant release
 
-1. `npm run bump vX.Y.Z` points doccheck at the release and runs `npm run api`, so links and hover cards match it. The build refuses to run while `api.json` is for another version.
+1. `npm run bump vX.Y.Z` points doccheck and the [playground](https://skudra.net/playground) at the release, runs `npm run api`, so links and hover cards match it, and records the playground's SQL again. Read the diff of `src/components/Playground/recorded.json`: it is the SQL that the release changed. The build refuses to run while `api.json` is for another version.
 2. `npm run check`, and fix what the release changed.
 3. Update the announcement bar in `docusaurus.config.js` and the list in `docs/reference/compatibility.mdx`.
 4. Check that ant's skill still holds: `go run ./cmd/doccheck "$(go list -m -f '{{.Dir}}' github.com/skudra-go/ant)/skills"` from `tools/doccheck`, for a release that carries one.
