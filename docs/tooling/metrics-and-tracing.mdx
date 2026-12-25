@@ -1,5 +1,6 @@
 ---
-title: Metrics and tracing
+title: OpenTelemetry tracing and metrics
+sidebar_label: Metrics and tracing
 description: "OpenTelemetry tracing and metrics for ant in a separate Go module, or Prometheus metrics with no extra dependencies: durations by table, errors and the pool."
 ---
 
@@ -80,6 +81,20 @@ func main() {
 	// ... serve requests, passing each request's context to ant
 }
 ```
+
+### What a trace looks like
+
+These are requests to the [tracing example](/examples#tracing), a small shop on chi, opened in [Jaeger](https://www.jaegertracing.io/). `otelhttp` adds the first span, named after the route, and ant adds one for each statement.
+
+A checkout locks two products, lowers their stock and writes the order. The `checkout` span is the application's own, started around the transaction. The rows stay locked from the first `db.select` to the end of `db.commit`:
+
+<Screenshot name="traces/checkout" alt="A trace of POST /orders in Jaeger: a checkout span that holds db.begin, two pairs of db.select and db.update, a savepoint around two inserts, and a db.commit that takes the longest" width="1920" height="1082" />
+
+A sign-up with an email that is taken fails on the unique index. The span has the SQL and the error's code, and the email is in neither:
+
+<Screenshot name="traces/conflict" alt="A failed db.insert span opened in Jaeger: its SQL has placeholders for the name and the email, and its exception event says database error: SQLSTATE 23505 (conflict)" width="1920" height="1278" />
+
+An N+1 is a staircase of short spans. [Find and fix N+1 queries](/guides/n-plus-one-queries-go#find-it) shows one, next to the same request without it.
 
 ### What a span holds
 

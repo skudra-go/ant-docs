@@ -72,7 +72,7 @@ import _ "github.com/microsoft/go-mssqldb" // SQL Server
 
 ### Faster reads on PostgreSQL
 
-Import `pgxext` too, and ant's reads run on pgx itself instead of through `database/sql`. The results are the same, and in our [benchmarks](/reference/benchmarks) 1000 rows took 27% less time.
+Import `pgxext` too, and ant's reads run on pgx itself instead of through `database/sql`. The results are the same, and in our [benchmarks](/reference/benchmarks) 1000 rows took 27% less time. [pgx or database/sql](/blog/pgx-vs-database-sql) says where the difference comes from.
 
 ```go no-check
 import _ "github.com/skudra-go/ant/dialect/postgres/pgxext"

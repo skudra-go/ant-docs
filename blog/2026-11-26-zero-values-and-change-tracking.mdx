@@ -196,7 +196,7 @@ A session shares the root's connection pool and doesn't need closing. The root, 
 
 <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>Numbers updated on Dec 12 with ant v0.8.0, after a pile of allocation work since this was first written. In v0.10.0 the copy costs less: 12% more time and 29% more memory on 1000 rows, averaged over five machines. The [benchmarks page](/reference/benchmarks) has those numbers.</i>
 
-From [`tools/compare`](https://github.com/skudra-go/ant/blob/main/tools/compare/results.txt), median of 10 runs on my Ryzen 5 3600, Go 1.27.3, PostgreSQL 17.11 in Docker on WSL2. How they're measured, and what nearly made them wrong, is in the [benchmarks post](/blog/benchmarking-go-orms):
+From [`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare/results), median of 10 runs on my Ryzen 5 3600, Go 1.27.3, PostgreSQL 17.11 in Docker on WSL2. How they're measured, and what nearly made them wrong, is in the [benchmarks post](/blog/benchmarking-go-orms):
 
 | | ant | ant NoTracking | GORM | Bun | ent | | Plain SQL (baseline) |
 | --- | ---: | ---: | ---: | ---: | ---: | - | ---: |

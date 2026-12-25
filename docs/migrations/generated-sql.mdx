@@ -226,7 +226,7 @@ ALTER TABLE "people" RENAME CONSTRAINT "users_pkey" TO "people_pkey";
 ALTER TABLE "people" RENAME CONSTRAINT "users_email_key" TO "people_email_key";
 ```
 
-That file came from `--rename users.about=bio --rename users=people`. Indexes, checks and generated columns that name a renamed column are rewritten in the snapshot as PostgreSQL rewrites them in the database, so nothing is rebuilt for them. MariaDB and SQLite rewrite them too. [MySQL](#mysql-renames) and [SQL Server](#sql-server-dependents) refuse such a rename until they are gone, so `diff` takes them out and puts them back there.
+That file came from `--rename users.about=bio --rename users=people`. Indexes, checks and generated columns that name a renamed column are rewritten in the snapshot as PostgreSQL rewrites them in the database, so nothing is rebuilt for them ([what each database refuses](/blog/rename-column-check-constraint-generated-column)). MariaDB and SQLite rewrite them too. [MySQL](#mysql-renames) and [SQL Server](#sql-server-dependents) refuse such a rename until they are gone, so `diff` takes them out and puts them back there.
 
 ### A typo in a rename stops diff
 

@@ -41,7 +41,9 @@ ORDER BY calls DESC
 LIMIT 10;
 ```
 
-A trace shows it too. With OpenTelemetry on the database driver, an N+1 is a staircase of short spans under one request.
+A trace shows it too. With OpenTelemetry on the database driver, an N+1 is a staircase of short spans under one request. This request lists ten orders, and a loop asks for the customer and the lines of each, so it sends 21 statements:
+
+<Screenshot name="traces/n-plus-one" alt="A trace of a request in Jaeger with 21 db.select spans one after another, 14.4 ms in all" width="1920" height="1642" />
 
 ## Fix it with one more query
 
@@ -94,7 +96,13 @@ users, err := db.Users.
 // SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
 ```
 
-Its test helper runs a test in a transaction that rolls back, and counts the statements while it's there. A test fails when one read runs more than ten times:
+With `Include`, the ten orders from the trace above come with their customers, lines and products in four statements:
+
+<Screenshot name="traces/include" alt="A trace of the same list in Jaeger with four db.select spans" width="1920" height="690" />
+
+Both traces are from the [tracing example](/examples#tracing), which you can run.
+
+ant's test helper runs a test in a transaction that rolls back, and counts the statements while it's there. A test fails when one read runs more than ten times:
 
 {/*
 ```go

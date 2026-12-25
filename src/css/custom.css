@@ -1269,6 +1269,13 @@ button[class*='announcementBarClose_']:hover {
   fill: var(--ant-paper);
 }
 
+.markdown img.screenshot {
+  border: 1px solid var(--ant-line);
+  border-radius: 12px;
+  height: auto;
+  margin-bottom: 1.2rem;
+}
+
 .markdown a.video-card,
 .video-card {
   align-items: center;
