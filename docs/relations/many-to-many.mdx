@@ -3,7 +3,7 @@ title: Many-to-many
 description: "Many-to-many relations in Go through a join table: declare them, read through the table, change links directly or through a tracked slice, keep extra data."
 ---
 
-A many-to-many relation goes through a join table. Declare it on either side or both; [migrations](/migrations/models-to-tables) create the table once.
+A many-to-many relation goes through a join table. Declare it on either side or both; [migrations](/migrations/models-to-tables) create the table once. A slice on a side you do not configure is read as one-to-many, so call `ManyToMany(...).Through("table")` on that side as well if you want many-to-many from both sides.
 
 ## Declare a many-to-many relation
 
