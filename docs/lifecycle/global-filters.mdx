@@ -1,5 +1,6 @@
 ---
-title: Global filters
+title: "Global query filters: tenants and default scopes"
+sidebar_label: "Global filters"
 description: "Add a condition to every query of a Go model, built from the request's context, for tenants or published rows, and switch it off where you need to."
 ---
 
@@ -121,7 +122,7 @@ var body *Doc
 
 What the filters don't cover:
 
-- **Inserts.** `Insert` and `InsertMany` write the row you give them. Set `TenantID` from the context, never from the request body, and on each row of an `InsertMany`, which runs no hooks.
+- **Inserts.** `Insert` and `InsertMany` write the row you give them. Set `TenantID` from the context, never from the request body, and on each row of an `InsertMany`, which runs no `BeforeInsert`.
 - **The soft delete.** It isn't applied to writes by key, so saving an entity you read `WithDeleted` works.
 - **A context the filter rejects.** A save with no tenant fails, as a query would. For a job that writes across tenants, use a bulk `Update` or `Delete` with `IgnoreFilters`.
 

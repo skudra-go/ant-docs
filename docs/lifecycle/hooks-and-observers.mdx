@@ -1,5 +1,6 @@
 ---
-title: Hooks and observers
+title: "Hooks before and after a write, and observers"
+sidebar_label: "Hooks and observers"
 description: "Run Go code before and after inserts, updates and deletes with model methods, refuse a write from a hook, and react to committed writes with observers."
 ---
 
@@ -117,7 +118,7 @@ A query with another context, such as `context.Background()`, runs outside the t
 
 ## What runs no hooks
 
-`DeleteByID`, bulk `Update` and `Delete`, `InsertMany`, `UpdateMany`, `Merge` and `Raw` run no hooks, since they load no entity. To run `BeforeDelete` and `AfterDelete`, load the row in a [session](/tracking/sessions), call `ant.Remove` and `SaveChanges`. A save with nothing to save runs none either.
+`DeleteByID`, bulk `Update` and `Delete`, `Merge` and `Raw` run no hooks, since they load no entity. `InsertMany` and `UpdateMany` run `Validate` and none of the others. To run `BeforeDelete` and `AfterDelete`, load the row in a [session](/tracking/sessions), call `ant.Remove` and `SaveChanges`. A save with nothing to save runs none either.
 
 `ant.WithoutHooks` skips hooks for one call:
 
@@ -161,7 +162,7 @@ type Note struct {
 
 If a later part of the write fails, the note is rolled back too. For an audit log of every save, a [`SaveInterceptor`](/recipes/auditing) sees the whole save in one place.
 
-Outside a transaction, a write of one row whose model has no After hook opens none, so what its Before hooks write commits on its own. Inside a `Tx` they run in that transaction.
+Outside a transaction, a write of one row whose model has no After hook opens none, so what its Before hooks write commits on its own, unless [`WithRollbackOnCancel`](/transactions#roll-back-a-canceled-write) gave the write one. Inside a `Tx` they run in that transaction.
 
 For a write that must stay even when the outer write fails, such as a record of the attempt, give it `ant.InTx(ctx, db)` with `db` in no transaction, which unbinds the context:
 

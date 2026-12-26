@@ -4,7 +4,7 @@ sidebar_label: Logging
 description: "Log every SQL statement from Go through log/slog, with values kept out by default, a threshold for slow queries, and columns that never reach the logs."
 ---
 
-`ant.WithLogger` logs every statement through `log/slog`.
+`ant.WithLogger` logs every statement through `log/slog`. While you develop, `ant.WithDevelopmentLogger` prints [one readable line per statement](#development).
 
 ## Log statements
 
@@ -18,6 +18,29 @@ db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn, ant.WithLogger(logger))
 ```
 
 Each line carries the SQL, the duration, the number of arguments, and `rows`, how many rows the statement changed or read, where that is known. Statements log at debug, slow ones at warning, and failures at error. A transaction logs its `BEGIN` and its `COMMIT` or `ROLLBACK` as statements of their own.
+
+## Read the SQL while you develop {#development}
+
+`ant.WithDevelopmentLogger` prints each statement on one line, with the line of your code that sent it, how long it took and how many rows it read or wrote:
+
+```go
+db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
+	// spot-start
+	ant.WithDevelopmentLogger(os.Stdout, nil,
+		ant.SlowThreshold(150*time.Millisecond),
+		ant.LogValues(),
+	),
+	// spot-end
+)
+```
+
+```text
+14:02:11 store/users.go:57 0.41ms rows:1 SELECT "users"."id", "users"."name" FROM "users" WHERE "users"."name" = 'Ada' LIMIT 20
+```
+
+A terminal gets color, unless `NO_COLOR` is set, and a slow statement is marked. `ant.LogValues()` puts the values into the SQL, so you can run most lines in `psql` as they are. Without it you see placeholders. Sensitive values stay `[redacted]` either way.
+
+The second argument is the lowest level to print, and `nil` prints everything. Pass a `*slog.LevelVar` to change it while the program runs. In production, use `WithLogger`: its lines are structured, so a log service can search them.
 
 ## Errors without values {#errors-without-values}
 
@@ -55,6 +78,8 @@ db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
 
 `.Sensitive()` marks a column so its value is never logged, even with `LogValues`, on inserts, updates, `Set`, `UpdateMany`, `Values` and conditions, however a condition is built: `ant.Eq`, `ant.Col(&f).Eq`, `ant.Lower(&f).Eq`, a value passed to `ant.SQL` with the column, `InTuples`, or the seek values of `After` and `ChunkByKey`. It logs as `[redacted]`.
 
+A key marked `.Sensitive()` is hidden wherever ant uses it: `Find`, `Reload`, `DeleteByID`, saves, `Include`, `ant.Related` and `Link`. Where ant copies a key into a foreign key or compares the two, the value is hidden if either column is marked. ant's own errors leave it out too. A foreign key that your code sets or filters on is hidden only if its own column is marked.
+
 ```go
 type Account struct {
 	ID       int64
@@ -77,7 +102,7 @@ var logger *slog.Logger
 
 :::warning[Limits]
 
-`ant.SQL` arguments are not covered by `.Sensitive()`, because ant cannot tell which column they belong to. With `LogValues`, a failed statement logs the database's full error, which can quote a `.Sensitive()` column's value. A database error's message can quote a value, so do not return `err.Error()` to users.
+A value in `ant.SQL` is hidden only when a `.Sensitive()` column is among its arguments, such as `ant.Col(&Accounts.Password)`. A column named only in the SQL text, and an `ant.Raw` argument, are not covered, because ant cannot tell which column a value belongs to. With `WithLogger` and `LogValues`, a failed statement logs the database's full error, which can quote a `.Sensitive()` column's value; `WithDevelopmentLogger` logs the text without values when it hid an argument. A database error's message can quote a value, so do not return `err.Error()` to users.
 
 :::
 

@@ -60,14 +60,14 @@ For the safety features in one place, see [Mistakes ant catches](/mistakes-ant-c
 
 ## Transactions
 
-- [Transactions](/transactions): closures, nesting, savepoints, isolation levels, row locks, and `SaveChanges` inside a transaction.
+- [Transactions](/transactions): closures, nesting, savepoints, isolation levels, row locks, `SaveChanges` inside a transaction, and canceled writes rolled back on MySQL.
 - [Retries](/transactions/retries): a transaction run again after a deadlock or a serialization failure.
 - [Connections](/transactions/connections): pool settings, an existing `*sql.DB`, a transaction another library or framework began, and read replicas.
 
 ## Lifecycle
 
 - [Hooks and observers](/lifecycle/hooks-and-observers): model methods that run around writes, and observers that run after the commit.
-- [Validation](/lifecycle/validation): rules on fields and across fields, with every failing field reported, ready for an API response.
+- [Validation](/lifecycle/validation): rules on fields and across fields, with every failing field reported, ready for an API response, and checked without a database when you want that.
 - [Timestamps](/lifecycle/timestamps): `CreatedAt` and `UpdatedAt` set for you, with a clock you can fix in tests.
 - [Soft deletes](/lifecycle/soft-deletes): rows marked deleted, read, restored or deleted for good, and unique values reused.
 - [Global filters](/lifecycle/global-filters): a condition built from the call's context and added to every query and write of a model.
@@ -82,7 +82,7 @@ On all five databases. What one can't do, `diff` refuses with the reason.
 - [Generated SQL](/migrations/generated-sql): warnings on risky statements, renames that keep data, type changes, backfills, and indexes built without blocking.
 - [Hand-written changes](/migrations/hand-written): views, functions, data migrations in Go, seeds, and statements outside a transaction.
 - [Deploying](/migrations/deploying): migrations embedded in the binary, when to apply them, how long they wait for a lock, and how to leave ant's tooling.
-- [Working in a team](/migrations/teams): two branches that each add a migration, timestamps that avoid collisions, and squashing.
+- [Working in a team](/migrations/teams): two branches that each add a migration, timestamps that avoid collisions, folders for a long history, and squashing.
 - [Adopting a database](/migrations/adopting): models for a schema you already have, checked with `drift`, then `adopt` and `baseline`.
 - [Configuration](/migrations/configuration): where migrations live, how files are named, and the SQL they hold, each replaceable.
 - [Commands](/migrations/commands): every command, with and without a database.
@@ -90,8 +90,9 @@ On all five databases. What one can't do, `diff` refuses with the reason.
 
 ## Tooling
 
+- [antnew](/quick-start#start-a-web-service): a new web service from one command, or ant added to a project you have.
 - [Inspecting queries](/tooling/inspecting-queries): `ToSQL`, `Explain`, `Debug`, and `DryRun`, which runs code and rolls it back.
-- [Logging](/tooling/logging): statements through `log/slog`, slow queries, and values left out unless you ask for them.
+- [Logging](/tooling/logging): statements through `log/slog`, or as lines you can read while you develop, with slow queries marked and values left out unless you ask for them.
 - [Interceptors and events](/tooling/interceptors): code that runs around every statement and every save, or refuses one.
 - [Diagnostics](/tooling/diagnostics): tests that fail on an N+1 read, and warnings in the app for N+1 queries, slow requests and joins that multiply rows.
 - [Errors](/tooling/errors): every error ant returns, constraint violations by kind and by name, and the statement that failed.

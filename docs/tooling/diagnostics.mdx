@@ -95,6 +95,8 @@ func middleware(next http.Handler) http.Handler {
 | `budget` | Statements together took longer than `Budget`, which a slow-query log misses when each one is fast |
 | `cartesian` | A query joined two to-many relations. This reports with or without a scope |
 
+`repeated` leaves out what ant repeats by itself: the later groups of `Chunk` and `ChunkByKey`, the later parts of an `Include` that was split to fit the parameter limit, and the reads that belong to a write. A `Chunk` inside a loop still counts, and so does a read in its callback or in a hook.
+
 ## Fix an N+1 query
 
 A loop that loads each user's posts sends the same statement once for every user:

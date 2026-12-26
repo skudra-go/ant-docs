@@ -130,6 +130,6 @@ That's fine for a user who closes a tab. A deadline that a good share of your re
 - Set `max_execution_time` or `max_statement_time` in the connection string.
 - Check that your router's context really ends.
 
-This holds for ant as well, since it passes your context to the driver. When a `SaveChanges` needs several statements, ant runs them in a transaction. One that needs a single statement sends just that, so on MySQL and MariaDB put it in [`db.Tx`](/transactions) if running it twice would hurt.
+This holds for ant as well, since it passes your context to the driver. When a `SaveChanges` needs several statements, ant runs them in a transaction. One that needs a single statement sends just that, so on MySQL and MariaDB put it in [`db.Tx`](/transactions) if running it twice would hurt. Since v0.12.0, [`WithRollbackOnCancel`](/transactions#roll-back-a-canceled-write) does that for every write.
 
 I tested pgx v5.13.0, lib/pq v1.12.3, go-sql-driver/mysql v1.11.0, go-mssqldb v1.12.0 and modernc.org/sqlite v1.64.0.

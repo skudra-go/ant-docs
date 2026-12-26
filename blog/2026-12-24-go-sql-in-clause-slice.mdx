@@ -133,7 +133,7 @@ I ran the empty list through a few of them:
 
 If you use GORM or Bun and have a `NOT IN ?` somewhere with a list that can be empty, that one is worth a look. A "suggest people you don't follow yet" query returns nobody to a user who follows nobody.
 
-The last row is [ant](https://github.com/skudra-go/ant), the ORM I maintain. The list is typed by the column, so the wrong kind of slice doesn't compile:
+The last row is [ant](https://github.com/skudra-go/ant), the ORM I maintain. The list is [typed by the column](/queries/conditions), so the wrong kind of slice doesn't compile:
 
 ```go
 ids := []int64{3, 1, 2}
@@ -142,7 +142,7 @@ users, err := db.Users.Where(ant.In(&Users.ID, ids...)).All(ctx)
 // SELECT ... FROM "users" WHERE "users"."id" IN ($1, $2, $3)
 ```
 
-SQL you write yourself with `ant.Raw` has the same trap as the others: an empty slice in `NOT IN (?)` becomes `NOT IN (NULL)`.
+SQL you write yourself with [`ant.Raw`](/queries/raw-sql) has the same trap as the others: an empty slice in `NOT IN (?)` becomes `NOT IN (NULL)`.
 
 ## The order of the rows
 
@@ -158,4 +158,4 @@ Or put the rows in a map by ID and walk your slice, which works everywhere and a
 
 On PostgreSQL, `= ANY($1)`, and make sure the slice isn't nil when you use `<> ALL`. On the others, placeholders for short lists and JSON for long ones, with a check for the empty list first.
 
-And if the IDs came out of a query you ran a moment ago, you may not need the list. `WHERE id IN (SELECT ...)` or a join sends nothing back and forth.
+And if the IDs came out of a query you ran a moment ago, you may not need the list. [`WHERE id IN (SELECT ...)`](/queries/subqueries-and-sets) or a [join](/queries/joins) sends nothing back and forth.

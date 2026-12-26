@@ -1,5 +1,6 @@
 ---
-title: Entity states
+title: "Entity states: new, changed, removed, untracked"
+sidebar_label: "Entity states"
 description: "Mark Go entities as new, saved, changed or removed for the next SaveChanges, track rows you already know, stop tracking, and see what the tracker holds."
 ---
 
@@ -25,7 +26,7 @@ var session *AppDB
 
 ## Insert on the next save
 
-`ant.Add` marks a new entity. Adding several and saving once batches them into one `INSERT` per table.
+`ant.Add` marks a new entity. Adding several and saving once [batches them](/writing/insert#insert-several-rows).
 
 ```go
 session := ant.Session(db)

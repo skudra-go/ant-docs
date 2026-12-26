@@ -209,7 +209,7 @@ A struct built by hand, such as a request body, isn't tracked, so `SaveChanges` 
 
 ### Hooks
 
-ant's hooks take a `context.Context`, not a transaction, so a hook can check or refuse a write but can't write rows of its own. Write those in the `Tx` function, or use an [observer](/lifecycle/hooks-and-observers#observers) after the commit. GORM's `BeforeSave` has no single counterpart: `Validate` runs before every insert and update, or use `BeforeInsert` and `BeforeUpdate`.
+ant's hooks take a `context.Context`, not a transaction. That context is bound to the write's transaction, so [a row a hook writes](/lifecycle/hooks-and-observers#write-from-a-hook) through your `db` commits or rolls back with it. For work that must wait for the commit, use an [observer](/lifecycle/hooks-and-observers#observers). GORM's `BeforeSave` has no single counterpart: `Validate` runs before every insert and update, or use `BeforeInsert` and `BeforeUpdate`.
 
 `BeforeUpdate`, `AfterUpdate`, `BeforeDelete` and `AfterDelete` have the same names in both libraries and different signatures. A struct can only have one method of each name, and ant ignores one with GORM's signature without a warning. While a struct is a model in both, keep those hooks in one library.
 

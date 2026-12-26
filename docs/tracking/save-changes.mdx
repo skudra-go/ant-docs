@@ -72,7 +72,7 @@ err := session.SaveChanges(ctx)
 // UPDATE "posts" SET "title" = $1, "updated_at" = $2 WHERE "posts"."id" = $3
 ```
 
-New entities are batched into one `INSERT` per table and fill in their keys:
+New entities of one model share an `INSERT` and fill in their keys, with the [same exceptions as `Insert`](/writing/insert#insert-several-rows):
 
 ```go
 // spot-start
@@ -164,6 +164,8 @@ A save that failed on a deadlock or serialization conflict can [run again](/tran
 When `SaveChanges` runs inside a [transaction](/transactions#savechanges-in-a-transaction) that later rolls back, the tracker takes the save back too.
 
 `ant.WithoutAutoTx()` turns off the transaction `SaveChanges` and `Insert` open for themselves, so a failure partway leaves the earlier statements in place. Use it only when you manage transactions yourself.
+
+On MySQL and MariaDB, a save of one statement can still be stored after its context ended. [`ant.WithRollbackOnCancel`](/transactions#roll-back-a-canceled-write) rolls it back.
 
 ## Changed or removed since it was loaded
 

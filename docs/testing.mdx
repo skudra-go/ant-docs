@@ -133,7 +133,7 @@ The isolated context tracks as the context you give it does, so a test that call
 
 ## N+1 fails the test {#n-plus-one-fails-the-test}
 
-Every statement a test runs through the `Isolate` context counts as one scope, and a warning from `ant.Diagnostics` fails the test. Two things warn: the same read running more than 10 times, which is what an N+1 loop looks like, and one query joining several one-to-many relations, which multiplies its rows.
+Every statement a test runs through the `Isolate` context counts as one scope, and a warning from `ant.Diagnostics` fails the test. Two things warn: the same read running more than 10 times, which is what an N+1 loop looks like, and one query joining several one-to-many relations, which multiplies its rows. Reads that ant repeats by itself, such as the later groups of `Chunk`, [don't count](/tooling/diagnostics#what-it-reports).
 
 Each `ant.Session` made from the isolated context is a scope of its own, as one request is in the app, so a test can send many requests and each is checked by itself. Statements outside any session count together.
 
@@ -202,7 +202,7 @@ func TestDuplicateEmail(t *testing.T) {
 
 **Parallel tests hold a connection each.** With `t.Parallel()`, every isolated test keeps one connection and its row locks until it ends. Two tests that insert the same unique value wait on each other's transaction, so give each a value of its own, which `NewFactory`'s number does. If the pool allows fewer connections than there are parallel tests, the rest wait for a free one, and a test that needs a second connection of its own, such as one using `shared` directly, can wait forever. Raise `shared.DB().SetMaxOpenConns`, or run those tests without `t.Parallel()`.
 
-**Test that the migrations match the models.** `migrate.Up` in `TestMain` proves the files run. It doesn't prove they describe your structs: a model field nobody wrote a migration for passes every test that doesn't touch it. After `Up`, run `drift`, which compares the migrated database with the models:
+**Test that the migrations match the models.** `migrate.Up` in `TestMain` proves the files run. It doesn't prove they describe your structs: a model field nobody wrote a migration for passes every test that doesn't touch it. Two commands close the gap. `check` compares the models with the snapshot, and after `Up`, `drift` compares the migrated database with the snapshot:
 
 ```go
 func TestMigrationsMatchModels(t *testing.T) {
@@ -210,26 +210,30 @@ func TestMigrationsMatchModels(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
 
-	var out strings.Builder
-
-	err := migrate.Run[models.AppDB](
-		t.Context(),
-		postgres.Dialect,
-		// spot-next-line
-		[]string{"drift", "--dsn", os.Getenv("TEST_DATABASE_URL")},
-		migrate.Config{FS: migrations.Files, Out: &out},
-	)
-	if errors.Is(err, migrate.ErrDrift) {
-		t.Fatalf("%v\n%s", err, out.String())
+	// spot-start
+	commands := [][]string{
+		{"check"},
+		{"drift", "--dsn", os.Getenv("TEST_DATABASE_URL")},
 	}
+	// spot-end
 
-	if err != nil {
-		t.Fatal(err)
+	for _, command := range commands {
+		var out strings.Builder
+
+		err := migrate.Run[models.AppDB](
+			t.Context(),
+			postgres.Dialect,
+			command,
+			migrate.Config{FS: migrations.Files, Out: &out},
+		)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
 	}
 }
 ```
 
-It fails with `ant: database differs from the models: 4 differences`, followed by the list, such as `create table users` or `add foreign key posts_user_id_fkey on posts`. Run it on a database where only `migrate.Up` ran, not one built by `EnsureCreated`. `migrate check` does the other half, the models against the snapshot, and needs no database: `go run ./cmd/migrate check` in CI. See [drift](/migrations/commands).
+A missing migration fails `check` with `ant: models have changes with no migration`, followed by the list, such as `add column users.bio`. A file edited by hand into another schema fails `drift` with `ant: database differs from the snapshot`. Run it on a database where only `migrate.Up` ran, not one built by `EnsureCreated`. `check` needs no database, so CI can also run it alone: `go run ./cmd/migrate check`. See [the commands](/migrations/commands).
 
 ## Make entities with factories
 
@@ -301,7 +305,7 @@ func TestRecycle(t *testing.T) {
 [{"id": 1, "name": "Ada", "created_at": "2026-01-01T00:00:00Z"}]
 ```
 
-Rows go in as written, with no hooks, Go defaults or timestamps, so parents come first. A row of `{}` takes the table's defaults on every database. A file may give generated keys: the next row a test inserts takes a key past them, because `Load` moves the PostgreSQL sequence on, and on SQL Server writes with `IDENTITY_INSERT` on. A sequence doesn't go back when `Isolate` rolls back. Names are quoted for the context's database. Values are passed as the file has them, and MySQL and MariaDB don't read `2026-01-01T00:00:00Z`, so fixtures for them write `2026-01-01 00:00:00`.
+Rows go in as written, with no hooks, Go defaults or timestamps, so parents come first. A row of `{}` takes the table's defaults on every database. A file may give generated keys: the next row a test inserts takes a key past them, because `Load` moves the PostgreSQL sequence on, and on SQL Server writes with `IDENTITY_INSERT` on. A sequence doesn't go back when `Isolate` rolls back. Names are quoted for the context's database. An array loads into a PostgreSQL array column, as in `"tags": ["go", "db"]`, any other nested value is stored as JSON text, and `null` is `NULL`. Other values are passed as the file has them, and MySQL and MariaDB don't read `2026-01-01T00:00:00Z`, so fixtures for them write `2026-01-01 00:00:00`.
 
 ```go
 //go:embed testdata

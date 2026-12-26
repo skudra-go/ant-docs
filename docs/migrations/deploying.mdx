@@ -140,7 +140,7 @@ BEGIN
 On SQL Server each migration runs in a transaction inside `TRY ... CATCH`, so a failure leaves nothing and records nothing, as the PostgreSQL block does. A migration that runs without a transaction can't be wrapped in a guard, so `script` refuses a history that has one:
 
 ```text
-Error: ant: bad migration: 0010_waiting cannot run in a transaction, so it cannot be guarded. Use script --plain, or up
+Error: ant: bad migration: 0010_waiting cannot run in a transaction, so it cannot be guarded. Use script --plain, or up; once it has run, script --from the version after it leaves it out
 ```
 
 `script --plain` leaves out the guards and the history table. It joins the files in order, for a tool that keeps its own history:

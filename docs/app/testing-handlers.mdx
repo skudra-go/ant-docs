@@ -1,7 +1,7 @@
 ---
-title: Testing handlers
+title: "Test HTTP handlers against a real database"
+sidebar_label: "Testing handlers"
 description: Test net/http handlers against a real PostgreSQL in Go with ant, one rolled-back transaction per test with anttest.Isolate and httptest.
-sidebar_label: Testing handlers
 ---
 
 A handler test should run the real handler, on the real database, and leave nothing behind. ant's [testing page](/testing) covers `anttest.Isolate`, factories and fixtures. This page wires them to `net/http` the way conduit does.

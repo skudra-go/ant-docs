@@ -57,7 +57,11 @@ The version ran under another name with other contents: two branches both wrote 
 Error: ant: applied migration was changed: 0002_add_ay was applied as 0002_add_bee, a different migration. If it was renumbered after a merge, give the file the next free number; if it is the same migration, name it 0002_add_bee again
 ```
 
-A new name with the same contents is the same migration, and is no error.
+A new name with the same contents is the same migration, and is no error. A [Go migration](/migrations/hand-written#data-in-go) has no contents to compare, so any new name for one that ran is refused: give it the old name back.
+
+## `none of the migrations that ran on this database is one of these files`
+
+The history belongs to another program: two programs migrate one database and share `ant_migrations`. `up`, `repair` and `status --check` refuse it. Give each program a `Config.HistoryTable` of its own: see [two programs, one database](/migrations/teams#two-programs-one-database). The message also shows when a program's applied files were all replaced and none of their tables is there. With no data to keep, run `reset`.
 
 ## `has a BEGIN of its own`
 

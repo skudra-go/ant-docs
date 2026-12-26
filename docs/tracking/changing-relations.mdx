@@ -1,5 +1,6 @@
 ---
-title: Changing relations
+title: "Save changes to child rows and relations"
+sidebar_label: "Changing relations"
 description: "Change a loaded relation in Go like a slice, and SaveChanges inserts, updates, deletes, unlinks or moves rows: children, parents, has-one, many-to-many."
 ---
 
@@ -101,6 +102,19 @@ type Team struct {
 	Members []Member
 }
 ```
+
+To delete one child and take it out of the slice, whatever its foreign key, pass the element to `ant.Remove` first. ant notes the row's key at that call, so the elements that `slices.Delete` moves into its place are safe:
+
+```go
+err := ant.Remove(ctx, session, &alice.Posts[0])
+
+alice.Posts = slices.Delete(alice.Posts, 0, 1)
+
+err = session.SaveChanges(ctx)
+// DELETE FROM "posts" WHERE "posts"."id" = $1
+```
+
+Up to v0.11.1, this could delete the row next to it.
 
 An unloaded relation is `nil` and removes nothing.
 

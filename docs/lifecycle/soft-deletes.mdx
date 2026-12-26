@@ -1,5 +1,6 @@
 ---
-title: Soft deletes
+title: "Soft deletes in Go: hide, restore and purge rows"
+sidebar_label: "Soft deletes"
 description: "Soft deletes in a Go ORM: mark rows deleted instead of removing them, read live or deleted rows, restore one, empty the trash, and reuse unique values."
 ---
 
@@ -130,7 +131,7 @@ var cutoff time.Time
 ```
 */}
 
-ant binds times in UTC on SQLite and SQL Server, whose columns keep no time zone, so `DeletedAt` compares correctly across server zones. See [databases](/reference/databases).
+ant binds times in UTC on every database, so `DeletedAt` compares correctly whatever zone each server runs in. See [databases](/reference/databases).
 
 ## In JSON {#json}
 

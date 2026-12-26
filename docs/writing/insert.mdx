@@ -30,7 +30,7 @@ fmt.Println(alice.ID) // set by the database
 
 ## Insert several rows
 
-Several entities go in as one multi-row statement in a transaction. If one fails, every row is rolled back and the keys that were set are cleared.
+Several entities go in together, in multi-row statements inside a transaction. If one fails, every row is rolled back and the keys that were set are cleared.
 
 ```go
 // spot-next-line
@@ -41,6 +41,8 @@ err := db.Users.Insert(ctx, alice, bob)
 // spot-next-line
 err = db.Users.Insert(ctx, users...)
 ```
+
+Rows go one per statement when their model has a `default` or read-only field, a `Validate`, `BeforeInsert` or `AfterInsert` method, or a relation that [touches](/relations/advanced#touching-the-parent) its parent. So do generated keys on MySQL below five rows, or where ant [can't work them out](/reference/databases#generated-keys).
 
 For thousands of rows, use [`InsertMany`](/writing/bulk#insert-many-rows), which splits the work into batches and reads back generated keys and defaults as `Insert` does.
 
@@ -103,7 +105,7 @@ user, created, err := db.Users.FirstOrCreate(
 // INSERT INTO "users" (...) VALUES (...) RETURNING "id"
 ```
 
-If another writer inserts the row between the read and the insert, the unique constraint stops yours and you get the winner's row back. The conditions should match a unique column. Inside a transaction the re-read locks the row `FOR UPDATE`, so it sees the row even on MySQL's default `REPEATABLE READ`, and two callers that both lost the insert don't deadlock when they update it next.
+If another writer inserts the row between the read and the insert, the unique constraint stops yours and you get the winner's row back. The conditions should match a unique column. Inside a transaction the re-read locks the row, so it sees the row even on MySQL's default `REPEATABLE READ`. The lock is `FOR UPDATE`, except on MySQL and MariaDB, where it is shared: two such transactions that both change the row next can deadlock (MariaDB: error 1020), so run them with [`ant.Attempts`](/transactions/retries).
 
 `FirstOrCreate`, `FirstOrNew` and `Reload` read from the primary even when the context has replicas, so a lagging replica can't hand back a stale row or miss one you just wrote.
 

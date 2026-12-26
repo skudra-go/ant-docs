@@ -1,5 +1,6 @@
 ---
-title: Expressions
+title: "SQL expressions and functions, typed in Go"
+sidebar_label: "Expressions"
 description: "Compute values in SQL from Go with their types checked: arithmetic on columns, built-in functions, CASE, any database function, and raw SQL fragments."
 ---
 
@@ -50,6 +51,8 @@ sorted := ant.Collate(&Users.Name, "C")
 users, err := db.Users.Where(length.Gte(5)).Order(sorted.Asc()).All(ctx)
 // SELECT ... FROM "users" WHERE LENGTH("users"."name") >= $1 ORDER BY "users"."name" COLLATE "C"
 ```
+
+`Length` counts characters on every database, spaces at the end included. On SQL Server a `CHAR` or `NCHAR` column counts its padding too, unless the model declares it with `.Fixed(n)`, and an emoji counts as two unless the column's collation ends in `_SC`.
 
 `Coalesce` takes the first value that isn't `NULL`. Ordering by it sorts rows with no bio as if they held a default:
 

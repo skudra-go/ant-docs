@@ -213,7 +213,7 @@ users, err = db.Users.Where(ant.Today(&Users.CreatedAt)).All(ctx)
 
 To compare with a time of your own, use the orderings: `ant.Gt(&Users.CreatedAt, time.Now().Add(-24*time.Hour))`. `ant.DatePart(&Users.CreatedAt, "year")` reads part of a date as an [expression](/queries/expressions). `Today` and `DatePart` return `ant.ErrUnsupported` on SQLite and SQL Server, and `DatePart` also on MySQL and MariaDB.
 
-`Past` and `Future` compare in UTC on MySQL, MariaDB, SQL Server and SQLite, whatever the server's time zone. `Today` uses the server's own date.
+`Past` and `Future` compare in UTC on every database, whatever the server's time zone. `Today` is the UTC day on MySQL and MariaDB, and the day in the session's time zone on PostgreSQL. For the day where your users are, compare with a time you compute. A column that the server fills, or a PostgreSQL column of type `timestamp`, needs [one more setting](/reference/databases#clock).
 
 An `ant.UnixTime` or `ant.UnixMilli` column is a number to the database, so all three return `ant.ErrUnsupported` on it. Compare it with a value of its type: `ant.Lt(&Events.At, ant.UnixTime{Time: cutoff})`.
 

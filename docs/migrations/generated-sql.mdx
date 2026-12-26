@@ -1,5 +1,6 @@
 ---
-title: Generated SQL
+title: "The SQL each schema change generates"
+sidebar_label: "Generated SQL"
 description: "What ant's Go migration diff writes for each schema change: warnings on data loss and locks, renames, type changes, NULL fills, enums and online indexes."
 ---
 
@@ -588,6 +589,8 @@ PRAGMA legacy_alter_table = OFF;
 ```
 
 `-- ant:defer-foreign-keys` makes `up` turn foreign keys off before the file's transaction, check every row before it commits, and turn them back on. A row that breaks a key fails the file. A rebuild copies every row, so on a large table it takes a while and holds the write lock.
+
+A rebuild that changes a column's type also stops when a row holds a value the new type can't be read from, such as `'abc'` in a column that becomes an integer. `up` rolls back and names the column, so convert the values with an `UPDATE` before the rebuild, or with a `CAST` in its `INSERT`. Files written before v0.12.0 don't check this.
 
 A rebuild would lose what the new table doesn't carry: a trigger, an index the models don't have, and the `STRICT` or `WITHOUT ROWID` option of the table. Rather than lose them without a word, the file checks first and stops with a message that names the one it found. Drop the trigger or the index before the rebuild in the same file and make it again after, or add the option to the `CREATE TABLE`.
 

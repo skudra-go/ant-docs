@@ -1,5 +1,6 @@
 ---
-title: Advanced relations
+title: "Polymorphic, through and latest-of-many relations"
+sidebar_label: "Advanced relations"
 description: "Advanced relations in Go with ant: through relations, polymorphic owners, scoped and latest-of-many relations, inverses, and touching a parent's timestamp."
 ---
 
@@ -168,12 +169,13 @@ novelists, err := db.Novelists.Include(&Novelists.Live).IncludeOne(&Novelists.Ne
 // SELECT ... FROM "novelists"
 // SELECT ... FROM "novels" WHERE "novels"."published" = $1 AND "novels"."novelist_id" IN ($2)
 // SELECT * FROM (
-//   SELECT ..., ROW_NUMBER() OVER (PARTITION BY "novels"."novelist_id" ORDER BY "novels"."year" DESC) AS "ant_row"
+//   SELECT ..., ROW_NUMBER() OVER (PARTITION BY "novels"."novelist_id" ORDER BY "novels"."year" DESC, "novels"."id") AS "ant_row"
 //   FROM "novels" WHERE "novels"."novelist_id" IN ($1)
 // ) AS "ant_partition" WHERE "ant_partition"."ant_row" > $2 AND "ant_partition"."ant_row" <= $3
+// ORDER BY "ant_partition"."ant_row"
 ```
 
-Counts, `Has`, joins and [`IncludeJoined`](/relations/loading#load-a-parent-in-the-same-statement) follow the scope. `.Oldest` is the opposite of `.Latest`. For a one-off filter that isn't part of the model, use a [shaped `Include`](/relations/loading#filter-and-order-what-loads) instead.
+Counts, `Has`, joins and [`IncludeJoined`](/relations/loading#load-a-parent-in-the-same-statement) follow the scope. A condition or a join on a has-one with `.Latest` reads only the row it picks, so `ant.HasOne(&Novelists.Newest, ant.Gt(&Novels.Year, 2020))` asks about each novelist's newest novel. That needs a target with a single-column key, and returns `ant.ErrNotImplemented` for others. When two rows tie, the lowest key wins. `.Oldest` is the opposite of `.Latest`. For a one-off filter that isn't part of the model, use a [shaped `Include`](/relations/loading#filter-and-order-what-loads) instead.
 
 ### Add to a scoped relation {#add-to-a-scoped-relation}
 

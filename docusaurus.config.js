@@ -68,8 +68,9 @@ const config = {
         blog: {
           routeBasePath: 'blog',
           path: 'blog',
-          blogTitle: 'ant blog',
-          blogDescription: 'Design notes and releases for ant, a typed ORM for Go.',
+          blogTitle: 'The ant blog: Go, SQL and ORMs',
+          blogDescription:
+            'Go and SQL in practice: pagination, IN clauses, context deadlines, migrations and ORM benchmarks, with notes on how ant, a typed Go ORM, is designed.',
           blogSidebarTitle: 'All posts',
           blogSidebarCount: 'ALL',
           postsPerPage: 10,
@@ -161,9 +162,9 @@ const config = {
       // A new id per release, so a reader who closed the last bar sees this one.
       // Its colours are in src/css/custom.css, so it follows dark mode.
       announcementBar: {
-        id: 'release-v0-11-1',
+        id: 'release-v0-12-0',
         content:
-          'ant <b>v0.11.1</b> is out: <a href="/blog/go-binary-size-methodbyname">smaller binaries</a>, and <a href="/testing#test-containers">tests can start their own database</a>. <a href="https://github.com/skudra-go/ant/releases/tag/v0.11.1">What changed</a>',
+          'ant <b>v0.12.0</b> is out: <a href="/quick-start#start-a-web-service">start a project with one command</a>, and <a href="/tooling/logging#development">read your SQL as you work</a>. <a href="https://github.com/skudra-go/ant/releases/tag/v0.12.0">What changed</a>',
         isCloseable: true,
       },
       colorMode: {
@@ -198,10 +199,66 @@ const config = {
       },
       footer: {
         style: 'light',
+        // The pages people search for, linked from every page. The sidebar writes
+        // only the open section's links into the HTML, so without these a search
+        // engine finds most pages through one or two others.
         links: [
-          {label: 'Blog', to: '/blog'},
-          {label: 'RSS', href: 'pathname:///blog/rss.xml'},
-          {label: 'llms.txt', href: 'pathname:///llms.txt'},
+          {
+            title: 'Start',
+            items: [
+              {label: 'Quick start', to: '/quick-start'},
+              {label: 'Example projects', to: '/examples'},
+              {label: 'All features', to: '/features'},
+              {label: 'Why ant', to: '/why-ant'},
+              {label: 'Databases', to: '/reference/databases'},
+              {label: 'AI assistants', to: '/tooling/ai-assistants'},
+            ],
+          },
+          {
+            title: 'Compare and switch',
+            items: [
+              {label: 'GORM vs ent vs sqlc vs Bun', to: '/guides/ant-vs-gorm-ent-sqlc'},
+              {label: 'Go ORM benchmarks', to: '/reference/benchmarks'},
+              {label: 'Migrate from GORM', to: '/guides/migrating-from-gorm'},
+              {label: 'Migrate from ent', to: '/guides/migrating-from-ent'},
+              {label: 'Migrate from sqlc', to: '/guides/migrating-from-sqlc'},
+              {label: 'Migrate from sqlx', to: '/guides/migrating-from-sqlx'},
+            ],
+          },
+          {
+            title: 'Queries and writes',
+            items: [
+              {label: 'Type-safe SQL in Go', to: '/guides/type-safe-sql-in-go'},
+              {label: 'Type-safe column names', to: '/models/field-probes'},
+              {label: 'Keyset pagination', to: '/queries/ordering-and-paging'},
+              {label: 'Raw SQL into structs', to: '/queries/raw-sql'},
+              {label: 'Window functions', to: '/queries/window-functions'},
+              {label: 'Bulk insert', to: '/writing/bulk'},
+              {label: 'Fix N+1 queries', to: '/guides/n-plus-one-queries-go'},
+            ],
+          },
+          {
+            title: 'In production',
+            items: [
+              {label: 'Migrations in Go', to: '/guides/migrations-in-go'},
+              {label: 'Migrations in a team', to: '/migrations/teams'},
+              {label: 'Multi-tenancy', to: '/recipes/multi-tenancy'},
+              {label: 'Global query filters', to: '/lifecycle/global-filters'},
+              {label: 'Retry after a deadlock', to: '/transactions/retries'},
+              {label: 'Connection pools', to: '/transactions/connections'},
+              {label: 'antvet linter', to: '/tooling/antvet'},
+            ],
+          },
+          {
+            title: 'More',
+            items: [
+              {label: 'Blog', to: '/blog'},
+              {label: 'GitHub', href: repo},
+              {label: 'API reference', href: reference},
+              {label: 'RSS', href: 'pathname:///blog/rss.xml'},
+              {label: 'llms.txt', href: 'pathname:///llms.txt'},
+            ],
+          },
         ],
         copyright: 'ant is open source under the MIT License.',
       },

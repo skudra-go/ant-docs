@@ -1,5 +1,6 @@
 ---
-title: Several databases
+title: "Use several databases in one Go program"
+sidebar_label: "Several databases"
 description: "Use several databases from one Go program with ant: one typed context per database, and routing each request to the database that holds its tenant."
 ---
 
@@ -106,7 +107,7 @@ func (r *Router) Close() error {
 }
 ```
 
-Apply migrations to each with `migrate.Up`, which is safe to call from several processes at once. Migrations run on all five databases, so the billing context's MySQL schema can come from `migrate diff` like the main one's.
+Apply migrations to each with `migrate.Up`, which is safe to call from several processes at once. Migrations run on all five databases, so the billing context's MySQL schema can come from `migrate diff` like the main one's. Two contexts that migrate one database need [a `HistoryTable` each](/migrations/teams#two-programs-one-database).
 
 :::warning[No cross-database transactions]
 

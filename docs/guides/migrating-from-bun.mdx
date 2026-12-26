@@ -124,8 +124,8 @@ users, err := db.Users.
 	OrderBy(&Users.Name).
 	Limit(10).
 	All(ctx)
-// SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name" LIMIT 10
-// SELECT ... FROM "posts" WHERE "posts"."published" = $1 AND "posts"."user_id" IN (...)
+// SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name" LIMIT $2
+// SELECT ... FROM "posts" WHERE "posts"."published" = $1 AND "posts"."user_id" = ANY($2)
 ```
 
 </TabItem>
@@ -210,7 +210,7 @@ After that, `migrate diff` writes each schema change as a SQL file you review be
 
 ## What doesn't map one-to-one
 
-- Query hooks: Bun's `bun.QueryHook` sees every statement. ant has model [hooks and observers](/lifecycle/hooks-and-observers). There is no hook that sees or rewrites every statement.
+- Query hooks: Bun's `bun.QueryHook` sees every statement. ant's counterpart is an [interceptor](/tooling/interceptors), not a model [hook](/lifecycle/hooks-and-observers).
 - `bun.NullTime` and `sql.NullString`: use a pointer, or `sql.Null[T]`.
 - Fixtures: Bun's `dbfixture` loads YAML. Insert rows in test setup, or see [testing](/testing).
 - `bun.Ident` and `bun.Safe`: ant quotes identifiers itself from the field pointers, and `ant.SQLCond` takes values only through `?`.

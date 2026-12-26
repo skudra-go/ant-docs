@@ -153,7 +153,7 @@ func rename(ctx context.Context, db *AppDB, id int64) error {
 
 	loaded.Age = 0
 
-	// UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "id" = $3
+	// UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "users"."id" = $3
 	if err := session.SaveChanges(ctx); err != nil {
 		return err
 	}
@@ -161,7 +161,7 @@ func rename(ctx context.Context, db *AppDB, id int64) error {
 	_, err = db.Users.
 		Where(ant.Eq(&Users.ID, id)).
 		Update(ctx, ant.Set(&Users.Name, "Ada"))
-	// UPDATE "users" SET "name" = $1 WHERE "users"."id" = $2
+	// UPDATE "users" SET "name" = $1, "updated_at" = $2 WHERE "users"."id" = $3
 
 	return err
 }
