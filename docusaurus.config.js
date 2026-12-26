@@ -94,10 +94,11 @@ const config = {
         // Lists of posts by tag, author or date, and the search results page, add
         // nothing a search engine needs, and carry a noindex tag
         // (src/components/noIndex.js).
-        // lastmod is the date of each page's last commit. Google ignores changefreq
+        // lastmod is the time of each page's last commit. A date alone would hide a
+        // second change on one day from tools/indexnow.mjs. Google ignores changefreq
         // and priority, so they are left out.
         sitemap: {
-          lastmod: 'date',
+          lastmod: 'datetime',
           changefreq: null,
           priority: null,
           ignorePatterns: [
