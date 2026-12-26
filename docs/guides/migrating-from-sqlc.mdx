@@ -237,7 +237,7 @@ You can keep goose or golang-migrate and sqlc's schema path as they are, and use
 
 sqlc does some things better, and ant doesn't do a few of them at all.
 
-- Every query is checked against the schema when you generate: columns, types, joins, aggregates and CTEs in any SQL you write. ant checks field pointers at compile time and column types by Go type, and it doesn't parse your raw SQL, so a wrong column in an `ant.Raw` string fails at run time. [`antvet`](/tooling/antvet) can check some raw `SELECT`s.
+- Every query is checked against the schema when you generate: columns, types, joins, aggregates and CTEs in any SQL you write. ant checks field pointers at compile time and column types by Go type, and it doesn't parse your raw SQL, so a wrong column in an `ant.Raw` string fails at run time.
 - Full SQL power. A query that uses database features, such as `LATERAL` joins, recursive CTEs or a function with its own syntax, is SQL in sqlc and `ant.Raw` or `ant.FromRaw` in ant, with less checking.
 - No run-time reflection. Generated code scans with plain `Scan` calls and you can read it. ant reads struct fields with reflection and caches the plan.
 - Your SQL is the code review. A project that is mostly hand-tuned SQL fits sqlc better, and using both is fine: sqlc for those queries, ant for the rest. See [ant vs GORM, ent, Bun and sqlc](/guides/ant-vs-gorm-ent-sqlc).

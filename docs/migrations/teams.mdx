@@ -1,6 +1,6 @@
 ---
-title: "Migrations in a team"
-sidebar_label: Working in a team
+title: "Migrations in a team: conflicts, folders, squashing"
+sidebar_label: "Working in a team"
 description: "Go migrations in a team: when two branches add a migration, a snapshot that doesn't match the files, two programs on one database, timestamps and squashing."
 ---
 
@@ -27,7 +27,7 @@ Rename the file no database has applied, then run `check`.
 The snapshot records which migration it was written for. When a merge keeps one side's snapshot and the other side's files, `check` fails:
 
 ```text
-Error: ant: snapshot does not match the migration files: it was written for 0018_enable_citext, and the newest file is 0017_drop_ip. After a merge, renumber if needed, then run snapshot
+Error: ant: snapshot does not match the migration files: it was written for 0017_drop_ip, and the newest file is 0018_enable_citext. If a file was added by hand, start it with diff --empty <name>; if a merge added it, renumber if needed, then run snapshot
 ```
 
 `snapshot` records the merged models with no new migration. If the merged models need one, `diff` writes it afterwards. `diff` refuses to run until then, since it would measure from the wrong place.
@@ -52,20 +52,19 @@ Error: ant: applied migration was changed: 0002_add_ay was applied as 0002_add_b
 
 `repair` refuses it too, since accepting the file would record `0002_add_ay` as applied on a database that never ran it. Number the file no database has run after every one that has.
 
+A [Go migration](/migrations/hand-written#data-in-go) has no contents to compare, so renaming one that ran is refused in the same way, even when its code is unchanged.
+
 ## Two programs, one database {#two-programs-one-database}
 
 A second service with its own models and migrations can use the same database, but it needs a history table of its own. By default both write to `ant_migrations`, and each takes the other's migrations for its own files, edited or gone:
 
 ```text
-Error: ant: applied migration was changed: 0001_create_audit was applied as 0001_create_users, a different migration
-Error: ant: applied migration is missing: 0002_add_email
+Error: ant: applied migration was changed: 0001_create_audit was applied as 0001_create_users
+ant: applied migration is missing: 0002_add_email
+ant: none of the migrations that ran on this database is one of these files, and none of the tables these files create is here. If another program migrates this database, give each program a Config.HistoryTable of its own. If none does and there is no data to keep, run reset
 ```
 
-:::danger[Don't run `repair` here]
-
-It removes the other program's history. If both programs named their first file the same, such as `0001_init`, it records yours as applied and never creates your tables.
-
-:::
+`repair` refuses with the same error. Before v0.12.0 it removed the other program's history, so don't run it there with an older version.
 
 Name the history table in the second program, and list what belongs to the first in `Ignore`, so `drift` doesn't ask to drop it:
 
@@ -94,6 +93,29 @@ func main() {
 Give the first program an `Ignore` for the second's tables too. If the service also calls `migrate.Up` when it starts, pass it the same `Config`.
 
 `reset` empties the whole schema, so it drops both programs' tables.
+
+## Folders for a long history {#folders}
+
+`migrations/versions` can have folders inside it, by year, release or module:
+
+```text
+versions/
+  0001_users.up.sql
+  0002_shop/
+    0009_orders.up.sql
+    0010_items.up.sql
+  0003_last.up.sql
+```
+
+These run as 0001, 0009, 0010, 0003. ant reads the entries of a folder in order, runs a file, and goes into a folder and does the same there. Entries are ordered by the number they start with, and a folder with no number comes after those, by name.
+
+- A version is used once across all folders, because the history records a migration by its version alone.
+- `diff` writes next to the last migration to run. Move the file before it runs anywhere, or return a folder from `Config.Name`, to start a new one.
+- `up --to`, `baseline`, `script --from` and `squash` count along this order. A new file that comes before one that has run, as in an earlier folder, is refused as out of order, even with the highest version.
+- A Go migration runs after every file with a lower version.
+- Folders that start with `_` or `.` are left out, as `go:embed` leaves them out. Keep other SQL in one of those: before v0.12.0 ant ignored every folder.
+
+With `go:embed`, name the folder and not a pattern such as `versions/*.sql`, which leaves folders out.
 
 ## Avoid collisions with timestamps
 
@@ -133,6 +155,8 @@ The new file starts with `-- ant:replaces 0002`. A database that already has tho
 :::warning[What a squash loses]
 
 A squash writes from the models, so hand-written extensions, triggers, and data are gone from the file. `--keep` joins the old files instead.
+
+[Go migrations](/migrations/hand-written#data-in-go) can't be squashed, with or without `--keep`. `squash` names the ones it leaves out, and new databases no longer run them, so move what they did into the baseline or into a new Go migration.
 
 :::
 

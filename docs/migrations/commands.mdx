@@ -17,7 +17,7 @@ Run each with `go run ./cmd/migrate <command>`. They work on every database; the
 | `check` | Fail if models, snapshot, and files are out of step. Run it in [CI](/migrations/overview#check-in-ci) |
 | `snapshot` | Accept the models as they are, with no migration |
 | `adopt <dump.sql>` | Make a schema dump the first migration. It leaves out the dump's `DROP TABLE`, `DROP VIEW` and `DROP DATABASE` statements and its owners and grants, and prints how many: [adopting](/migrations/adopting#start-the-history) |
-| `squash [name]` | Replace all migrations with one baseline, `--keep` to join them |
+| `squash [name]` | Replace all migrations with one baseline, `--keep` to join them. It names the Go migrations it leaves out |
 | `schema-dump` | Print the whole schema as SQL, `--snapshot` to use the snapshot |
 | `inspect [table]` | List the tables and columns the models describe |
 | `script` | Print all migrations as one idempotent file, `--plain` for other tools, `--from <version>` to leave out the versions before it as applied. It stops before a Go migration, which only `up` can run. The guarded form is for PostgreSQL and SQL Server |

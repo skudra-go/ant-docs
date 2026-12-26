@@ -1,5 +1,6 @@
 ---
-title: Multi-tenancy
+title: "Multi-tenancy in Go with one database"
+sidebar_label: "Multi-tenancy"
 description: "Multi-tenancy in Go with one database: a tenant filter on every model that no query can forget, what it doesn't cover, and row-level security behind it."
 ---
 
@@ -146,7 +147,7 @@ The [ledger example](https://github.com/skudra-go/ant-examples/tree/main/example
 ## What a filter does not cover
 
 - `ant.Raw` runs your SQL as written, so a raw query has to name the tenant itself.
-- Inserts aren't filtered. `InsertMany` and `PrepareBulk` run no hooks, so `BeforeInsert` doesn't set the tenant there: set `TenantID` on each row yourself, from the context. `InsertFrom` copies what its query selects, so select the tenant column too.
+- Inserts aren't filtered. `InsertMany` and `PrepareBulk` don't run `BeforeInsert`, so it doesn't set the tenant there: set `TenantID` on each row yourself, from the context. `InsertFrom` copies what its query selects, so select the tenant column too.
 - A save through a context with no tenant fails, as a query would. A job that writes across tenants uses a bulk `Update` or `Delete` with `IgnoreFilters`.
 - `q.IgnoreFilters()` turns filters off, for admin tools. Search for it in reviews. `AllRows()` does not: it only lets a `Delete` or `Update` with no condition run, and the tenant filter still limits it to the tenant's rows.
 - A model with no tenant column of its own can still be filtered through a relation, such as `ant.HasOne(&Lines.Invoice, ant.Eq(&Invoices.TenantID, id))`. See [filter through a relation](/lifecycle/global-filters#filter-through-a-relation).
@@ -176,3 +177,5 @@ var Members = ant.Fields[Member]()
 ## Enforce it in the database
 
 A filter is not a security boundary. PostgreSQL's row-level security enforces the same rule in the database. Set the tenant per transaction with `SET LOCAL`, inside `db.Tx`.
+
+[The global filter that only guarded reads](/blog/global-filters-guard-writes) shows what a forged ID can do when a filter covers reads alone, and [global filters](/lifecycle/global-filters) has every rule.

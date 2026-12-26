@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+
+import {changed, key} from '../tools/indexnow.mjs';
+
+const sitemap = (pages) =>
+  `<?xml version="1.0"?><urlset>${Object.entries(pages)
+    .map(([path, date]) => `<url><loc>https://skudra.net${path}</loc>${date ? `<lastmod>${date}</lastmod>` : ''}</url>`)
+    .join('')}</urlset>`;
+
+test('submits pages that are new, changed or gone, and no others', () => {
+  const before = sitemap({'/': '2026-12-01', '/a': '2026-12-01', '/old': '2026-12-01', '/undated': ''});
+  const after = sitemap({'/': '2026-12-01', '/a': '2026-12-27', '/new': '2026-12-27', '/undated': ''});
+
+  assert.deepEqual(changed(before, after), [
+    'https://skudra.net/a',
+    'https://skudra.net/new',
+    'https://skudra.net/old',
+  ]);
+});
+
+test('submits nothing when the live sitemap could not be read', () => {
+  assert.deepEqual(changed('', sitemap({'/': '2026-12-01'})), []);
+  assert.deepEqual(changed('<html>502</html>', sitemap({'/': '2026-12-01'})), []);
+});
+
+test('the site serves the key', () => {
+  assert.equal(readFileSync(new URL(`../static/${key}.txt`, import.meta.url), 'utf8'), key);
+});

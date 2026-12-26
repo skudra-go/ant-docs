@@ -1,5 +1,6 @@
 ---
-title: Subqueries, sets, and CTEs
+title: "Subqueries, UNION and recursive CTEs in Go"
+sidebar_label: "Subqueries, sets, and CTEs"
 description: "Subqueries, EXISTS, UNION, CTEs and recursive queries in Go with ant: match against another query, walk a tree, and query rows held in memory."
 ---
 
@@ -97,6 +98,19 @@ both, err := young.Intersect(old).All(ctx)   // INTERSECT
 onlyYoung, err := young.Except(old).All(ctx) // EXCEPT
 ```
 
+### Pick columns
+
+When the queries pick columns, the result has those columns, and the first query names them. The others match by position, as in SQL. The same goes for `From`, `FromCTE` and `Recursive`.
+
+```go
+names := db.Users.Column(&Users.ID).Column(&Users.Name)
+
+users, err := names.Where(ant.Lt(&Users.Age, 30)).
+	Union(names.Where(ant.Gt(&Users.Age, 60))).
+	All(ctx)
+// SELECT ... FROM (SELECT "users"."id", "users"."name" FROM ... UNION ...) AS "users"
+```
+
 ### Page each side
 
 Each side keeps its own `OrderBy`, `Limit` and `Offset`, which choose that side's rows before the sides combine. This gets the two youngest and two oldest users:
@@ -138,7 +152,9 @@ SQL Server takes `WITH` only at the start of a statement, so it can't run an `Up
 
 ## Walk a tree
 
-`Recursive` follows a model's relation to itself from the rows of the query down to the leaves. `RecursiveOne` walks up to the parents instead.
+`Recursive` follows a model's relation to itself from the rows of the query down to the leaves. `RecursiveOne` walks up to the parents instead. The relation's own [`Where` and `Morph` type](/relations/advanced#scoped-relations-and-latest-of-many) apply to every row it reaches, so a `Children` relation without archived folders leaves out an archived folder and everything under it. The rows you start from are kept as they are.
+
+A relation through a join table, or one with `Latest` or `Oldest`, returns `ant.ErrNotImplemented`. If the query [picks columns](#pick-columns), keep the key in it, and for `RecursiveOne` the foreign key too, since each step joins on them.
 
 ```go
 type Folder struct {

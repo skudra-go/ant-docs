@@ -1,5 +1,6 @@
 ---
-title: Compatibility
+title: "Go versions, breaking changes and upgrades"
+sidebar_label: "Compatibility"
 description: "Which Go and database versions ant supports, what counts as its public API, the breaking changes so far, and how to upgrade a project between releases."
 ---
 
@@ -37,7 +38,32 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.11.1. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0 and v0.11.0.
+The latest release is v0.12.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0 and v0.11.1.
+
+### v0.12.0
+
+No name changed or went away. If your program and your database server run in UTC, the first three rows change nothing for you, apart from a `date` on SQLite that was stored with a clock:
+
+| Before | Now |
+| --- | --- |
+| A local time written to a PostgreSQL `timestamp` column lost its zone, and came back hours off | It is [stored in UTC](/reference/databases#times). Rows saved with a local clock stay as they are, so [move them once](/reference/databases#stored-times) |
+| Midnight of 2 January in Riga went into a `date` column as 1 January, except on PostgreSQL | A [`date` column](/reference/databases#date-columns) stores the day the time shows, on every database. On SQLite, a date stored with a clock no longer equals its day: `UPDATE trips SET day = date(day) \|\| ' 00:00:00+00:00'` takes the clock off |
+| `Today` was the session's day on MySQL and MariaDB | It is the [UTC day](/queries/conditions#dates), as `Past` and `Future` already were |
+| `ant.Related` compared one key with another, so for a many-to-many, a `Morph` or a `Latest` relation it could return, or delete, the wrong rows | It [follows the whole relation](/relations/loading) |
+| `HasOne`, `Join` and `LeftJoin` through a `Latest` or `Oldest` relation looked at every row | They look at the [picked row](/relations/advanced#scoped-relations-and-latest-of-many) only, so they can return fewer |
+| `Length` counted bytes on MySQL and MariaDB, and left out spaces at the end on SQL Server | It [counts characters](/queries/expressions) on every database |
+| Folders inside `migrations/versions` were ignored | Their SQL files [run](/migrations/teams#folders). Move out the ones that shouldn't, or start the folder's name with `_` |
+| Two programs with one history table were told to run `repair`, which could remove the other's history | `up`, `repair` and `status --check` refuse, and ask for a [`HistoryTable` each](/migrations/teams#two-programs-one-database) |
+| A Go migration renamed after it ran counted as applied | It is refused, and the error names the old name |
+
+One thing to check on MySQL: `InsertMany` and `SaveChanges` write rows with generated keys in batches. If a `BEFORE INSERT` trigger sets the key, [give ant's user the `TRIGGER` privilege](/reference/databases#generated-keys).
+
+The rest are additions and fixes:
+
+- [`WithDevelopmentLogger`](/tooling/logging#development) prints a readable line for each statement, with the line of code that sent it.
+- [`ant.Validate`](/lifecycle/validation#check-first) runs a model's rules with no database.
+- [`WithRollbackOnCancel`](/transactions#roll-back-a-canceled-write) rolls back a write whose context ended, on MySQL and MariaDB.
+- 2,000 rows inserted on MySQL went from 4 seconds to 24 ms.
 
 ### v0.11.1
 

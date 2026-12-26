@@ -61,7 +61,13 @@ jobs:
         with:
           name: site
           path: build
+      # What the live site has now, to tell which pages this deploy changes.
+      - run: curl -sSf --max-time 30 https://skudra.net/sitemap.xml -o old-sitemap.xml || touch old-sitemap.xml
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # Search engines that take part in IndexNow learn of the changed pages at once.
+      # The site is live by now, so a failure here doesn't fail the deploy.
+      - run: node tools/indexnow.mjs old-sitemap.xml build/sitemap.xml
+        continue-on-error: true

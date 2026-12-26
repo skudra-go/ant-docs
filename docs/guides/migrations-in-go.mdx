@@ -102,13 +102,13 @@ Review it, then apply it with: up
 ALTER TABLE "users" ADD COLUMN "bio" text;
 ```
 
-`up` applies each file in a transaction and records it in `ant_migrations`. A statement that can lose data gets a `-- WARNING` comment above it, and a renamed field keeps its data. There are no down migrations: to undo a change, write a new one. Migrations run on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. [Migrations overview](/migrations/overview) starts from the first table.
+`up` applies each file in a transaction, except a change to tables on MySQL and MariaDB, which can't run in one, and records it in `ant_migrations`. A statement that can lose data gets a `-- WARNING` comment above it, and a renamed field keeps its data. There are no down migrations: to undo a change, write a new one. Migrations run on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. [Migrations overview](/migrations/overview) starts from the first table.
 
 ## ant's SQL with goose or golang-migrate
 
 You can let ant write the SQL and keep another tool for running it. `diff` and `check` never need a database, so CI can run `go run ./cmd/migrate check` to fail a pull request whose models changed without a migration. [Check in CI](/migrations/overview#check-in-ci) has the workflow.
 
-`0002_add_bio.up.sql` is golang-migrate's layout, so golang-migrate runs the files under `migrations/versions` as they are:
+`0002_add_bio.up.sql` is golang-migrate's layout, so golang-migrate runs the files under `migrations/versions` as they are, as long as you haven't sorted them into [folders](/migrations/teams#folders), which it doesn't read:
 
 ```bash
 migrate -path migrations/versions -database "$DATABASE_URL" up
@@ -157,5 +157,6 @@ A file that ant marks `-- ant:no-transaction`, such as one that builds an index 
 
 - [Migrations overview](/migrations/overview): set up `cmd/migrate` and write the first migration.
 - [Generated SQL](/migrations/generated-sql): what `diff` writes for renames, type changes and backfills, and the warnings it adds.
+- [Migrations in a team](/migrations/teams): two branches with the same number, folders for a long history, and squashing.
 - [Adopting a database](/migrations/adopting): start the history from a schema you already have.
 - [Using a Go ORM with an existing database](/guides/existing-database): the same, step by step.

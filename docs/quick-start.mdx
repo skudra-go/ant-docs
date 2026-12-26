@@ -940,7 +940,7 @@ CREATE TABLE `users` (
 -- and `posts`, an index on `posts`.`user_id`, and its foreign key
 ```
 
-**`FirstOrCreate`** found no user with that email on the first run. It inserted Alice, then each post with her new key as `user_id`. MySQL has no `RETURNING`, so ant inserts one row at a time and reads each key from the driver:
+**`FirstOrCreate`** found no user with that email on the first run. It inserted Alice, then each post with her new key as `user_id`. MySQL has no `RETURNING`, so ant inserts a few rows one at a time and reads each key from the driver. [Five or more](/reference/databases#generated-keys) share a statement:
 
 ```sql
 SELECT ... FROM `users` WHERE `users`.`email` = ? LIMIT ?

@@ -220,7 +220,7 @@ _, ok := err.(*ant.ValidationError) // false, even for one failure
 
 A type assertion never matches, so use `errors.AsType`. Bulk writes check the rules too. `Update` checks each value given to `ant.Set` and `UpdateMany` and `InsertMany` check each entity, all before the first statement, so a refused write sends nothing. The error says which entity failed: `entity 2 of 2: ant: User.Age: must be from 0 to 150`. `ant.WithoutValidation(ctx)` skips the checks, for a backfill.
 
-An integer that does not fit its column, such as 100000 for a `smallint`, fails the same way, as a `*ant.ValidationError` before the statement is sent, and `KindOf` says `KindInvalid`. To answer an API client with every field, walk the joined error: see [return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client).
+An integer that does not fit its column, such as 100000 for a `smallint`, fails the same way, as a `*ant.ValidationError` before the statement is sent, and `KindOf` says `KindInvalid`. To run the same rules with no database, before a transaction or a call to another service, use [`ant.Validate`](/lifecycle/validation). To answer an API client with every field, walk the joined error: see [return validation errors to an API client](/lifecycle/validation#return-validation-errors-to-an-api-client).
 
 ## Answer a request by the error's kind
 

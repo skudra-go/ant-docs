@@ -1,6 +1,6 @@
 ---
-title: "Raw SQL queries"
-sidebar_label: Raw SQL
+title: "Raw SQL in Go, scanned into structs"
+sidebar_label: "Raw SQL"
 description: "Run your own SQL from Go with ant.Raw and scan it into models, any struct or one value, with arguments, string escapes, SQL files, and what is not checked."
 ---
 
@@ -91,13 +91,13 @@ On MySQL and MariaDB this assumes the default `sql_mode`. Under `NO_BACKSLASH_ES
 
 ### Times
 
-On SQLite and SQL Server, where a time column keeps no time zone, ant binds every time in UTC, including raw query arguments: a `time.Time`, a `*time.Time`, `sql.NullTime`, an `sql.Null` of a time, and each element of a slice that fills an `IN` list. A time in another zone stores and compares as the same instant.
+ant binds every time in UTC, including raw query arguments: a `time.Time`, a `*time.Time`, `sql.NullTime`, an `sql.Null` of a time, and each element of a slice that fills an `IN` list. A time in another zone stores and compares as the same instant. For a `date` column, pass a time in UTC or text such as `2026-01-02`, since a local midnight is [the day before](/reference/databases#date-columns) in UTC.
 
 ```go
 since := time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("EET", 2*3600))
 
 recent, err := ant.Raw[User](db, `SELECT * FROM users WHERE created_at > ?`, since).All(ctx)
-// on SQLite and SQL Server, bound as 2026-11-01 07:00:00 UTC
+// bound as 2026-11-01 07:00:00 UTC
 ```
 
 A custom `driver.Valuer` is passed as is, so have it return UTC. See [databases](/reference/databases).

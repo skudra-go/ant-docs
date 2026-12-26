@@ -1,5 +1,6 @@
 ---
-title: Validation
+title: "Validate structs before they are saved"
+sidebar_label: "Validation"
 description: "Validate Go structs before ant inserts or updates them: rules on fields and across fields, reading the error, and returning a 422 that names each field."
 ---
 
@@ -109,6 +110,21 @@ func (s *Signup) Validate(ctx context.Context) error {
 }
 // spot-end
 ```
+
+## Check before you write {#check-first}
+
+`ant.Validate` runs the field rules with no database, so a handler can refuse a bad request before it calls another service or opens a transaction:
+
+```go
+signup := &Signup{Email: "not-an-email", Age: 30}
+
+// spot-next-line
+if err := ant.Validate(signup); err != nil {
+	return err // the same error Insert would give
+}
+```
+
+It doesn't call the model's own `Validate` method, which takes a context and which you can call yourself. A write still runs every rule.
 
 ## Read the error
 

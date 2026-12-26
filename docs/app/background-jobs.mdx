@@ -1,7 +1,7 @@
 ---
-title: Background jobs
+title: "Background jobs with SKIP LOCKED in Go"
+sidebar_label: "Background jobs"
 description: Run work outside a request in a Go service with ant, with its own session, a deadline, retries, keyset batches and SKIP LOCKED to claim rows.
-sidebar_label: Background jobs
 ---
 
 A nightly cleanup, a queue worker and a mail sender all run outside a request. They have no request context and no request session, and they can run for minutes. This page covers what changes: where the session comes from, how a long job avoids one huge transaction, and how several workers share a table.

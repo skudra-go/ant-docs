@@ -181,6 +181,26 @@ So load inside the transaction what it changes: a rollback then leaves nothing o
 
 `ant.WithoutAutoTx()` stops `SaveChanges` and `Insert` from opening transactions of their own, so a failure partway leaves earlier statements in place. Those rows count as saved, so calling `SaveChanges` again writes only the rest. Use it only to control transactions yourself.
 
+## Roll back a canceled write {#roll-back-a-canceled-write}
+
+On MySQL and MariaDB the server finishes a statement after its context ended. A write can then be stored although your code got `context.DeadlineExceeded`, and a retry writes it twice. `db.Tx` avoids that for one write, and `ant.WithRollbackOnCancel` for all of them:
+
+```go
+// spot-next-line
+db, err := ant.Open[AppDB](ctx, mysql.Dialect, dsn, ant.WithRollbackOnCancel())
+
+n, err := db.Users.Where(ant.Eq(&Users.ID, id)).Update(ctx, ant.Inc(&Users.Age, 1))
+// BEGIN
+// UPDATE `users` SET ... WHERE `users`.`id` = ?
+// COMMIT
+```
+
+It costs two more round trips per write, so it is off unless you ask. It changes nothing on the other databases, which stop the statement themselves, nor inside a transaction, with a context that can't end, or with `ant.WithoutAutoTx`.
+
+- The context can't interrupt `BEGIN` or `COMMIT`. Set `readTimeout` and `writeTimeout` in the DSN to limit how long they wait. Once `COMMIT` is sent, the write may be stored.
+- `ant.Raw` and `Truncate` are left as they are. `Prune` commits each batch of 1,000 rows, so earlier batches stay deleted.
+- With `ant.UseConn`, don't begin a transaction in raw SQL: ant's own `BEGIN` would commit it. Pass a `*sql.Tx` to `ant.UseTx` instead.
+
 ## Nest transactions
 
 A `Tx` inside a `Tx` becomes a savepoint, so only the inner part rolls back. That also recovers from a failed statement, after which PostgreSQL fails every later statement in the transaction until a rollback.

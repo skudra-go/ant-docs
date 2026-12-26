@@ -1,5 +1,6 @@
 ---
-title: Databases
+title: "PostgreSQL, MySQL, MariaDB, SQLite and SQL Server support"
+sidebar_label: "Databases"
 description: "What ant does from Go on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server, where the five differ, which driver to import, and how ant handles each gap."
 ---
 
@@ -98,7 +99,11 @@ An empty value, such as `_txlock=`, makes no choice, and is refused as if it wer
 
 ## Generated keys
 
-MySQL has no `RETURNING`, so a key comes from `LastInsertId`, and other database-filled columns are read back with a second query. Rows with generated keys go in one at a time there, in both `SaveChanges` and `InsertMany`. That query finds the row by its key, so a model with no key keeps the zero values it was given in its database-filled columns there, and a key the database fills other than through `AUTO_INCREMENT`, such as a `Default` on the key, is refused with `ant.ErrUnsupported`.
+MySQL has no `RETURNING`, so a key comes from `LastInsertId`, and other database-filled columns are read back with a second query. That query finds the row by its key, so a model with no key keeps the zero values it was given in its database-filled columns there, and a key the database fills other than through `AUTO_INCREMENT`, such as a `Default` on the key, is refused with `ant.ErrUnsupported`.
+
+`InsertMany`, and `SaveChanges` with several new rows of a model, still write rows in batches on MySQL. InnoDB gives the rows of one `INSERT` consecutive keys and reports the first, so ant works out the rest. It asks the server once per call whether that holds for the table, and only from five rows up. Rows go in one at a time where another key is possible: a table with a `BEFORE INSERT` trigger, a table that isn't InnoDB's, a view and a temporary table.
+
+MySQL shows a trigger only to a user with the `TRIGGER` privilege on the table. If one of yours sets the key, give ant's user that privilege or pass `ant.BatchSize(1)`, or the structs get wrong keys.
 
 After an update, the columns a model marks `readonly`, generated ones and those a trigger keeps, are read back by key in the same transaction on every database. A `SELECT` is used rather than `RETURNING`, since SQLite's `RETURNING` leaves out what triggers change and SQL Server refuses `OUTPUT` on a table with a trigger.
 
@@ -108,7 +113,7 @@ SQL Server reads a key back with `OUTPUT`, which it refuses on a table with trig
 
 `ON DUPLICATE KEY UPDATE` has no target. Any unique key triggers it, not only the columns you name. If a different key is the one that collides, `Upsert` can't find the row by your columns and reports that it wrote nothing. Name the only unique key that can collide.
 
-It takes no condition either. An `Upsert` of a copy that carries a version still checks it: each assignment keeps the stored value unless the version matches. A stale copy changes nothing and returns `ErrConcurrency`. This reads the affected-row count, so leave the driver's `clientFoundRows` off, as it is by default.
+It takes no condition either. An `Upsert` of a copy that carries a version still checks it: each assignment keeps the stored value unless the version matches. A stale copy changes nothing and returns `ErrConcurrency`. The model's global filters are checked the same way. When the update writes two or more of the columns those checks read, or a filter holds raw SQL or a subquery, the statement keeps the answer in the user variable `@ant_guard`. A proxy may then keep the session on one connection, and one that refuses user variables refuses the upsert. This reads the affected-row count, so leave the driver's `clientFoundRows` off, as it is by default.
 
 That count is the driver's, not the number of rows you gave. `UpdateMany` and a bulk `Update` return the rows they changed, not the rows they matched, so a write that leaves every value as it was counts zero and `if n == 0 { not found }` is wrong there. `InsertMany` with `WithConflict` counts an updated row twice and an inserted one once: two rows updated and one inserted return 5. `SaveChanges` is not affected, since it asks whether the row is still there.
 
@@ -155,7 +160,7 @@ A lock timeout (PostgreSQL's `lock_timeout`, MySQL's and MariaDB's lock wait tim
 When a context is canceled or its deadline passes, ant returns the error at once on every database. PostgreSQL, SQL Server and SQLite stop the statement too. The MySQL driver only closes the connection, and the server finishes what it was doing:
 
 - A slow query keeps running. `max_execution_time=1000` in the DSN makes MySQL stop a `SELECT` after a second, and `max_statement_time=1` makes MariaDB stop any statement.
-- A write that is one statement outside a transaction can still change the row after ant returned the error. That is an `Update` or `Delete` with a condition, and also a `SaveChanges` that has one statement to run. In [`db.Tx`](/transactions) it is rolled back.
+- A write that is one statement outside a transaction can still change the row after ant returned the error. That is an `Update` or `Delete` with a condition, and also a `SaveChanges` that has one statement to run. In [`db.Tx`](/transactions) it is rolled back, and [`ant.WithRollbackOnCancel`](/transactions#roll-back-a-canceled-write) does the same for every such write.
 
 ```go
 // spot-start
@@ -171,7 +176,7 @@ err := db.Tx(ctx, func(tx *AppDB) error {
 
 ## Row locks
 
-`ForUpdate` and `ForShare` lock the rows a query returns. `Count`, `Exists`, the aggregates and the total of `Page` read no rows to lock, and PostgreSQL refuses a lock on them, so they run without it on every database. With `IncludeJoined` the lock is on the query's own table, `FOR UPDATE OF`, since PostgreSQL refuses to lock the nullable side of a left join. MariaDB has no `OF`, and locks the related rows as well. MariaDB takes `ForUpdate` with `NoWait` and `SkipLocked`, from 10.6, but refuses `ForShare` with `ErrUnsupported`. `NoWait` on a locked row is the same `55P03` on every database that has it (MySQL error 3572, MariaDB 1205), so a job queue tells a busy row from a real failure by `ant.SQLState`.
+`ForUpdate` and `ForShare` lock the rows a query returns. `Count`, `Exists`, the aggregates and the total of `Page` read no rows to lock, and PostgreSQL refuses a lock on them, so they run without it on every database. With `IncludeJoined` the lock is on the query's own table, `FOR UPDATE OF`, since PostgreSQL refuses to lock the nullable side of a left join. MariaDB has no `OF`, and locks the related rows as well. MariaDB takes `SkipLocked` from 10.6, and its `ForShare` is written as `LOCK IN SHARE MODE`. `NoWait` on a locked row is the same `55P03` on every database that has it (MySQL error 3572, MariaDB 1205), so a job queue tells a busy row from a real failure by `ant.SQLState`.
 
 SQLite has no row locks. A writable transaction on a database opened with `_txlock=immediate` or `_txlock=exclusive` begins with `BEGIN IMMEDIATE` or `BEGIN EXCLUSIVE`, which takes the database's write lock at once, so no other connection can change the rows until it ends. In such a transaction ant accepts `ForUpdate` and `ForShare` and leaves them out of the SQL, so the [transfer that locks both accounts](/transactions#lock-rows-and-move-money) runs on SQLite as it does on PostgreSQL:
 
@@ -289,28 +294,81 @@ ant doesn't work around these limits of `database/sql` and drivers.
 - A `net.IP`, `*net.IP` or `sql.Null[net.IP]` reads bytes as they are, and the text of an `inet` as an address. One with a netmask, such as `10.0.0.1/24`, is an error: read it into a `netip.Prefix`.
 - A named byte slice, such as `json.RawMessage`, a pointer to one or an `sql.Null` of one, reads text as its bytes and `NULL` as nil, as a `[]byte` does.
 - A `float64`, `*float64` or `sql.Null[float64]` reads an interval as its nanoseconds, so `Avg`, `AvgOf` and `AvgRelated` of a `time.Duration` give nanoseconds from an `interval` column as from an integer one.
+- A `netip.Addr` or `netip.Prefix` is written as its text and read back from it on MySQL, MariaDB, SQLite and SQL Server, where no driver converts it. The zero value is `NULL` on all five.
 - A map with string keys reads JSON with `json.Number` for the numbers in its interfaces, as `ant.JSON` does.
 
 On PostgreSQL these types also get PostgreSQL's own column: see [models to tables](/migrations/models-to-tables#column-types).
 
 ## Times
 
-SQLite stores times as text, and SQL Server's `DATETIME2` has no zone, so ant binds UTC on both to keep one clock. MySQL's driver does the same.
+ant binds every time in UTC on every database, since most of their columns keep no zone. On PostgreSQL a `timestamptz` holds the same instant either way, and a `timestamp` holds the UTC clock.
 
 The conversion applies to:
 
 - `time.Time`, `*time.Time`, `sql.NullTime`, an `sql.Null` of a time, and a pointer to one
 - an interface that holds one
 - types built on them, such as `ant.DeletedAt`
-- arguments of raw queries, each element of an `IN` list included
+- arguments of raw queries, each element of an `IN` list and of a PostgreSQL array included
 
 A `driver.Valuer` of your own is passed as it is, so have it return a time in UTC.
 
 A time read back is held in UTC on every database, in each of those shapes, though pgx decodes `TIMESTAMPTZ` in the process's zone, so a time compares equal before and after a round trip and renders the same in JSON.
 
-`ant.Past` and `ant.Future` compare with the server's own clock, so run the server in UTC. On SQLite and MySQL, `CURRENT_TIMESTAMP` has whole seconds, and on SQLite `Past` and `Future` use a clock with milliseconds.
+{/*
+```go
+type TripDB struct {
+	ant.Context
+	Users ant.Table[User]
+	Posts ant.Table[Post]
+	Trips ant.Table[Trip]
+}
+```
+*/}
+
+### Dates {#date-columns}
+
+A column the model declares `date` stores the day the time shows in its own zone, on every database. Midnight of 2 January in Riga is stored as 2 January, though it is still 1 January in UTC. A condition or a key with any time of that day finds the row:
+
+```go
+type Trip struct {
+	ID  int64
+	Day time.Time
+}
+
+func (Trip) Configure(b *ant.ModelBuilder[Trip]) {
+	// spot-next-line
+	b.Column(&Trips.Day).Type("date")
+}
+
+var Trips = ant.Fields[Trip]()
+
+riga := time.FixedZone("EET", 2*3600)
+
+err := db.Trips.Insert(ctx, &Trip{Day: time.Date(2026, 1, 2, 0, 0, 0, 0, riga)})
+
+trips, err := db.Trips.Where(ant.Eq(&Trips.Day, time.Date(2026, 1, 2, 12, 0, 0, 0, riga))).All(ctx)
+// finds it
+```
+
+ant doesn't know which column an argument of raw SQL is for, so give a `date` there a time in UTC, or text such as `2026-01-02`.
+
+### The database's clock {#clock}
+
+`ant.Past`, `ant.Future` and `ant.Today` compare with the database's clock, in UTC. `Today` on a PostgreSQL `timestamptz` column is the day in the session's time zone. A PostgreSQL `timestamp` column has to be declared in the model, with `.Type("timestamp")`, or it is compared on the session's clock.
+
+The times ant writes are in UTC already. A time the server makes, with `DEFAULT CURRENT_TIMESTAMP` for example, is on the session's clock, so on MySQL and MariaDB put `time_zone=%27%2B00%3A00%27` in the DSN when a column has one. `loc` doesn't set that.
+
+On SQLite and MySQL, `CURRENT_TIMESTAMP` has whole seconds, and on SQLite `Past` and `Future` use a clock with milliseconds.
+
+### How times are stored {#stored-times}
 
 SQLite stores a time as text: ant writes it as `2006-01-02 15:04:05.999999999+00:00`, which `date()`, `julianday()` and `strftime()` read.
+
+Before v0.12.0 a local time written to a PostgreSQL `timestamp` column lost its zone. Rows saved that way stay as they are, so move them to UTC once, with the zone your program ran in:
+
+```sql
+UPDATE bookings SET starts_at = starts_at AT TIME ZONE 'Europe/Riga' AT TIME ZONE 'UTC';
+```
 
 On MySQL and MariaDB a `time.Time` column is `datetime(6)`. A default of `CURRENT_TIMESTAMP`, a bare `NOW` or a `timestamp(n)` column is written with the same precision, as `DEFAULT CURRENT_TIMESTAMP(6)`, so the default and the column agree. A precision you write in the default stays as written.
 
@@ -395,7 +453,7 @@ A `uuid.UUID` is sent as its text, so outside PostgreSQL its column must take te
 
 **MySQL and MariaDB** commit around every statement that changes a table, so no transaction can hold a migration that has one. `diff` writes such a file with `-- ant:no-transaction` and a comment that says so. If it fails partway, the statements before the failing one stay applied, and `up` records the file as failed and names the statement. Finish the file by hand and run `migrate baseline <version>`, or undo what ran and run `migrate repair`, so `up` runs it again. A file that only changes rows keeps its transaction. Replacing a numbered primary key works there: the column loses `AUTO_INCREMENT` before its key goes and gets it back after. `drift` makes temporary tables to see how the server spells the models' expressions, so its user needs the `CREATE TEMPORARY TABLES` privilege. Without it `drift` compares the model's own spelling and can report a difference that is only spelling.
 
-**SQLite** changes a column's type, nullability, default, key or checks by rebuilding the table, the way [SQLite's documentation](https://www.sqlite.org/lang_altertable.html#otheralter) describes: a new table, the rows copied, the old one dropped and the new one renamed. The file says so in a comment, and runs with foreign keys off, checking every row before it commits. SQLite cannot rename a constraint, so `drift` compares constraints by what they say.
+**SQLite** changes a column's type, nullability, default, key or checks by rebuilding the table, the way [SQLite's documentation](https://www.sqlite.org/lang_altertable.html#otheralter) describes: a new table, the rows copied, the old one dropped and the new one renamed. The file says so in a comment, and runs with foreign keys off, checking every row before it commits. SQLite cannot rename a constraint, so `drift` compares constraints by what they say. SQLite keeps a value that doesn't convert to a column's new type as it was, and reading it fails from then on, so a file that changes a type stops at such a value, rolls back and names the column. Correct the rows, or change how the `INSERT` in the file converts them.
 
 **SQL Server** finds a default by its column, so a default made by hand, with a name SQL Server gave it, is dropped too. Changing a column's type drops the indexes, keys and checks on it, and makes them again after. A column cannot gain or lose `IDENTITY`. A unique constraint allows one `NULL`, where the other databases allow many. A migration file with `GO` lines runs: `up` sends a file one statement at a time, and an error names the right line after a `GO`.
 

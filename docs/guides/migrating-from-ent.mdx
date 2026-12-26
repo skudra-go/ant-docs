@@ -121,13 +121,13 @@ users, err := db.Users.
 	OrderBy(&Users.Name).
 	All(ctx)
 // SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name"
-// SELECT ... FROM "posts" WHERE "posts"."published" = $1 AND "posts"."user_id" IN (...)
+// SELECT ... FROM "posts" WHERE "posts"."published" = $1 AND "posts"."user_id" = ANY($2)
 ```
 
 </TabItem>
 </Tabs>
 
-Both load the posts in a second query. ant takes a field pointer where ent takes a generated function,. For SQL that ant has no function for, [`ant.SQLCond`](/queries/expressions#a-sql-fragment) takes a fragment and [`ant.Raw`](/queries/raw-sql) runs a statement.
+Both load the posts in a second query. ant takes a field pointer where ent takes a generated function. For SQL that ant has no function for, [`ant.SQLCond`](/queries/expressions#a-sql-fragment) takes a fragment and [`ant.Raw`](/queries/raw-sql) runs a statement.
 
 ## Writes
 
@@ -221,9 +221,9 @@ Stop calling `Schema.Create` once ant owns the schema, and move your Atlas histo
 ent does some things better, and a few of them ant doesn't do at all.
 
 - Compile-time checking. Everything in ent is checked by the compiler, with no model mistakes left for run time. ant checks field pointers at compile time too, but a wrong model, such as a field of another struct, passes the compiler. [`antvet`](/tooling/antvet) finds those.
-- Graph traversal. `client.User.QueryPosts(u).QueryComments()` and predicates like `user.HasPosts()` have no ant version. Write a [join](/queries/joins) or a [subquery](/queries/subqueries-and-sets), or load with `Include`.
+- Graph traversal. A predicate like `user.HasPosts()` is [`ant.Has`](/relations/filtering), but `client.User.QueryPosts(u).QueryComments()` has no ant version. Write a [join](/queries/joins) or a [subquery](/queries/subqueries-and-sets), or load with `Include`.
 - Privacy policies. ant has global filters and hooks, but no rule layer that decides per query and per mutation.
-- Hooks and interceptors. ant's [hooks](/lifecycle/hooks-and-observers) are methods on the model and take a `context.Context`. They can refuse a write but can't write rows of their own.
+- Hooks and interceptors. ant's [hooks](/lifecycle/hooks-and-observers) are methods on the model and take a `context.Context`. That context is bound to the write's transaction, so [a row a hook writes](/lifecycle/hooks-and-observers#write-from-a-hook) commits or rolls back with it.
 - GraphQL and OpenAPI. ent's `entgql` and `entoas` extensions have no counterpart. ant is the data layer only.
 - `entviz`, and ent's code generation ecosystem in general, which is larger and older than ant's tools.
 - Go version. ant needs Go 1.27 or later, for generic methods.

@@ -1,5 +1,6 @@
 ---
-title: Loading relations
+title: "Eager loading: load relations without N+1 queries"
+sidebar_label: "Loading relations"
 description: "Eager loading in Go with Include: tell not loaded from empty, filter and order what loads, several levels, load later, count related rows, encode as JSON."
 ---
 
@@ -246,7 +247,7 @@ err = db.Users.LoadMissing(ctx, &Users.Posts, ant.Pointers(rows)...)
 
 ## Query one entity's related rows
 
-`ant.Related` starts a query from one entity's relation, which you can refine, count, or delete. `ant.RelatedOne` does the same for a `*T` relation. Neither fills the entity's field.
+`ant.Related` starts a query from one entity's relation, which you can refine, count, or delete. `ant.RelatedOne` does the same for a `*T` relation. Neither fills the entity's field. Both reach the rows `Include` would load: through the join table of a many-to-many or the model in between, with the relation's own `Where` and `Morph` type, and only the row that `Latest` or `Oldest` picks.
 
 ```go
 // spot-start
@@ -260,6 +261,8 @@ author, err := ant.RelatedOne(db, post, &Posts.User).Single(ctx)
 // SELECT ... FROM "posts" WHERE "posts"."user_id" = $1 AND "posts"."published" = $2 ORDER BY "posts"."title"
 // SELECT ... FROM "users" WHERE "users"."id" = $1 LIMIT $2
 ```
+
+So `ant.Related(db, post, &Posts.Tags).Delete(ctx)` deletes the post's tags themselves. To take a tag off a post and keep the tag, use [`Unlink`](/relations/many-to-many).
 
 ## Counts and sums
 

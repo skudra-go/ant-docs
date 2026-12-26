@@ -1,6 +1,6 @@
 ---
-title: "Bulk inserts, updates and COPY"
-sidebar_label: Bulk writes
+title: "Bulk insert and update in Go, and COPY"
+sidebar_label: "Bulk writes"
 description: "Bulk writes in Go with ant: InsertMany and UpdateMany with validation, copying rows inside the database, truncating a table, PostgreSQL COPY and batches."
 ---
 
@@ -16,7 +16,7 @@ n, err := db.Users.InsertMany(ctx, users, ant.BatchSize(500))
 // INSERT INTO "users" (...) VALUES ($1, ...), ($7, ...), ... RETURNING "id"
 ```
 
-A batch holds 1,000 rows unless you set `ant.BatchSize`. SQL Server takes at most 1,000 rows in one statement, so a larger size is capped there. ant also splits a batch to fit the database's [parameter limit](/reference/databases), so a size larger than one statement can take still works. Everything read back is set to zero again if the call fails.
+A batch holds 1,000 rows unless you set `ant.BatchSize`. SQL Server takes at most 1,000 rows in one statement, so a larger size is capped there. ant also splits a batch to fit the database's [parameter limit](/reference/databases), so a size larger than one statement can take still works. Everything read back is set to zero again if the call fails, or if the transaction around it rolls back, so the same structs can be inserted again.
 
 A row that supplies its own key is read back with one `SELECT` per batch, found by that key. A row whose key the database fills from a default, such as `gen_random_uuid()`, has nothing else to find it by, so those rows go in one at a time, as `Insert` does. A database with no `RETURNING` refuses that case with `ant.ErrUnsupported`, as `Insert` does.
 
@@ -50,11 +50,13 @@ n, err := db.Users.InsertMany(ctx, users, ant.WithConflict(ant.OnConflict(&Users
 // INSERT INTO "users" (...) VALUES ($1, ...), ($7, ...) ON CONFLICT ("email") DO NOTHING
 ```
 
-`n` counts the rows written. Skipped rows may leave their structs without a key, so with a conflict clause only generated keys are read back, and defaults are not.
+`n` counts the rows written. With a conflict clause rows may be skipped, so nothing is read back into the structs, keys included: load the rows by their unique column when you need the IDs.
 
-With `DoUpdate` or `Set`, existing rows are updated instead. A model with a version increments it for each row updated, and `InsertMany` doesn't check it. See [upsert](/writing/upsert-and-merge#versioned-rows). The update carries the model's [global filters](/lifecycle/global-filters), so a conflict with another tenant's row writes nothing.
+With `DoUpdate` or `Set`, existing rows are updated instead. A model with a version increments it for each row updated, and `InsertMany` doesn't check it. See [upsert](/writing/upsert-and-merge#versioned-rows). The update carries the model's [global filters](/lifecycle/global-filters), so a conflict with another tenant's row writes nothing. On MySQL and MariaDB `n` counts an updated row twice and an inserted one once.
 
-On MySQL and MariaDB, rows with generated keys go in one statement each, since the key comes from `LastInsertId`. See [databases](/reference/databases).
+### Generated keys on MySQL {#generated-keys-on-mysql}
+
+Without a conflict clause, rows with generated keys go in batches on MySQL too: ant works out each key from the first one, which `LastInsertId` reports. Fewer than five rows go one at a time, as do rows where another key is possible, such as in a table with a `BEFORE INSERT` trigger. If such a trigger sets the key, ant's user needs the `TRIGGER` privilege to see it, or the structs get wrong keys: see [generated keys](/reference/databases#generated-keys).
 
 ## Update many rows
 

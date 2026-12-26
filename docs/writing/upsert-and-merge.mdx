@@ -221,7 +221,7 @@ n, err := db.Users.InsertMany(ctx, users, ant.WithConflict(ant.OnConflict(&Users
 // ON CONFLICT ("email") DO UPDATE SET "age" = "excluded"."age", "updated_at" = $13
 ```
 
-Rows that conflict may be skipped, so with a conflict clause `InsertMany` reads back only generated keys.
+Rows that conflict may be skipped, so with a conflict clause `InsertMany` reads nothing back into the structs, keys included.
 
 ## Versioned rows
 

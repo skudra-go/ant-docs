@@ -18,11 +18,10 @@ One million keys loaded into a table that has only its primary key, on PostgreSQ
 | UUID v4 | `uuid.New` | 38 MB | 72% |
 | UUID v7 | `ids.UUIDv7`, 20 a millisecond | 30 MB | 90% |
 | UUID v7 | `uuid.NewV7`, all at once | 30 MB | 90% |
-| UUID v7 | `ids.UUIDv7`, all at once | 39 MB | 69% |
 
 A UUID takes 16 bytes and a `bigint` 8, which accounts for the step from 21 MB to 30 MB. Random keys add about a quarter on top of that. They also cost on every write, since each insert touches a page anywhere in the index, which has to be read into memory if it isn't there already. Time-ordered inserts keep touching the same last few pages.
 
-The last row is the exception. `ids.UUIDv7` orders keys by the millisecond, and keys made within the same millisecond are in random order among themselves. Made one at a time, at the pace of a service, that makes no difference. Keys made in a tight loop, for a large `InsertMany` or an import, land in random order near the end of the index, and a million of them fill it no better than v4 keys do. [Keep order within a millisecond](#keep-order-within-a-millisecond) covers that case.
+Keys made in a tight loop, for a large `InsertMany` or an import, share a millisecond. `uuid.NewV7` keeps them in order, and so does `ids.UUIDv7` from v0.7.0: see [keep order within a millisecond](#keep-order-within-a-millisecond).
 
 ## Which key to use
 
@@ -59,7 +58,7 @@ err := db.Orders.Insert(ctx, order)
 
 ### Keep order within a millisecond
 
-google/uuid's `NewV7` puts the fraction of the millisecond after the timestamp, and makes each key greater than the one before it in the process, so keys made in a burst stay in order. It also returns an error, so wrap it to pass it to `GenerateKey`:
+`ids.UUIDv7`, `ids.UUID` and `ids.ULID` put the fraction of the millisecond after the timestamp, and make each key greater than the one before it in the process, so keys made in a burst stay in order. google/uuid's `NewV7` does too. To use it instead, wrap it, since it returns an error:
 
 ```go
 func (Order) Configure(b *ant.ModelBuilder[Order]) {
