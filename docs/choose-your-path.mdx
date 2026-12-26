@@ -17,7 +17,13 @@ It saves a user with two posts, loads them back and saves a changed age. The [Qu
 
 ## Starting a new project
 
-Copy [starter](/examples#starter) with `gonew`. It has models, a migrate command and one test, and nothing to delete.
+Let `antnew` write it. It asks for the router and the database, and leaves a JSON API with models, a migrate command and tests that pass. The [Quick start](/quick-start#start-a-web-service) lists its flags:
+
+```bash
+go run github.com/skudra-go/ant/tools/antnew@latest shop
+```
+
+Or copy [starter](/examples#starter) with `gonew`, the same kind of project on PostgreSQL, finished and with nothing to delete.
 
 For a bigger one to read, [blog](/examples#blog) is a JSON API on MySQL with users, posts, comments and tags. Its README explains the folder layout and why it is laid out that way. The migration history was made with the real commands, one model change at a time, from the first table to a rename on a table that already has data. [Build an app](/app) goes through a whole PostgreSQL API, one part per page.
 

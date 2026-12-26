@@ -34,7 +34,49 @@ Start a project from this example:
 
 It needs Go 1.27 or later. The first run takes about 30 seconds, mostly compiling the SQLite driver. Later runs take under a second.
 
-For a service, copy the [starter](/examples#starter) instead. It has an HTTP server, a migrate command, tests on a real PostgreSQL and a Dockerfile.
+## Start a web service
+
+`antnew` writes a JSON API with a migrate command and tests that pass. It asks for the router, the database and a few extras, then writes ordinary Go files that don't depend on it.
+
+```bash
+go run github.com/skudra-go/ant/tools/antnew@latest shop
+```
+
+Flags answer the questions in advance, and `-yes` takes the default for the rest. This one is on SQLite, so it needs only Go:
+
+```bash
+go run github.com/skudra-go/ant/tools/antnew@latest -yes -db sqlite -module example.com/shop shop
+cd shop
+go run ./cmd/migrate up
+go test ./...
+go run ./cmd/server
+```
+
+Then, in another terminal:
+
+```bash
+curl -X POST localhost:8080/tasks -H 'Content-Type: application/json' -d '{"title": "Water the plants"}'
+```
+
+```json
+{"id":1,"createdAt":"2026-12-25T15:25:47.728112Z","updatedAt":"2026-12-25T15:25:47.728112Z","title":"Water the plants","done":false}
+```
+
+| Flag | Takes |
+| --- | --- |
+| `-router` | `http` (`net/http`), `chi`, `gin`, `echo` or `fiber` |
+| `-db` | `postgres`, `mysql`, `mariadb`, `sqlite` or `sqlserver` |
+| `-rules` | what checks the input: `ant` or `validator` |
+| `-with` | extras, separated by commas: `docker`, `otel`, `ci`, `agents`, or `none` |
+| `-dry-run` | lists the files and writes nothing |
+
+Flags go before the folder. To add ant to a project you already have, run it in the folder with the `go.mod`. It writes the models, the migrate command and a first migration, and prints how to connect them to your handlers:
+
+```bash
+go run github.com/skudra-go/ant/tools/antnew@latest -add
+```
+
+For a finished project to read or copy, see the [starter](/examples#starter).
 
 ## Set up
 
