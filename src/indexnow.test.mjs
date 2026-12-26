@@ -20,6 +20,13 @@ test('submits pages that are new, changed or gone, and no others', () => {
   ]);
 });
 
+test('submits a page that changed twice in one day', () => {
+  const before = sitemap({'/a': '2026-12-26T15:38:58.000Z', '/b': '2026-12-26T15:38:58.000Z'});
+  const after = sitemap({'/a': '2026-12-26T23:25:58.000Z', '/b': '2026-12-26T15:38:58.000Z'});
+
+  assert.deepEqual(changed(before, after), ['https://skudra.net/a']);
+});
+
 test('submits nothing when the live sitemap could not be read', () => {
   assert.deepEqual(changed('', sitemap({'/': '2026-12-01'})), []);
   assert.deepEqual(changed('<html>502</html>', sitemap({'/': '2026-12-01'})), []);
