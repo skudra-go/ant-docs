@@ -54,6 +54,8 @@ n, err := db.Users.InsertMany(ctx, users, ant.WithConflict(ant.OnConflict(&Users
 
 With `DoUpdate` or `Set`, existing rows are updated instead. A model with a version increments it for each row updated, and `InsertMany` doesn't check it. See [upsert](/writing/upsert-and-merge#versioned-rows). The update carries the model's [global filters](/lifecycle/global-filters), so a conflict with another tenant's row writes nothing.
 
+On MySQL and MariaDB, `n` is the driver's count: one for an inserted row, two for an updated row and zero for a row that already has the same values. PostgreSQL counts one for each. So one row inserted and two updated return 5, where PostgreSQL returns 3.
+
 On MySQL and MariaDB, rows with generated keys go in one statement each, since the key comes from `LastInsertId`. See [databases](/reference/databases).
 
 ## Update many rows
