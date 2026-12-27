@@ -3,7 +3,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {softwareSourceCode, breadcrumbList, techArticle} = require('./structured-data.mjs');
+const {
+  softwareSourceCode,
+  webSite,
+  breadcrumbList,
+  techArticle,
+} = require('./structured-data.mjs');
 
 const site = 'https://antorm.dev';
 
@@ -119,6 +124,16 @@ test('the home page describes ant as Go source code', () => {
   assert.equal(data.url, site);
   assert.equal(data.author['@type'], 'Person');
   assert.equal(data.author.url, 'https://github.com/borderss');
+});
+
+test('the home page names the site', () => {
+  assert.deepEqual(webSite({url: 'https://antorm.dev/'}), {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'ant Go ORM',
+    alternateName: ['ant ORM', 'ant', 'antorm.dev'],
+    url: 'https://antorm.dev/',
+  });
 });
 
 const article = (permalink, extra = {}) =>
