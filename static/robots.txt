@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://skudra.net/sitemap.xml
+Sitemap: https://antorm.dev/sitemap.xml

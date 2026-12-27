@@ -217,21 +217,21 @@ function apply(file, pathname) {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 test("each Markdown copy names its page as canonical, the home page's too", () => {
-  const file = headers({site: 'https://skudra.net', baseUrl: '/'});
+  const file = headers({site: 'https://antorm.dev', baseUrl: '/'});
 
   for (const [permalink, page] of [
-    ['/', 'https://skudra.net/'],
-    ['/why-ant', 'https://skudra.net/why-ant'],
-    ['/queries/joins', 'https://skudra.net/queries/joins'],
+    ['/', 'https://antorm.dev/'],
+    ['/why-ant', 'https://antorm.dev/why-ant'],
+    ['/queries/joins', 'https://antorm.dev/queries/joins'],
     // A folder's index page, whose permalink has lost its trailing slash.
-    ['/transactions', 'https://skudra.net/transactions'],
+    ['/transactions', 'https://antorm.dev/transactions'],
   ]) {
     assert.deepEqual(apply(file, mdPath(permalink)), {Link: `<${page}>; rel="canonical"`}, permalink);
   }
 });
 
 test('llms-full.txt is noindex, and nothing else gets headers', () => {
-  const file = headers({site: 'https://skudra.net', baseUrl: '/'});
+  const file = headers({site: 'https://antorm.dev', baseUrl: '/'});
 
   assert.deepEqual(apply(file, '/llms-full.txt'), {'X-Robots-Tag': 'noindex'});
   assert.deepEqual(apply(file, '/llms.txt'), {});
@@ -247,7 +247,7 @@ test('headers follow a base URL', () => {
 });
 
 test('the headers stay within Cloudflare limits: 100 rules, 2,000 characters a line', () => {
-  const lines = headers({site: 'https://skudra.net', baseUrl: '/'}).split('\n');
+  const lines = headers({site: 'https://antorm.dev', baseUrl: '/'}).split('\n');
 
   assert.ok(lines.filter((l) => l !== '' && !/^[\s#]/.test(l)).length <= 100);
   assert.ok(lines.every((l) => l.length <= 2000));

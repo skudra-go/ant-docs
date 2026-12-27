@@ -14,11 +14,11 @@ Search only works in a production build: `npm run build && npm run serve`. A bui
 
 The sample check needs Go 1.27. It checks against the ant release that `tools/doccheck/go.mod` requires, downloaded like any other module, so the docs describe what users get.
 
-`DOCS_URL` and `DOCS_BASE_URL` set where the site is hosted when building it. The default is `https://skudra.net`.
+`DOCS_URL` and `DOCS_BASE_URL` set where the site is hosted when building it. The default is `https://antorm.dev`.
 
 ## Deploying
 
-The site is published to [skudra.net](https://skudra.net) as a Cloudflare Worker that serves the static build, configured in `wrangler.jsonc`.
+The site is published to [antorm.dev](https://antorm.dev) as a Cloudflare Worker that serves the static build, configured in `wrangler.jsonc`. skudra.net, its first address, and antorm.com redirect to antorm.dev through Cloudflare redirect rules, and `wrangler.jsonc` lists skudra.net so that its redirect keeps working.
 
 ```sh
 npm run preview     # build, then serve it locally the way Cloudflare will
@@ -136,7 +136,7 @@ Flags go in the fence's info string:
 
 ## A new ant release
 
-1. `npm run bump vX.Y.Z` points doccheck and the [playground](https://skudra.net/playground) at the release, runs `npm run api`, so links and hover cards match it, and records the playground's SQL again. Read the diff of `src/components/Playground/recorded.json`: it is the SQL that the release changed. The build refuses to run while `api.json` is for another version.
+1. `npm run bump vX.Y.Z` points doccheck and the [playground](https://antorm.dev/playground) at the release, runs `npm run api`, so links and hover cards match it, and records the playground's SQL again. Read the diff of `src/components/Playground/recorded.json`: it is the SQL that the release changed. The build refuses to run while `api.json` is for another version.
 2. `npm run check`, and fix what the release changed.
 3. Update the announcement bar in `docusaurus.config.js` and the list in `docs/reference/compatibility.mdx`.
 4. Check that ant's skill still holds: `go run ./cmd/doccheck "$(go list -m -f '{{.Dir}}' github.com/skudra-go/ant)/skills"` from `tools/doccheck`, for a release that carries one.

@@ -19,7 +19,7 @@ const config = {
   tagline: 'A Go ORM with plain structs, compiler-checked queries, and no code generation',
   favicon: 'img/favicon.svg',
 
-  url: process.env.DOCS_URL ?? 'https://skudra.net',
+  url: process.env.DOCS_URL ?? 'https://antorm.dev',
   baseUrl: process.env.DOCS_BASE_URL ?? '/',
   organizationName: 'skudra-go',
   projectName: 'ant-docs',

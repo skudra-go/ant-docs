@@ -13,5 +13,5 @@
 <rect x="80" y="378" width="1040" height="128" rx="14" fill="#161d2e" stroke="#273149" stroke-width="2"/>
 <text x="112" y="434" font-family="JetBrains Mono" font-weight="500" font-size="38" fill="#c4b5fd">ant.Gt(&amp;Users.<tspan fill="#e88aa0">Agee</tspan>, 18)</text>
 <text x="112" y="480" font-family="JetBrains Mono" font-size="25" fill="#e88aa0">Users.Agee undefined (type *User has no field or method Agee)</text>
-<text x="1120" y="580" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">skudra.net</text>
+<text x="1120" y="580" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">antorm.dev</text>
 </svg>

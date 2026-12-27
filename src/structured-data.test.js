@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const {softwareSourceCode, breadcrumbList, techArticle} = require('./structured-data.mjs');
 
-const site = 'https://skudra.net';
+const site = 'https://antorm.dev';
 
 // The shape Docusaurus gives a sidebar: html group labels, links to docs,
 // categories without a page, and links out.
@@ -46,36 +46,36 @@ const pairs = (list) => list.itemListElement.map((e) => [e.position, e.name, e.i
 
 test('a page in a category: home, the category, the page', () => {
   assert.deepEqual(pairs(crumbs('/queries/joins')), [
-    [1, 'Home', 'https://skudra.net/'],
-    [2, 'Queries', 'https://skudra.net/queries/conditions'],
-    [3, 'Joins', 'https://skudra.net/queries/joins'],
+    [1, 'Home', 'https://antorm.dev/'],
+    [2, 'Queries', 'https://antorm.dev/queries/conditions'],
+    [3, 'Joins', 'https://antorm.dev/queries/joins'],
   ]);
 });
 
 test('the first page of a category does not repeat its own URL', () => {
   assert.deepEqual(pairs(crumbs('/queries/conditions')), [
-    [1, 'Home', 'https://skudra.net/'],
-    [2, 'Conditions', 'https://skudra.net/queries/conditions'],
+    [1, 'Home', 'https://antorm.dev/'],
+    [2, 'Conditions', 'https://antorm.dev/queries/conditions'],
   ]);
 });
 
 test("a folder's index page drops the trailing slash, like its canonical URL", () => {
   assert.deepEqual(pairs(crumbs('/transactions/')), [
-    [1, 'Home', 'https://skudra.net/'],
-    [2, 'Transactions', 'https://skudra.net/transactions'],
+    [1, 'Home', 'https://antorm.dev/'],
+    [2, 'Transactions', 'https://antorm.dev/transactions'],
   ]);
 
   assert.deepEqual(pairs(crumbs('/transactions/retries')), [
-    [1, 'Home', 'https://skudra.net/'],
-    [2, 'Transactions', 'https://skudra.net/transactions'],
-    [3, 'Retries', 'https://skudra.net/transactions/retries'],
+    [1, 'Home', 'https://antorm.dev/'],
+    [2, 'Transactions', 'https://antorm.dev/transactions'],
+    [3, 'Retries', 'https://antorm.dev/transactions/retries'],
   ]);
 });
 
 test('a category that opens with a link out stands for its first doc', () => {
   assert.deepEqual(pairs(crumbs('/reference/databases')), [
-    [1, 'Home', 'https://skudra.net/'],
-    [2, 'Databases', 'https://skudra.net/reference/databases'],
+    [1, 'Home', 'https://antorm.dev/'],
+    [2, 'Databases', 'https://antorm.dev/reference/databases'],
   ]);
 });
 
@@ -84,8 +84,8 @@ test('a top-level page: home and the page', () => {
 
   assert.equal(list['@type'], 'BreadcrumbList');
   assert.deepEqual(pairs(list), [
-    [1, 'Home', 'https://skudra.net/'],
-    [2, 'Why ant', 'https://skudra.net/why-ant'],
+    [1, 'Home', 'https://antorm.dev/'],
+    [2, 'Why ant', 'https://antorm.dev/why-ant'],
   ]);
 });
 
@@ -95,8 +95,8 @@ test('the home page gets no trail', () => {
 
 test('a page outside the sidebar uses its title', () => {
   assert.deepEqual(pairs(crumbs('/hidden', 'Hidden page')), [
-    [1, 'Home', 'https://skudra.net/'],
-    [2, 'Hidden page', 'https://skudra.net/hidden'],
+    [1, 'Home', 'https://antorm.dev/'],
+    [2, 'Hidden page', 'https://antorm.dev/hidden'],
   ]);
 
   const none = breadcrumbList({site, home: '/', sidebarItems: null, permalink: '/x', title: 'X'});
@@ -130,7 +130,7 @@ test('a doc page is a TechArticle dated by its last commit', () => {
     '@type': 'TechArticle',
     headline: 'Joins',
     description: 'D',
-    url: 'https://skudra.net/queries/joins',
+    url: 'https://antorm.dev/queries/joins',
     dateModified: '2025-12-21T00:00:00.000Z',
     author: {'@type': 'Person', name: 'Alberts Liepiņš', url: 'https://github.com/borderss'},
     publisher: {'@type': 'Person', name: 'Alberts Liepiņš', url: 'https://github.com/borderss'},
@@ -145,7 +145,7 @@ test("a TechArticle's author and publisher are the home page's author", () => {
 });
 
 test("a folder's index page is a TechArticle at its canonical URL", () => {
-  assert.equal(article('/transactions/').url, 'https://skudra.net/transactions');
+  assert.equal(article('/transactions/').url, 'https://antorm.dev/transactions');
 });
 
 test('a page with no last-update time has no dateModified', () => {
