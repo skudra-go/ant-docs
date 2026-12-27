@@ -6,7 +6,7 @@ import {changed, key} from '../tools/indexnow.mjs';
 
 const sitemap = (pages) =>
   `<?xml version="1.0"?><urlset>${Object.entries(pages)
-    .map(([path, date]) => `<url><loc>https://skudra.net${path}</loc>${date ? `<lastmod>${date}</lastmod>` : ''}</url>`)
+    .map(([path, date]) => `<url><loc>https://antorm.dev${path}</loc>${date ? `<lastmod>${date}</lastmod>` : ''}</url>`)
     .join('')}</urlset>`;
 
 test('submits pages that are new, changed or gone, and no others', () => {
@@ -14,9 +14,9 @@ test('submits pages that are new, changed or gone, and no others', () => {
   const after = sitemap({'/': '2026-12-01', '/a': '2026-12-27', '/new': '2026-12-27', '/undated': ''});
 
   assert.deepEqual(changed(before, after), [
-    'https://skudra.net/a',
-    'https://skudra.net/new',
-    'https://skudra.net/old',
+    'https://antorm.dev/a',
+    'https://antorm.dev/new',
+    'https://antorm.dev/old',
   ]);
 });
 
@@ -24,7 +24,7 @@ test('submits a page that changed twice in one day', () => {
   const before = sitemap({'/a': '2026-12-26T15:38:58.000Z', '/b': '2026-12-26T15:38:58.000Z'});
   const after = sitemap({'/a': '2026-12-26T23:25:58.000Z', '/b': '2026-12-26T15:38:58.000Z'});
 
-  assert.deepEqual(changed(before, after), ['https://skudra.net/a']);
+  assert.deepEqual(changed(before, after), ['https://antorm.dev/a']);
 });
 
 test('submits nothing when the live sitemap could not be read', () => {

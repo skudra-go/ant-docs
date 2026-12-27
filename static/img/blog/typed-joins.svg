@@ -14,5 +14,5 @@
 <text xml:space="preserve" x="112" y="444" font-family="JetBrains Mono" font-weight="500" font-size="30" fill="#e6eaf2">  Select(func(p *Post, u *User) string {</text>
 <text xml:space="preserve" x="112" y="492" font-family="JetBrains Mono" font-weight="500" font-size="30" fill="#c4b5fd">    return u.Name + ": " + p.Title</text>
 <text xml:space="preserve" x="112" y="526" font-family="JetBrains Mono" font-weight="500" font-size="30" fill="#e6eaf2">  })</text>
-<text x="1120" y="590" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">skudra.net</text>
+<text x="1120" y="590" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">antorm.dev</text>
 </svg>

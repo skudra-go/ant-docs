@@ -1,7 +1,7 @@
 name: Docs
 
 # Pull requests check the samples and build the site. A push to main also
-# publishes it to skudra.net with wrangler, which needs two repository secrets:
+# publishes it to antorm.dev with wrangler, which needs two repository secrets:
 # CLOUDFLARE_API_TOKEN (with the "Edit Cloudflare Workers" template) and
 # CLOUDFLARE_ACCOUNT_ID.
 on:
@@ -62,7 +62,7 @@ jobs:
           name: site
           path: build
       # What the live site has now, to tell which pages this deploy changes.
-      - run: curl -sSf --max-time 30 https://skudra.net/sitemap.xml -o old-sitemap.xml || touch old-sitemap.xml
+      - run: curl -sSf --max-time 30 https://antorm.dev/sitemap.xml -o old-sitemap.xml || touch old-sitemap.xml
       - run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

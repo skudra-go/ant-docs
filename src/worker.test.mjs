@@ -11,7 +11,7 @@ const env = (status, body) => ({
   },
 });
 
-const request = new Request('https://skudra.net/2016/09/09/some-old-post/');
+const request = new Request('https://antorm.dev/2016/09/09/some-old-post/');
 
 test('a missing page under an old path is gone, with the 404 page as its body', async () => {
   const response = await worker.fetch(request, env(404, '<h1>Page not found</h1>'));

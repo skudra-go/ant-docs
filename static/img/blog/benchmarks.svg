@@ -12,5 +12,5 @@
 <rect x="80" y="410" width="1040" height="128" rx="14" fill="#161d2e" stroke="#273149" stroke-width="2"/>
 <text x="112" y="466" font-family="JetBrains Mono" font-weight="500" font-size="38" fill="#c4b5fd">Bun insert: 1,164 µs → 452 µs</text>
 <text x="112" y="512" font-family="JetBrains Mono" font-size="25" fill="#94a0b4">default_query_exec_mode=simple_protocol</text>
-<text x="1120" y="580" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">skudra.net</text>
+<text x="1120" y="580" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">antorm.dev</text>
 </svg>

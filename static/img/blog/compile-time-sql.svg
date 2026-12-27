@@ -12,5 +12,5 @@
 <rect x="80" y="340" width="1040" height="152" rx="14" fill="#161d2e" stroke="#273149" stroke-width="2"/>
 <text x="112" y="402" font-family="JetBrains Mono" font-weight="500" font-size="32" fill="#c4b5fd">db.Get(&amp;u, `SELECT id, name, <tspan fill="#e88aa0" text-decoration="underline">email</tspan> FROM users`)</text>
 <text x="112" y="458" font-family="JetBrains Mono" font-size="25" fill="#94a0b4">The build passes. The query fails when it runs.</text>
-<text x="1120" y="580" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">skudra.net</text>
+<text x="1120" y="580" text-anchor="end" font-family="Figtree" font-weight="600" font-size="30" fill="#94a0b4">antorm.dev</text>
 </svg>

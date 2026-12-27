@@ -2,7 +2,7 @@
 // uploads the Docusaurus build and serves it from Cloudflare. A small Worker,
 // src/worker.mjs, runs only for the old URLs listed in run_worker_first.
 //
-//   npm run deploy    build, then publish to skudra.net
+//   npm run deploy    build, then publish to antorm.dev
 //   npm run preview   build, then serve it locally the way Cloudflare will
 {
   "$schema": "node_modules/wrangler/config-schema.json",
@@ -16,9 +16,10 @@
     // its own 404.html for anything else.
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page",
-    // Paths of the WordPress blog and the forum this domain hosted before the
-    // docs: those in the Wayback Machine's captures, and WordPress's own (tags,
-    // paging, comments, and the sitemaps its SEO plugins write). src/worker.mjs
+    // Paths of the WordPress blog and the forum that skudra.net, the docs' first
+    // address, hosted before them: those in the Wayback Machine's captures, and
+    // WordPress's own (tags, paging, comments, and the sitemaps its SEO plugins
+    // write). They arrive through the redirect from skudra.net, and src/worker.mjs
     // answers them with 410 Gone. Wildcards stay at the end of a pattern, the form
     // the routing docs describe; the patterns may not pass 100.
     "run_worker_first": [
@@ -65,6 +66,14 @@
     ]
   },
   "routes": [
+    {
+      "pattern": "antorm.dev",
+      "custom_domain": true
+    },
+    // The docs' first address. A redirect rule in Cloudflare sends every request
+    // for it to antorm.dev before this Worker runs. Keep it here: a deploy detaches
+    // a domain that isn't listed and removes its DNS record, and the redirect needs
+    // that record.
     {
       "pattern": "skudra.net",
       "custom_domain": true
