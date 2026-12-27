@@ -24,7 +24,11 @@ err = session.SaveChanges(ctx)
 // VALUES ($1, $2, $3, $4, $5) RETURNING "id"
 ```
 
-A relation set on a new entity works the same. `Insert` writes the children and tracks the entity as if loaded with them, so removing one later deletes it and an unrelated edit doesn't rewrite the children or a join table:
+For a tracked parent like `alice`, appending is enough. If you also call `ant.Add` on `&alice.Posts[i]`, a later `append` can move the slice to a new array. The pointer still refers to the old copy, so `SaveChanges` can insert the post twice.
+
+For a new graph, build the slices first and call `ant.Add` only on the root.
+
+If you use `Insert` instead, it writes the children and tracks the parent as if loaded with them. Removing a child later deletes it, and an unrelated edit doesn't rewrite the children or a join table:
 
 ```go
 dave := &User{Name: "Dave", Email: "dave@example.com", Posts: []Post{{Title: "A"}, {Title: "B"}}}
@@ -298,7 +302,7 @@ err = session.SaveChanges(ctx)
 
 ## Remove an unsaved entity
 
-`ant.Remove` on an entity that was added and never saved cancels its insert, so nothing is written.
+Before the first save, `ant.Remove` cancels an explicit `ant.Add`. For a standalone post, that leaves nothing to insert.
 
 ```go
 post := &Post{UserID: alice.ID, Title: "Draft"}
@@ -309,6 +313,8 @@ err = ant.Remove(ctx, session, post)
 has, err := session.HasChanges(ctx)
 // has is false
 ```
+
+`ant.Remove` leaves the parent's slice unchanged. If the new post is still in `alice.Posts`, `SaveChanges` inserts it through `alice`. To cancel that insert, take the post out of the slice before saving.
 
 ## See the changes before saving
 
