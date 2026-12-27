@@ -1,5 +1,5 @@
-// JSON-LD for search engines: the home page describes the project, and every other
-// doc page gets a breadcrumb trail from the sidebar and describes itself as a
+// JSON-LD for search engines: the home page describes the project and names the
+// site, and every other doc page gets a breadcrumb trail from the sidebar and describes itself as a
 // TechArticle. Plain functions, so that `npm test` can check them; the theme
 // components only render what they return.
 // An ES module, because webpack refuses module.exports in a file it imports.
@@ -23,6 +23,19 @@ export function softwareSourceCode({url, description, repo}) {
     license: 'https://opensource.org/license/mit',
     url,
     author,
+  };
+}
+
+// The home page: the site's name, which Google shows above a result's title. It
+// reads it only from the home page, whose address is url. The other names are for
+// when it doesn't pick the first.
+export function webSite({url}) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'ant Go ORM',
+    alternateName: ['ant ORM', 'ant', 'antorm.dev'],
+    url,
   };
 }
 

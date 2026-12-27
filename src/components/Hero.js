@@ -3,13 +3,18 @@ import Head from '@docusaurus/Head';
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {useDoc} from '@docusaurus/plugin-content-docs/client';
-import {softwareSourceCode} from '@site/src/structured-data.mjs';
+import {softwareSourceCode, webSite} from '@site/src/structured-data.mjs';
 import AntMark from './AntMark';
 import StarOnGitHub from './StarOnGitHub';
 
 // The home page's title in search results and shares. It replaces the usual
 // "<page> | ant Go ORM", because "ant" alone can't be searched for.
-const title = 'ant: a typed Go ORM with compile-checked queries';
+const title = 'ant ORM: type-safe Go ORM, no code generation';
+
+// The text under the title there. It replaces the description in the front matter
+// of docs/index.mdx, which still describes ant in the JSON-LD and in index.md.
+const description =
+  'Misspell a column and go build fails, not production. Plain Go structs, no code generation. PostgreSQL, MySQL, MariaDB, SQLite and SQL Server.';
 
 // What a reader checks before believing the two lines above it: short facts, each a
 // link to its evidence.
@@ -30,13 +35,19 @@ export default function Hero() {
     description: useDoc().metadata.description,
     repo,
   });
+  const site = webSite({url: siteConfig.url + siteConfig.baseUrl});
 
   return (
     <header className="hero-ant">
       <Head>
         <title>{title}</title>
+        <meta name="description" content={description} />
         <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
         <script type="application/ld+json">{JSON.stringify(project)}</script>
+        <script type="application/ld+json">{JSON.stringify(site)}</script>
       </Head>
       <div className="hero-ant__mark">
         <AntMark watch size={72} />
