@@ -1,6 +1,7 @@
 ---
 slug: choosing-a-go-orm
 title: "Choosing a Go ORM: GORM, ent, sqlc, Bun or ant"
+title_meta: "Best Go ORM? GORM, ent, sqlc, Bun, ant compared"
 description: "How to choose a Go ORM: where each library reports a mistake, who owns the schema, what a save writes, what Go 1.27 changed, and a one-hour test to run yourself."
 authors: [borderss]
 tags: [go, orm, design, generics]
@@ -9,7 +10,7 @@ keywords: [golang orm, go orm, best go orm, best golang orm, go orm 2026, golang
 
 Most "best Go ORM" lists compare features and stars. Every popular library can load a user with their posts, so a feature list won't help you much. What you'll live with for years is how each one behaves when you get something wrong.
 
-I maintain [ant](https://github.com/skudra-go/ant), one of the five below, so read this with that in mind. I'll say where I'd pick another one. The versions are the latest of each in December 2026: GORM 1.31, ent 0.14, sqlc 1.31, Bun 1.3 and ant 0.9.
+I maintain [ant](https://github.com/skudra-go/ant), one of the five below, so read this with that in mind. I'll say where I'd pick another one. The versions are the latest of each in December 2026: GORM 1.31, ent 0.14, sqlc 1.32, Bun 1.3 and ant 0.12.
 
 {/* truncate */}
 
@@ -48,7 +49,7 @@ Then ask how a change reaches production. GORM's `AutoMigrate` changes tables wh
 
 This one rarely makes it into comparisons, and it loses data.
 
-Load a user, set the age to 0, save. In GORM, `Updates` with a struct skips zero values, so the 0 never gets there, and nothing tells you. `Save` writes it, along with every other column, including the ones somebody else changed while you were editing. Both are documented, and both have a workaround. You just have to know.
+Load a user, set the age to 0, save. In GORM, `Updates` with a struct skips zero values, so the 0 never gets there, and nothing tells you. `Save` writes it, along with every other column, including the ones somebody else changed while you were editing. Both are documented, and both have a workaround. You just have to know. If this or the string columns are why you want to leave GORM, [GORM alternatives](/guides/gorm-alternatives) goes through the complaints one by one, including the ones you can fix without leaving.
 
 Bun writes every column unless you name them. In ent you call a setter per field, and in sqlc you write the statement, so both write what you said and nothing more. ant compares the struct with what it loaded and writes the difference, zeros included. [Why ant](/why-ant#zero-values-disappear) has the SQL each one sends.
 

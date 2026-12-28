@@ -82,6 +82,10 @@ You don't have to use ant's files at all. Queries don't depend on migrations, so
 
 [laravel-go](/examples#laravel-go) runs ant next to Laravel's own `model` package, on Laravel's connection pool and in its transactions. [Laravel Go ORM](/blog/laravel-go-orm) compares the two, and says when Laravel's own models are the better pick.
 
+## Coming from EF Core
+
+ant's change tracking was inspired by Entity Framework Core. [EF Core for people moving to Go](/guides/ef-core-in-go) puts `DbContext`, `Include`, `SaveChanges` and migrations next to ant's, and starts with the difference that costs the most time: you track changes in a session, not in the context you opened.
+
 ## Moving from GORM
 
 [Migrating from GORM](/guides/migrating-from-gorm) pairs each GORM call with ant's, and shows how to move one model at a time while both libraries share a connection pool. [gorm-to-ant](/examples#gorm-to-ant) is the same small service before and after.

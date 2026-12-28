@@ -1,0 +1,251 @@
+---
+title: "EF Core equivalent in Go: ant for .NET devs"
+sidebar_label: Coming from EF Core
+description: "Entity Framework Core for people moving to Go: DbContext, Include, SaveChanges and migrations next to ant, a Go ORM with change tracking, and what will surprise you."
+# EF Core's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+Go has no official counterpart to Entity Framework Core. The closest in how it works is ant, a Go ORM whose change tracking was inspired by EF Core: load an entity, change it, call `SaveChanges`, and only the changed columns are written.
+
+One difference matters before all others. In ant you track changes in a session, `ant.Session(db)`, and not in the context you opened at startup. [Load and save through a session](#sessions-track) shows it.
+
+## Side by side
+
+| EF Core | ant | Notes |
+| --- | --- | --- |
+| `DbContext` with `DbSet<T>` | A struct that embeds `ant.Context`, with `ant.Table[T]` fields | [Below](#the-context) |
+| A scoped `DbContext` per request | `ant.Session(db)` per request | [Sessions](/tracking/sessions) |
+| `SaveChangesAsync()` | `session.SaveChanges(ctx)` | [SaveChanges](/tracking/save-changes) |
+| `Include(u => u.Posts)` | `Include(&Users.Posts)` | A second query, as with `AsSplitQuery` |
+| `AsNoTracking()` | The context from `ant.Open` never tracks. On a session, `NoTracking()` | [Turning it off](/tracking/save-changes#turning-it-off) |
+| `HasQueryFilter` | `b.Filter`, a global filter | [Global filters](/lifecycle/global-filters). They cover writes too |
+| `IEntityTypeConfiguration<T>` | A `Configure` method on the model | [Configure](/models/configure) |
+| `[Timestamp]` or `IsRowVersion()` | An integer field tagged `ant:"version"` | [Optimistic concurrency](/lifecycle/optimistic-concurrency) |
+| `DbUpdateConcurrencyException` | `ant.ErrConcurrency` | Go returns errors, and doesn't throw them |
+| `ExecuteUpdateAsync` | `Update` on a query | [Update and delete](/writing/update-and-delete) |
+| `migrations add`, `database update` | `migrate diff`, `migrate up` | [Below](#a-migration) |
+
+The C# on this page was run with EF Core 11 and the Go with ant v0.12, both on PostgreSQL 17.
+
+## The context {#the-context}
+
+```csharp title="EF Core 11"
+public class User
+{
+    public long Id { get; set; }
+    public string Name { get; set; } = "";
+    public int Age { get; set; }
+    public List<Post> Posts { get; set; } = [];
+}
+
+// Post has Id, UserId, Title and User.
+
+public class AppDbContext : DbContext
+{
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Post> Posts => Set<Post>();
+}
+```
+
+```go title="ant"
+type User struct {
+	ID    int64
+	Name  string
+	Age   int
+	Posts []Post // found through Post.UserID
+}
+
+type Post struct {
+	ID     int64
+	UserID int64
+	Title  string
+	User   *User
+}
+
+type AppDB struct {
+	ant.Context
+	Users ant.Table[User]
+	Posts ant.Table[Post]
+}
+
+// These name columns in queries: &Users.Age is the age column.
+var (
+	Users = ant.Fields[User]()
+	Posts = ant.Fields[Post]()
+)
+```
+
+Open it once, when the program starts, and share it:
+
+```go title="ant"
+db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn)
+```
+
+There is no dependency injection container to register it in. Pass `db` to the code that needs it.
+
+## A query with Include
+
+```csharp title="EF Core 11"
+var users = await db.Users
+    .Where(u => u.Age > 18)
+    .Include(u => u.Posts)
+    .OrderBy(u => u.Name)
+    .ToListAsync();
+```
+
+```go title="ant"
+users, err := db.Users.
+	Where(ant.Gt(&Users.Age, 18)).
+	Include(&Users.Posts).
+	OrderBy(&Users.Name).
+	All(ctx)
+// SELECT ... FROM "users" WHERE "users"."age" > $1 ORDER BY "users"."name"
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
+```
+
+C# turns `u => u.Age > 18` into SQL. Go can't, so ant names the column with a pointer, `&Users.Age`, and the comparison with a function, `ant.Gt`. The compiler still checks both the field and the type of the value.
+
+EF Core sends one query with a `LEFT JOIN` here unless you ask for `AsSplitQuery`. ant always loads a relation with its own query.
+
+## Load, change, save
+
+```csharp title="EF Core 11"
+var user = await db.Users.SingleAsync(u => u.Id == id);
+
+user.Age++;
+
+await db.SaveChangesAsync();
+```
+
+```go title="ant"
+// spot-next-line
+session := ant.Session(db) // one per request
+
+user, err := session.Users.Find(ctx, id)
+if err != nil {
+	return err
+}
+
+user.Age++
+
+err = session.SaveChanges(ctx)
+// UPDATE "users" SET "age" = $1 WHERE "users"."id" = $2
+```
+
+`Find` returns `ant.ErrNotFound` for a missing row, where EF Core's `FindAsync` returns `null`.
+
+## A migration {#a-migration}
+
+Add `Bio *string` to the struct, a pointer because the column can be NULL, then:
+
+```bash title="EF Core"
+dotnet ef migrations add AddBio
+dotnet ef database update
+```
+
+```bash title="ant"
+go run ./cmd/migrate diff add_bio
+go run ./cmd/migrate up
+```
+
+EF Core writes a C# class. ant writes the SQL itself, for you to review and edit:
+
+```sql title="migrations/versions/0002_add_bio.up.sql"
+ALTER TABLE "users" ADD COLUMN "bio" text;
+```
+
+`cmd/migrate` is a small program in your own module. [The migrations overview](/migrations/overview#set-up) has it to copy.
+
+## What will surprise you
+
+### Only a session tracks {#sessions-track}
+
+Load the entity and save it through the same session:
+
+```go title="Right"
+session := ant.Session(db)
+
+user, err := session.Users.Find(ctx, id)
+user.Age++
+
+err = session.SaveChanges(ctx) // UPDATE "users" SET "age" = $1 ...
+```
+
+The context from `ant.Open` is shared by every request, so it doesn't track. Used like a scoped `DbContext`, it saves nothing and says so:
+
+```go title="Wrong: db doesn't track"
+user, err := db.Users.Find(ctx, id)
+user.Age++
+
+err = db.SaveChanges(ctx) // ant.ErrNoTracking: nothing was written
+```
+
+Mixing the two is the one to watch for, because there is no error. The session never saw this user, so it has nothing to save:
+
+```go title="Wrong: loaded through db, saved through a session"
+user, err := db.Users.Find(ctx, id)
+user.Age++
+
+session := ant.Session(db)
+err = session.SaveChanges(ctx) // nil, and nothing was written
+```
+
+[antvet](/tooling/antvet) reports that slip within a function. As with a `DbContext`, a session serves one operation at a time, so give each request and each goroutine its own. A session needs no disposing.
+
+### A closure can't become SQL
+
+In EF Core, `Select(p => new { p.Title, Author = p.User.Name })` selects two columns. ant's `Select` takes a Go function, and Go has no expression trees, so ant loads every column of both tables and calls the function for each row:
+
+```go title="ant: runs in Go"
+titles, err := db.Posts.
+	Join(&Posts.User).
+	Select(func(p *Post, u *User) string { return u.Name + ": " + p.Title }).
+	All(ctx)
+```
+
+To select only some columns, use [`Project`](/queries/projections#shape-rows-in-sql-with-project), which maps each one with a pair of field pointers. [The design note](https://github.com/skudra-go/ant/blob/main/docs/decisions/005-select-closures-run-client-side.md) explains the choice.
+
+### Deleting a parent doesn't delete its children
+
+EF Core makes the foreign key of a required relation `ON DELETE CASCADE`, so deleting a user deletes the posts. ant uses `NO ACTION`, and the database refuses:
+
+```text title="ant"
+ERROR: update or delete on table "users" violates foreign key constraint "posts_user_id_fkey"
+on table "posts" (SQLSTATE 23503)
+```
+
+Ask for the cascade where you want it:
+
+```go title="ant"
+func (Post) Configure(b *ant.ModelBuilder[Post]) {
+	b.BelongsTo(&Posts.User).OnDelete(ant.Cascade)
+}
+```
+
+### There is no Down, and no scaffolding
+
+EF Core writes a `Down` method, and `dotnet ef database update <name>` goes back to an earlier migration. ant has no down migrations: undo a change with a new one.
+
+There is no `dbcontext scaffold` either. You write the structs, and [`migrate drift`](/guides/existing-database) lists where they and the database disagree.
+
+### Names are in snake case
+
+ant maps `User` to `users` and `UserID` to `user_id`. EF Core names them `"Users"` and `"UserId"` after your C# properties. To read a database that EF Core made, set the names in ant with [tags, `Configure` or `ant.WithNaming`](/models/defining-models).
+
+## Where ant is the wrong choice
+
+EF Core has years of releases, a large team and wide database support. ant was first released in November 2026, is below 1.0, needs Go 1.27, and runs on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server only.
+
+If you don't need change tracking, look wider. [ent](https://entgo.io) generates a typed client from a schema in Go, and catches a few mistakes ant can't. [sqlc](https://sqlc.dev) generates functions from SQL you write, which many Go teams prefer to any ORM. [GORM](https://gorm.io) is the one most Go developers know. [The comparison](/guides/ant-vs-gorm-ent-sqlc) says when each fits.
+
+## Next
+
+- [Quick start](/quick-start): a complete program on SQLite, with nothing to set up.
+- [SaveChanges](/tracking/save-changes): what counts as a change, and what is tracked.
+- [Changing relations](/tracking/changing-relations): add, move and remove children, and save them with the parent.
+- [One session per request](/app/session-per-request): the scoped `DbContext` pattern in a Go service.
+- [Concepts](/concepts): probes, contexts and tracking.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM with change tracking inspired by EF Core. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

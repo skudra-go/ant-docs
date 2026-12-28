@@ -1,7 +1,8 @@
 ---
 slug: field-pointers-as-column-names
 title: "Field pointers as column names in Go"
-description: "How ant uses pointers to struct fields as column references, why the chain needed Go 1.27's generic methods, what it costs, and where it still fails."
+title_meta: "Go ORM with generics: field pointers as columns"
+description: "How a Go ORM can use generic methods, new in Go 1.27, to check columns at compile time: pointers to struct fields as columns, what it costs, and where it fails."
 authors: [borderss]
 tags: [go, generics, orm, design]
 image: /img/blog/field-pointers.png
@@ -199,7 +200,7 @@ The catch is that the probe's address has to stay fixed for the life of the proc
 
 Bjorn <i style={{fontSize: '0.85em', color: 'var(--ifm-color-emphasis-600)'}}>(huge thanks ❤️)</i> on Gophers Slack pushed on exactly this point. Turns out, [`runtime.Pinner`](https://pkg.go.dev/runtime#Pinner) can pin each probe when it's created, which keeps it in place even under a future moving collector, and also tells today's collector about the pointer arithmetic on it. ant now does exactly that: every probe is pinned when it's allocated, and lookups are as fast as before.
 
-## Why this needed Go 1.27
+## What generic methods do for a Go ORM {#why-this-needed-go-127}
 
 `ant.Gt` is an ordinary generic function `func Gt[V Ordered](field *V, value V) Cond` and it would have compiled on Go 1.18. What needed 1.27 is the chaining around it.
 

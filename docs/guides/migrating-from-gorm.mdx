@@ -9,7 +9,7 @@ api_links: qualified
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
-GORM builds queries from strings and creates tables with `AutoMigrate`; ant takes field pointers that the compiler checks, and writes the schema change as a SQL file you review. Both sit on `database/sql`, so they can share one pool, and one struct can be a model in both: you move one model and its queries at a time and ship in between. The GORM code on this page follows its documentation for v1.31, and every pairing was run side by side on PostgreSQL 17.
+GORM builds queries from strings and creates tables with `AutoMigrate`; ant takes field pointers that the compiler checks, and writes the schema change as a SQL file you review. Both sit on `database/sql`, so they can share one pool, and one struct can be a model in both: you move one model and its queries at a time and ship in between. The GORM code on this page follows its documentation for v1.31, and every pairing was run side by side on PostgreSQL 17. If you haven't settled on ant, [GORM alternatives](/guides/gorm-alternatives) weighs it against sqlc, ent and Bun.
 
 ## The calls side by side
 
@@ -223,7 +223,7 @@ ant's hooks take a `context.Context`, not a transaction. That context is bound t
 
 ### Soft deletes
 
-ant reads a `gorm.DeletedAt` field as a plain column, so rows GORM soft-deleted come back in ant's queries. An [`ant.DeletedAt`](/lifecycle/soft-deletes) field uses the same `deleted_at` column and hides those rows. GORM, in turn, doesn't treat `ant.DeletedAt` as a soft delete, so switch the field when the model's last GORM query goes, or give ant its own struct for the table until then.
+ant reads a `gorm.DeletedAt` field as a plain column, so rows GORM soft-deleted come back in ant's queries. An [`ant.DeletedAt`](/lifecycle/soft-deletes) field uses the same `deleted_at` column and hides those rows. GORM, in turn, doesn't treat `ant.DeletedAt` as a soft delete, so switch the field when the model's last GORM query goes, or give ant its own struct for the table until then. If the table has a unique column, check its index first: [a deleted user's email may still be taken](/guides/gorm-soft-delete-unique), in GORM and in ant.
 
 ### Smaller differences
 

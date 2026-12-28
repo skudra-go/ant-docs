@@ -3,7 +3,7 @@ import React from 'react';
 // CatchTable says where each library catches a mistake in the query that Why ant
 // compares, as a word in each cell, with the detail in its tooltip. Every cell was
 // checked by compiling and running the mistake, or for sqlc by running sqlc generate
-// 1.30 on it. The ant + antvet column shows what antvet adds to plain ant.
+// 1.32 on it. The ant + antvet column shows what antvet adds to plain ant.
 const libraries = ['ant', 'ant + antvet', 'GORM', 'Bun', 'ent', 'sqlc'];
 
 const yes = {mark: 'yes', label: 'Compile error', title: 'Your editor and go build flag it'};

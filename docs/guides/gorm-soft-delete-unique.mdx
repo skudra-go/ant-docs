@@ -1,0 +1,230 @@
+---
+title: "GORM soft delete and unique email conflicts"
+sidebar_label: Soft delete and unique
+description: "A deleted user can't sign up again: GORM's soft delete keeps the row, and the unique index still covers it. The fix for each database, and one that breaks uniqueness."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+A user deletes their account, signs up again with the same email, and gets an error. With `gorm.DeletedAt` a delete only sets a timestamp, so the row is still in the table, and the unique index still counts it:
+
+```go no-check title="GORM 1.31"
+type User struct {
+	gorm.Model        // has DeletedAt
+	Email      string `gorm:"uniqueIndex"`
+}
+
+db.Create(&user)
+db.Delete(&user)
+// UPDATE "users" SET "deleted_at"='…' WHERE "users"."id" = 1 AND "users"."deleted_at" IS NULL
+
+err := db.Create(&User{Email: user.Email}).Error
+// ERROR: duplicate key value violates unique constraint "idx_users_email" (SQLSTATE 23505)
+```
+
+The fix is an index that covers only the rows that aren't deleted. How you write it depends on the database:
+
+| Database | Use |
+| --- | --- |
+| PostgreSQL, SQLite, SQL Server | [A partial unique index](#partial-index) |
+| MySQL, MariaDB | [The `soft_delete` plugin](#soft-delete-plugin), or [an index on an expression](#mysql-expression) |
+
+:::danger[Don't add `deleted_at` to the unique index]
+
+A unique index on `(email, deleted_at)` makes the error go away and lets two live users share an email. [Why](#the-fix-that-breaks-uniqueness) is below.
+
+:::
+
+Everything here was run with GORM 1.31.2 on PostgreSQL 17, MySQL 8.4, MariaDB 11.8, SQLite and SQL Server 2022.
+
+## Partial unique index: PostgreSQL, SQLite, SQL Server {#partial-index}
+
+Put the condition in the tag:
+
+```go no-check title="GORM 1.31"
+type User struct {
+	gorm.Model
+	Email string `gorm:"size:255;uniqueIndex:idx_users_email_live,where:deleted_at IS NULL"`
+}
+```
+
+```sql title="Sends, on PostgreSQL"
+CREATE UNIQUE INDEX IF NOT EXISTS "idx_users_email_live" ON "users" ("email")
+WHERE deleted_at IS NULL
+```
+
+Two live users can't share an email, and a deleted one doesn't count. SQL Server needs the `size`, because it can't index a text column without a limit. The tag alone doesn't fix a table that already has an index: see [change an existing table](#existing-table).
+
+Don't use this tag on MySQL or MariaDB. They have no partial indexes, and GORM leaves the `WHERE` out without an error. You get a plain unique index on `email`, and the bug you started with.
+
+## MySQL and MariaDB: the `soft_delete` plugin {#soft-delete-plugin}
+
+GORM's [plugin](https://gorm.io/docs/delete.html) stores a number where `gorm.DeletedAt` stores a time. A live row has 0, not NULL, so an index over both columns works:
+
+```go no-check title="GORM 1.31, gorm.io/plugin/soft_delete 1.2"
+type User struct {
+	ID        uint
+	Email     string                `gorm:"size:255;uniqueIndex:idx_users_email_live"`
+	DeletedAt soft_delete.DeletedAt `gorm:"softDelete:nano;uniqueIndex:idx_users_email_live"`
+}
+```
+
+```text title="A second live user, on MySQL"
+Error 1062 (23000): Duplicate entry 'ada@example.com-0' for key 'users.idx_users_email_live'
+```
+
+- Keep `softDelete:nano`. The default counts in seconds, and deleting the same email twice within one second fails with a duplicate key error.
+- Don't embed `gorm.Model`, which brings the other `DeletedAt`.
+- The column becomes a `bigint`. On an existing table, convert the old timestamps first, and set live rows to 0.
+
+It works on all five databases, so it also fits a service that runs on more than one.
+
+## MySQL and MariaDB: keep `gorm.DeletedAt` {#mysql-expression}
+
+If you don't want to change the column, index an expression that is the email for a live row and NULL for a deleted one. A unique index allows any number of NULLs. MySQL takes the expression in the index, from 8.0.13:
+
+```sql title="MySQL"
+CREATE UNIQUE INDEX idx_users_email_live
+ON users ((CASE WHEN deleted_at IS NULL THEN email END));
+```
+
+MariaDB needs a generated column to hold it:
+
+```sql title="MariaDB"
+ALTER TABLE users
+    ADD live_email varchar(255) AS (CASE WHEN deleted_at IS NULL THEN email END) VIRTUAL,
+    ADD UNIQUE INDEX idx_users_email_live (live_email);
+```
+
+Run it in a migration, and take the `uniqueIndex` tag off the field, or `AutoMigrate` adds the plain index next to it.
+
+## The fix that breaks uniqueness
+
+The first answer many people find is to add `deleted_at` to the index:
+
+```go no-check title="Don't: two live users can share an email"
+type User struct {
+	ID        uint
+	Email     string         `gorm:"uniqueIndex:idx_users_email"`
+	DeletedAt gorm.DeletedAt `gorm:"uniqueIndex:idx_users_email"`
+}
+
+db.Create(&User{Email: "ada@example.com"}) // nil
+db.Create(&User{Email: "ada@example.com"}) // nil: no error either
+```
+
+```text title="SELECT * FROM users, on PostgreSQL"
+ id |      email      | deleted_at
+----+-----------------+------------
+  1 | ada@example.com |
+  2 | ada@example.com |
+```
+
+A live row has `deleted_at = NULL`, and in a unique index most databases treat one NULL as different from another. So `(ada@example.com, NULL)` never equals `(ada@example.com, NULL)`, and the index stops nothing that matters.
+
+| Database | Two live rows with one email under `(email, deleted_at)` |
+| --- | --- |
+| PostgreSQL, MySQL, MariaDB, SQLite | Accepted |
+| SQL Server | Refused: it treats NULLs as equal |
+
+PostgreSQL 15 and later can be told to do what SQL Server does, with `CREATE UNIQUE INDEX ... (email, deleted_at) NULLS NOT DISTINCT`. The partial index is smaller and works on older versions.
+
+GORM's docs warn about this too, and point to the plugin.
+
+## Decide what a returning user gets
+
+The index only decides what is allowed. Choose what your signup does when it finds a deleted account:
+
+- Create a new account. The old row stays as history, and the new user starts empty. This is what the indexes above allow.
+- Restore the old one. The user gets their data back, so prove first that it is the same person, for example with a link sent to the email.
+
+Restoring can fail. If somebody has signed up with that email since, clearing `deleted_at` would make two live rows, and the index refuses it:
+
+```go no-check title="GORM 1.31"
+err := db.Unscoped().Model(&old).Update("deleted_at", nil).Error
+// ERROR: duplicate key value violates unique constraint "idx_users_email_live" (SQLSTATE 23505)
+```
+
+[Check for that error](/guides/go-duplicate-key-error), and tell the user that the address is in use.
+
+## Change an existing table {#existing-table}
+
+Changing the tag isn't enough. `AutoMigrate` looks an index up by its name. If the name is the same, it leaves the old index as it is, and if the name is new, it adds the second index and keeps the first. The old one goes on refusing the signup in both cases, so drop it yourself.
+
+1. If the table was unique only on `(email, deleted_at)`, or not at all, look for live duplicates:
+
+   ```sql
+   SELECT email, count(*), array_agg(id ORDER BY id) -- group_concat(id) on MySQL
+   FROM users
+   WHERE deleted_at IS NULL
+   GROUP BY email
+   HAVING count(*) > 1;
+   ```
+
+   Merge or delete them. With one left, the index can't be created: `could not create unique index "idx_users_email_live"`.
+
+2. Create the new index before you drop the old one, so that the table is never without one:
+
+   ```sql title="PostgreSQL"
+   CREATE UNIQUE INDEX CONCURRENTLY idx_users_email_live
+   ON users (email) WHERE deleted_at IS NULL;
+
+   DROP INDEX idx_users_email;
+   ```
+
+   `CONCURRENTLY` lets writes go on while it builds, and can't run inside a transaction. If it fails, it leaves an index marked `INVALID` behind: drop that one before you try again.
+
+3. Give the tag the new name, `idx_users_email_live`, so that `AutoMigrate` finds the index and leaves it alone.
+
+## In ant
+
+ant, a typed Go ORM, has the same soft delete and the same rule about unique values. The index is written next to the model, and [migrations](/migrations/overview) create it:
+
+{/*
+```go
+type User struct {
+	ant.Base
+	Email     string
+	DeletedAt ant.DeletedAt
+}
+
+var Users = ant.Fields[User]()
+```
+*/}
+
+```go title="ant, on PostgreSQL, SQLite and SQL Server"
+func (User) Configure(b *ant.ModelBuilder[User]) {
+	// spot-next-line
+	b.Index(&Users.Email).Unique().Where("deleted_at IS NULL")
+}
+```
+
+On MySQL and MariaDB ant refuses this index when the migration is written, and says why:
+
+```text
+MySQL has no partial indexes, so index users_email_idx cannot have WHERE deleted_at IS NULL
+```
+
+On MySQL, index the expression instead:
+
+```go title="ant, on MySQL"
+func (User) Configure(b *ant.ModelBuilder[User]) {
+	b.Column(&Users.Email).Length(255)
+	// spot-next-line
+	b.IndexExpr("CASE WHEN deleted_at IS NULL THEN email END").Unique().Name("users_email_live")
+}
+```
+
+MariaDB has no expression indexes. There, add a `LiveEmail *string` field with `.Generated("CASE WHEN deleted_at IS NULL THEN email END")`, and make that column unique.
+
+If you only need the index, you don't need a new ORM: the fixes above are enough. [Soft deletes](/lifecycle/soft-deletes) has the rest of what ant does with them, such as restoring rows and emptying the trash.
+
+## Next
+
+- [Soft deletes in ant](/lifecycle/soft-deletes): hide, restore and purge rows.
+- [Check for a duplicate key error in Go](/guides/go-duplicate-key-error): for each driver, and for GORM.
+- [AutoMigrate in production](/guides/gorm-automigrate-production): what else it leaves alone, and what it changes.
+- [Migrating from GORM](/guides/migrating-from-gorm#soft-deletes): what happens to `gorm.DeletedAt` when you move a model.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM that refuses an index your database would get wrong. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />
