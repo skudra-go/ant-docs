@@ -1,0 +1,167 @@
+---
+title: "GORM alternatives: sqlc, ent, Bun and ant"
+sidebar_label: GORM alternatives
+description: "What to use instead of GORM, starting from what bothers you: string columns, skipped zero values, Save, AutoMigrate. Who sqlc, ent, Bun and ant suit, and when to stay."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+Which GORM alternative fits depends on what you want to get away from. Find your complaint here, then read the section below it.
+
+| What bothers you about GORM | Look at |
+| --- | --- |
+| [A typo in a column name compiles](#column-names-are-strings) | ent, sqlc or ant. To stay on GORM, its optional CLI |
+| [`Updates` skips `false`, `0` and `""`](#zero-values-are-skipped) | Any of the four. In GORM, a map or `Select` |
+| [`Save` writes every column](#save-writes-every-column) | ent, sqlc or ant. In GORM, a map |
+| [`AutoMigrate` alters production tables](#automigrate-in-production) | ant, ent with Atlas, or keep GORM and add a migration tool |
+| You would rather write the SQL yourself | [sqlc](#sqlc), or sqlx for less machinery |
+| You want something close to SQL, with plain structs | [Bun](#bun) |
+| Nothing much | [Stay with GORM](#stay-with-gorm) |
+
+The GORM code on this page was run on v1.31, with PostgreSQL 17. ant is a Go ORM and this is its site, so read our praise of it with that in mind.
+
+## Column names are strings
+
+GORM takes column names inside strings, and the compiler doesn't look inside a string:
+
+```go no-check title="GORM 1.31"
+err := db.Where("agee > ?", 18).Find(&users).Error
+// ERROR: column "agee" does not exist (SQLSTATE 42703)
+```
+
+It compiles, and fails when that line runs. Each alternative reports the same typo at a different moment:
+
+| Library | You hear about it |
+| --- | --- |
+| ent | `go build`: `undefined: user.AgeGt (but have AgeGT)` |
+| sqlc | `sqlc generate`: `column "agee" does not exist` |
+| ant | `go build`: `Users.Agee undefined` |
+| Bun | When the query runs, as in GORM |
+
+ent and sqlc know the columns because they generate code. ant uses a pointer to your struct's field as the column, and generates nothing:
+
+```go title="ant"
+users, err := db.Users.Where(ant.Gt(&Users.Age, 18)).All(ctx)
+// SELECT ... FROM "users" WHERE "users"."age" > $1
+```
+
+[Rename a field without breaking SQL](/guides/rename-struct-field-sql) covers the day this usually hurts.
+
+## Zero values are skipped
+
+`Updates` with a struct leaves out every field that is zero, and returns no error:
+
+```go no-check title="GORM 1.31"
+db.Model(&user).Updates(User{Name: "Ada L.", Age: 0, Active: false})
+// UPDATE "users" SET "name"='Ada L.' WHERE "id" = 1
+```
+
+None of the four alternatives does this in an update. ent writes the setters you call, `SetAge(0)` included. sqlc writes what your SQL says. Bun writes every column of the model, or the ones you name. ant writes the fields that differ from the row it loaded, so a change to 0 counts.
+
+[GORM skips zero values](/guides/gorm-zero-values) has four ways to write them without leaving GORM.
+
+## Save writes every column
+
+`Save` sends the whole row with the values it had when you loaded it. If another request changed the plan in between, saving a new name puts the old plan back.
+
+```go no-check title="GORM 1.31"
+user.Name = "Ada L."
+db.Save(&user)
+// UPDATE "users" SET ... "name"='Ada L.', "email"=..., "plan"='free', "age"=36 ...
+```
+
+In ent and sqlc you say which columns an update writes. Bun's `NewUpdate().Model(user).WherePK()` writes them all, as `Save` does, unless you add `Column("name")`. ant works out the changed columns for you:
+
+```go title="ant"
+session := ant.Session(db) // one per request
+
+user, err := session.Users.Find(ctx, id)
+user.Name = "Ada L."
+
+err = session.SaveChanges(ctx)
+// UPDATE "users" SET "name" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+```
+
+[GORM Save overwrites changes](/guides/gorm-save-updates-all-columns) shows the lost update step by step, and the fixes inside GORM.
+
+## AutoMigrate in production
+
+`AutoMigrate` changes the live database when your program starts, with SQL nobody has read. It adds an empty column when you rename a field, and shortening a column can cut the data in it.
+
+This one doesn't need a new ORM. You can keep GORM and move the schema to files run by goose, golang-migrate or Atlas. If you do switch: ent can migrate at startup too, or write files through Atlas, sqlc and sqlx leave migrations to another tool, Bun runs files you write, and ant writes a SQL file from your structs for you to review.
+
+[AutoMigrate in production](/guides/gorm-automigrate-production) lists what it changes, and [database migrations in Go](/guides/migrations-in-go) makes one change with each tool.
+
+## The alternatives
+
+### sqlc
+
+You write SQL in `.sql` files, and [sqlc](https://sqlc.dev) generates a typed Go function for each query. A wrong column or type fails before the program is built.
+
+It suits a team that thinks in SQL and wants to see every statement. You give up relations loaded for you and queries built at run time: [ten optional filters](/guides/sqlc-dynamic-queries) are awkward, and [a left join needs care](/guides/sqlc-left-join-null).
+
+### ent
+
+You describe the schema in Go, and [ent](https://entgo.io) generates a client with a method per field. It has the strictest checks of these libraries, and walks relations like a graph.
+
+It suits large models with many relations. You give up plain structs, and run `go generate` after every schema change. Two models with five fields and one relation came to about 6,600 generated lines when we ran it.
+
+### Bun
+
+[Bun](https://bun.uptrace.dev) builds queries that read like SQL from plain structs, with no generate step. [Our benchmarks](/reference/benchmarks) time it next to GORM, ent and ant.
+
+It suits people who like GORM's structs and want to be closer to the SQL. Column names are still strings, so a typo still waits for the query to run.
+
+### ant
+
+ant keeps plain structs, checks columns with the compiler, and writes only what changed. It needs no generated code.
+
+It suits people who want GORM's convenience with ent's kind of checks. You give up maturity: ant was first released in November 2026, is below 1.0, needs Go 1.27, and supports five databases. A few mistakes also get past the compiler and need [a vet check](/tooling/antvet).
+
+### sqlx and Jet
+
+[sqlx](https://github.com/jmoiron/sqlx) adds struct scanning to `database/sql` and nothing more. It fits when you have a handful of queries and like writing them.
+
+[Jet](https://github.com/go-jet/jet) generates typed tables from your database and gives you a builder that mirrors SQL. It fits when the database is the source of truth and you want its columns checked.
+
+[The full comparison](/guides/ant-vs-gorm-ent-sqlc) puts all of these in one table, with databases, speed and maturity, and answers [GORM vs ent](/guides/ant-vs-gorm-ent-sqlc#gorm-vs-ent) and [GORM vs sqlc](/guides/ant-vs-gorm-ent-sqlc#gorm-vs-sqlc) directly.
+
+## When to stay with GORM {#stay-with-gorm}
+
+GORM has years more production use than ent, sqlc, Bun or ant, and more people know it. Stay when:
+
+- Your team knows its rules and your tests cover your queries.
+- You depend on a plugin, or on a database the others don't support.
+- You can fix the one thing that bothers you. The guides above each do it inside GORM.
+
+The string problem has a partial fix too. GORM's [generics API](https://gorm.io/docs/the_generics_way.html) types the results, though a condition is still a string. Its optional [CLI](https://github.com/go-gorm/cli) generates typed field helpers from your structs, and the two work together:
+
+```go no-check title="GORM 1.31 with its CLI"
+users, err := gorm.G[User](db).
+	Where(generated.User.Age.Gt(18)).
+	Order(generated.User.Name.Asc()).
+	Find(ctx)
+```
+
+`generated.User.Agee` doesn't compile, and neither does `Gt("18")`. It costs a generate step, and nothing stops the next person from writing a string.
+
+## Switch one model at a time
+
+You don't have to rewrite the service. GORM, ent, sqlc, Bun and ant can all share one `*sql.DB`, so a new query can use the new library while the old ones stay where they are.
+
+1. Pick the model that hurts most, with few relations to the rest.
+2. Open the new library on GORM's pool: `sqlDB, err := gormDB.DB()`.
+3. Move its queries one call at a time, and ship in between.
+4. Choose one owner for the schema, and turn `AutoMigrate` off when it isn't GORM.
+
+[Migrating from GORM](/guides/migrating-from-gorm) does this with ant, with each GORM call next to its replacement and a way to share a transaction.
+
+## Next
+
+- [GORM vs ent vs sqlc vs Bun vs ant](/guides/ant-vs-gorm-ent-sqlc): the feature table, and when each one fits.
+- [Choosing a Go ORM](/blog/choosing-a-go-orm): a one-hour test to run on your own models.
+- [Migrating from GORM](/guides/migrating-from-gorm): each call next to ant's.
+- [Prisma Client Go alternatives](/guides/prisma-client-go-alternatives): if that is what you are leaving.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM with plain structs and checked columns. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

@@ -20,7 +20,7 @@ These are solid ways to talk to a SQL database from Go. They differ in when a mi
 
 ## At a glance
 
-|  | ant | GORM 1.31 | ent 0.14 | sqlc 1.30 | Bun 1.3 | sqlx 1.4 | Jet / Bob |
+|  | ant | GORM 1.31 | ent 0.14 | sqlc 1.32 | Bun 1.3 | sqlx 1.4 | Jet / Bob |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Checked columns | Field pointers such as `&Users.Age`, checked by the compiler. A field of the wrong model needs [antvet](/tooling/antvet) | Strings. An optional [CLI](https://github.com/go-gorm/cli) generates typed helpers | Generated methods and predicates | Your SQL, checked against the schema when you generate | Strings | Strings, inside your SQL | Generated from the database schema |
 | Code generation | None | None, or an optional CLI | `go generate` from a schema in Go | `sqlc generate` from your SQL | None | None | Yes, from the database |
@@ -33,13 +33,97 @@ These are solid ways to talk to a SQL database from Go. They differ in when a mi
 
 Speed is measured in [benchmarks](/reference/benchmarks), and [Benchmarking Go ORMs](/blog/benchmarking-go-orms) explains how. Jet, Bob and sqlx aren't in them.
 
+## GORM vs ent
+
+GORM is quicker to start with and generates nothing, but its column names are strings, so a typo waits until the query runs. ent generates a client from a schema you write in Go, and a wrong name or type doesn't compile.
+
+Users over 18 with their posts, sorted by name, ten at a time:
+
+```go no-check title="GORM 1.31"
+var users []User
+
+err := db.WithContext(ctx).
+	Preload("Posts").
+	Where("age > ?", 18).
+	Order("name").
+	Limit(10).
+	Find(&users).
+	Error
+```
+
+```go no-check title="ent 0.14"
+users, err := client.User.Query().
+	WithPosts().
+	Where(user.AgeGT(18)).
+	Order(user.ByName()).
+	Limit(10).
+	All(ctx)
+```
+
+Both send two statements, one for the users and one for their posts.
+
+|  | GORM | ent |
+| --- | --- | --- |
+| A typo, `agee` | Compiles. The database answers `column "agee" does not exist` | `go build` fails |
+| What you generate | Nothing. An optional CLI writes typed helpers | A client, with `go generate` after each schema change. Two small models came to about 6,600 lines |
+| Migrations | `AutoMigrate` on the live database, or versioned files through Atlas | The same choice: automatic, or versioned files through Atlas |
+| Relations | `Preload("Posts")`, by name | `WithPosts()`, and you can walk from one model to the next in a query |
+| Updates | `Save` writes every column. `Updates` with a struct skips `0`, `false` and `""` | A setter per field, such as `SetAge(0)`. Only those are written, zeros included |
+
+- Pick GORM when your team knows it, when you want plain structs and no build step, or when you need one of its plugins or drivers.
+- Pick ent when you have many models with relations between them, and want mistakes to fail the build.
+
+If you want ent's kind of checks on GORM's kind of structs, that is what [ant](#ant) is for.
+
+## GORM vs sqlc
+
+GORM writes the SQL for you, and sqlc has you write it: you put queries in `.sql` files, and it checks them against your schema and generates a typed Go function for each. Pick GORM to write less SQL, and sqlc to see and check all of it.
+
+Users over 18, sorted by name, ten at a time:
+
+```go no-check title="GORM 1.31"
+var users []User
+
+err := db.WithContext(ctx).
+	Where("age > ?", 18).
+	Order("name").
+	Limit(10).
+	Find(&users).
+	Error
+```
+
+```sql title="query.sql, for sqlc 1.32"
+-- name: ListAdults :many
+SELECT * FROM users
+WHERE age > $1
+ORDER BY name
+LIMIT 10;
+```
+
+```go no-check title="sqlc 1.32"
+users, err := queries.ListAdults(ctx, 18)
+```
+
+|  | GORM | sqlc |
+| --- | --- | --- |
+| A typo, `agee` | Compiles. The database answers `column "agee" does not exist` | `sqlc generate` fails with `column "agee" does not exist` |
+| What you generate | Nothing. An optional CLI writes typed helpers | A function per query, with `sqlc generate` after each change to a query or the schema |
+| Migrations | `AutoMigrate` on the live database, or versioned files through Atlas | None. It reads the files of goose, golang-migrate and others as its schema |
+| Relations | `Preload("Posts")` loads them for you | You write a join or a second query. [A left join needs care](/guides/sqlc-left-join-null) |
+| Updates | `Save` writes every column. `Updates` with a struct skips `0`, `false` and `""` | Exactly the columns in your statement. Another set of columns is another statement |
+
+- Pick GORM when most queries are simple reads and writes with relations, or are built from [filters that are only sometimes set](/guides/sqlc-dynamic-queries).
+- Pick sqlc when your team is at home in SQL, uses what its database offers, and wants every statement in the review.
+
+You can also use both in one service: they work on the same `*sql.DB`.
+
 ## What the compiler catches
 
 The same mistakes, made in each library's version of one query:
 
 <CatchTable />
 
-Each cell was tested by compiling the mistake, or for sqlc by running `sqlc generate` 1.30. The ant + antvet column adds what [antvet](/tooling/antvet) reports when you run `go vet` or golangci-lint. A wrong-model field, a pointer that isn't a probe field and a wrong key type in `Find` compile in plain ant and return `ErrWrongModel`, `ErrNotProbe` or `ErrKeyType` when the query runs. ent, sqlc and Jet catch the wrong-model case at compile time by generating code. GORM's optional [CLI](https://github.com/go-gorm/cli) generates typed field helpers.
+Each cell was tested by compiling the mistake, or for sqlc by running `sqlc generate` 1.32. The ant + antvet column adds what [antvet](/tooling/antvet) reports when you run `go vet` or golangci-lint. A wrong-model field, a pointer that isn't a probe field and a wrong key type in `Find` compile in plain ant and return `ErrWrongModel`, `ErrNotProbe` or `ErrKeyType` when the query runs. ent, sqlc and Jet catch the wrong-model case at compile time by generating code. GORM's optional [CLI](https://github.com/go-gorm/cli) generates typed field helpers.
 
 ## Speed
 
@@ -95,6 +179,8 @@ Queries the compiler checks without generated code, change tracking that writes 
 - **Some mistakes still compile.** A field pointer from another model's probe compiles, and fails when the query runs or in `go vet` with antvet. ent, sqlc and Jet catch it earlier.
 
 ## Moving to ant
+
+If you are leaving GORM and haven't chosen where to go, [GORM alternatives](/guides/gorm-alternatives) starts from what bothers you about it.
 
 Each guide takes one library's calls and shows the ant version, and each moves one model at a time on a shared `*sql.DB`.
 

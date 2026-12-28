@@ -4,7 +4,7 @@ sidebar_label: Upsert and merge
 description: "Upsert in Go with ON CONFLICT: choose what changes, skip existing rows, keys on several columns, many rows, MySQL and MariaDB, and MERGE for the rest."
 ---
 
-`Upsert` inserts a row, or applies your conflict instructions when a unique constraint finds it already there. `Merge` covers what an upsert can't, such as deleting rows in the same statement.
+`Upsert` inserts a row, or applies your conflict instructions when a unique constraint finds it already there. `Merge` covers what an upsert can't, such as deleting rows in the same statement. To refuse the duplicate and tell the user, as a signup form should, insert and [check for the duplicate key error](/guides/go-duplicate-key-error) instead.
 
 {/*
 ```go

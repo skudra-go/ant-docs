@@ -89,7 +89,7 @@ The columns are renamed `ant_1`, `ant_2` and on, since both sides have an `id`, 
 
 ## Keep rows with no match {#left-joins}
 
-`LeftJoin` and `LeftJoinMany` keep rows with no match, and the missing side is `nil`.
+`LeftJoin` and `LeftJoinMany` keep rows with no match, and the missing side is `nil`. In sqlc the same join can fail with `cannot scan NULL`, and [sqlc LEFT JOIN and NULL](/guides/sqlc-left-join-null) has the ways around it.
 
 ```go
 rows, err := db.Users.

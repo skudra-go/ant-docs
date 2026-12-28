@@ -1,0 +1,151 @@
+---
+title: "Prisma Client Go alternatives: ent, sqlc, ant"
+sidebar_label: Prisma Client Go alternatives
+description: "Prisma Client Go is archived and won't get Prisma 7. Its maintainer recommends ent. How ent, sqlc and ant replace it, and how to keep your database."
+# Other libraries' calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+[Prisma Client Go](https://github.com/steebchen/prisma-client-go) is archived, and its README has a deprecation notice. [Its maintainer wrote](https://github.com/steebchen/prisma-client-go/issues/1542) that it will keep working with the Prisma version it has, and most likely never be upgraded to Prisma 7, because Prisma removed the Rust engine that the Go client depends on.
+
+The same post strongly recommends [ent](https://entgo.io) as the alternative. That is a good default: ent is the closest to what you have, with a schema in one place and a generated, typed client. sqlc and ant are worth a look if you want something different from that.
+
+## What you'll miss
+
+| In Prisma | ent | sqlc | ant |
+| --- | --- | --- | --- |
+| One schema file | Go files, one per model, in `ent/schema` | Your SQL schema or migration files | Your Go structs |
+| A generated client | Yes, with `go generate` | Yes, a function per query you write | None. The compiler checks pointers to struct fields |
+| `prisma migrate` | Automatic, or SQL files through Atlas | None. Use another tool | `migrate diff` writes a SQL file, `migrate up` runs it |
+| Loading relations with `.With(...Fetch())` | `WithPosts()` | You write the join | `Include(&Users.Posts)` |
+| Prisma Studio | None. Use a database client | None | None |
+
+- Pick ent if you liked the generated client.
+- Pick sqlc if you would rather write SQL.
+- Pick ant if you want typed queries with no generator. It is the youngest of the three: first released in November 2026, still below 1.0, and it needs Go 1.27.
+
+[GORM vs ent vs sqlc vs Bun vs ant](/guides/ant-vs-gorm-ent-sqlc) has the longer comparison, and [GORM alternatives](/guides/gorm-alternatives) starts from what you want to avoid.
+
+## The same query
+
+Users over 18 with their posts, sorted by name, ten at a time:
+
+```go no-check title="Prisma Client Go 0.47"
+users, err := client.User.FindMany(
+	db.User.Age.Gt(18),
+).With(
+	db.User.Posts.Fetch(),
+).OrderBy(
+	db.User.Name.Order(db.SortOrderAsc),
+).Take(10).Exec(ctx)
+```
+
+```go no-check title="ent 0.14"
+users, err := client.User.Query().
+	Where(user.AgeGT(18)).
+	WithPosts().
+	Order(user.ByName()).
+	Limit(10).
+	All(ctx)
+```
+
+```go title="ant"
+users, err := db.Users.
+	Where(ant.Gt(&Users.Age, 18)).
+	Include(&Users.Posts).
+	OrderBy(&Users.Name).
+	Limit(10).
+	All(ctx)
+```
+
+A misspelled column doesn't compile in any of them. ent and ant talk to the database through a Go driver, so the query engine that Prisma starts beside your program goes away.
+
+## Keep the database
+
+Your tables stay where they are. The new library has to be told their names, because Prisma's defaults are unusual for Go: a model `User` is the table `"User"`, and a field `userId` is the column `"userId"`. Unless your schema has `@@map` and `@map`, the names have capitals.
+
+sqlc can read Prisma's own files as its schema, with `schema: "prisma/migrations/*/migration.sql"`.
+
+In ant, describe the tables with structs and let `drift` compare them with the live database. For this schema:
+
+```text title="schema.prisma"
+model User {
+  id    Int    @id @default(autoincrement())
+  name  String
+  email String @unique
+  age   Int
+  posts Post[]
+}
+
+model Post {
+  id        Int      @id @default(autoincrement())
+  title     String
+  published Boolean  @default(false)
+  createdAt DateTime @default(now())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+}
+```
+
+these models match:
+
+```go title="models/models.go"
+type User struct {
+	ID    int32
+	Name  string
+	Email string
+	Age   int32
+	Posts []Post
+}
+
+func (User) Configure(b *ant.ModelBuilder[User]) {
+	b.Table("User")
+	b.Index(&Users.Email).Unique().Name("User_email_key")
+}
+
+type Post struct {
+	ID        int32
+	Title     string
+	Published bool      `ant:"default=false"`
+	CreatedAt time.Time `ant:"column=createdAt,default=CURRENT_TIMESTAMP"`
+	UserID    int32     `ant:"column=userId"`
+	User      *User
+}
+
+func (Post) Configure(b *ant.ModelBuilder[Post]) {
+	b.Table("Post")
+	b.Column(&Posts.CreatedAt).Type("timestamp(3)")
+	b.BelongsTo(&Posts.User).OnDelete(ant.Restrict).OnUpdate(ant.Cascade).NoIndex()
+}
+```
+
+```go title="cmd/migrate/main.go"
+func main() {
+	migrate.Main[models.AppDB](postgres.Dialect, migrate.Config{
+		// spot-next-line
+		Ignore: []string{"_prisma_migrations"},
+	})
+}
+```
+
+```text title="$ go run ./cmd/migrate drift"
+No drift: the database matches the models.
+```
+
+`drift` changes nothing, so run it as often as you like while you write the structs. [Using a Go ORM with an existing database](/guides/existing-database) goes through it step by step, on all five databases.
+
+### Prisma's migration history
+
+Prisma records what it ran in a table called `_prisma_migrations`. No other tool reads it, and it does no harm, so `Ignore` it as above and leave it there until you are sure you won't go back.
+
+Pick one tool to change the schema from now on, and stop running `prisma migrate` when it isn't Prisma. A new tool starts from the tables as they are: in ant, [`adopt` and `baseline`](/guides/existing-database#hand-ant-the-migrations) record the current schema as already applied, without running anything.
+
+## Next
+
+- [Using a Go ORM with an existing database](/guides/existing-database): write the structs, and check them with `drift`.
+- [Migrating from ent to ant](/guides/migrating-from-ent): the two next to each other, and what ent does better.
+- [Database migrations in Go](/guides/migrations-in-go): what can take over from `prisma migrate`.
+- [GORM alternatives](/guides/gorm-alternatives): the same choice from GORM's side.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM with typed queries and no generator. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

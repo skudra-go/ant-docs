@@ -50,7 +50,7 @@ Order matters: the specific checks come first, `KindOf` sorts what is left. `ant
 
 ## Say which value is taken {#which-value-is-taken}
 
-`ant.IsUniqueViolation` says a unique constraint failed, not which one. `ant.ConstraintName` returns the constraint's name, so a signup handler can answer "email already taken" and a username clash differently:
+`ant.IsUniqueViolation` says a unique constraint failed, not which one. `ant.ConstraintName` returns the constraint's name, so a signup handler can answer "email already taken" and a username clash differently. Checking for the email before the insert isn't enough, because [two requests can both pass the check](/guides/go-duplicate-key-error#why-checking-first-isnt-enough):
 
 ```go
 func takenField(err error) (string, bool) {

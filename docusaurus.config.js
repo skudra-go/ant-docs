@@ -219,6 +219,7 @@ const config = {
             title: 'Compare and switch',
             items: [
               {label: 'GORM vs ent vs sqlc vs Bun', to: '/guides/ant-vs-gorm-ent-sqlc'},
+              {label: 'GORM alternatives', to: '/guides/gorm-alternatives'},
               {label: 'Go ORM benchmarks', to: '/reference/benchmarks'},
               {label: 'Migrate from GORM', to: '/guides/migrating-from-gorm'},
               {label: 'Migrate from ent', to: '/guides/migrating-from-ent'},
@@ -270,7 +271,7 @@ const config = {
       prism: {
         theme: antPrism,
         darkTheme: antPrism,
-        additionalLanguages: ['sql', 'bash', 'json', 'yaml', 'diff'],
+        additionalLanguages: ['sql', 'bash', 'json', 'yaml', 'diff', 'csharp'],
         // The first entry is what a {3-5} range in a fence's metastring applies.
         magicComments: [
           {

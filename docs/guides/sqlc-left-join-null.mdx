@@ -1,0 +1,230 @@
+---
+title: "sqlc LEFT JOIN: NULL errors with sqlc.embed"
+sidebar_label: sqlc LEFT JOIN and NULL
+description: "cannot scan NULL into *int64: why sqlc.embed fails when a LEFT JOIN finds no row, and three ways around it in sqlc, each run on 1.32 with its cost."
+# sqlc's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+A query with `LEFT JOIN` and `sqlc.embed` works until one row has no match. Then the whole query fails, and you get no rows at all:
+
+```text title="sql_package: pgx/v5"
+can't scan into dest[2] (col: id): cannot scan NULL into *int64
+```
+
+```text title="database/sql"
+sql: Scan error on column index 2, name "id": converting NULL to int64 is unsupported
+```
+
+To fix it, take the joined table out of `sqlc.embed` and [select its columns one by one](#select-the-columns). sqlc then generates nullable fields for them.
+
+This page was run with sqlc 1.32.0, the current release in December 2026, on PostgreSQL 17. The problem is still there, and the three issues about it are open: [#2348](https://github.com/sqlc-dev/sqlc/issues/2348), [#2997](https://github.com/sqlc-dev/sqlc/issues/2997) and [#3240](https://github.com/sqlc-dev/sqlc/issues/3240).
+
+## The query that fails
+
+```sql title="schema.sql"
+CREATE TABLE users (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name text NOT NULL
+);
+
+CREATE TABLE posts (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id bigint NOT NULL REFERENCES users (id),
+    title text NOT NULL
+);
+```
+
+```sql title="query.sql, fails for a user with no posts"
+-- name: UsersWithPosts :many
+SELECT sqlc.embed(users), sqlc.embed(posts)
+FROM users
+LEFT JOIN posts ON posts.user_id = users.id
+ORDER BY users.id, posts.id;
+```
+
+Ada has two posts and Bob has none. `UsersWithPosts` returns the error above and no rows, so Ada is missing too. While every user has a post it works, which is how it gets through tests.
+
+## Why it happens
+
+`sqlc.embed(posts)` puts the generated `Post` struct into the row. That struct describes the table, where every column is `NOT NULL`, so its fields can't hold a NULL:
+
+```go no-check title="Generated"
+type Post struct {
+	ID     int64
+	UserID int64
+	Title  string
+}
+
+type UsersWithPostsRow struct {
+	User User
+	Post Post
+}
+```
+
+For Bob the database sends NULL for all three post columns, and there is nowhere to put them. sqlc does know that a left join makes columns nullable, but only for columns you select yourself.
+
+## Select the columns {#select-the-columns}
+
+Keep `sqlc.embed` for the table that is always there, and name the columns of the other one:
+
+```sql title="query.sql"
+-- name: UsersWithPostColumns :many
+SELECT
+    sqlc.embed(users),
+    posts.id AS post_id,
+    posts.title AS post_title
+FROM users
+LEFT JOIN posts ON posts.user_id = users.id
+ORDER BY users.id, posts.id;
+```
+
+```go no-check title="Generated"
+type UsersWithPostColumnsRow struct {
+	User      User
+	PostID    pgtype.Int8
+	PostTitle pgtype.Text
+}
+```
+
+Check a column that is never NULL in the table, such as the key, to tell a missing post from a post:
+
+```go no-check
+rows, err := queries.UsersWithPostColumns(ctx)
+if err != nil {
+	return err
+}
+
+for _, row := range rows {
+	if !row.PostID.Valid {
+		fmt.Println(row.User.Name, "has no posts")
+
+		continue
+	}
+
+	fmt.Println(row.User.Name, row.PostTitle.String)
+}
+```
+
+With `emit_pointers_for_null_types: true` and pgx, the fields are `*int64` and `*string` instead.
+
+The cost is the typing. You list each column, give it an alias so that two `id` columns don't clash, and add a new column here by hand when the table gets one. You also don't get a `Post` to pass on.
+
+Avoid `coalesce(posts.title, '')` as a shortcut. It scans, but a missing post and a post with an empty title then look the same.
+
+## Run two queries
+
+Load the users, then the posts of those users. Both return whole structs, and nothing is NULL:
+
+```sql title="query.sql"
+-- name: ListUsers :many
+SELECT * FROM users ORDER BY id;
+
+-- name: PostsOfUsers :many
+SELECT * FROM posts
+WHERE user_id = ANY(@user_ids::bigint[])
+ORDER BY id;
+```
+
+```go no-check
+users, err := queries.ListUsers(ctx)
+if err != nil {
+	return err
+}
+
+ids := make([]int64, len(users))
+for i, user := range users {
+	ids[i] = user.ID
+}
+
+posts, err := queries.PostsOfUsers(ctx, ids)
+if err != nil {
+	return err
+}
+
+postsByUser := make(map[int64][]db.Post)
+for _, post := range posts {
+	postsByUser[post.UserID] = append(postsByUser[post.UserID], post)
+}
+```
+
+This is the better choice for a user with many posts, because a join repeats the user on every row. The cost is a second round trip and the code that puts them together. Ask for all the ids at once, as here: one query per user would be [N+1 queries](/guides/n-plus-one-queries-go).
+
+## Embed a view
+
+sqlc gives the fields of a view nullable types when the view itself has an outer join. A view that does nothing else lets you keep `sqlc.embed`. It comes from [a comment on #2348](https://github.com/sqlc-dev/sqlc/issues/2348#issuecomment-2652338961):
+
+```sql title="schema.sql"
+CREATE VIEW nullable_posts AS
+SELECT posts.* FROM (SELECT NULL WHERE FALSE) AS nothing FULL JOIN posts ON TRUE;
+```
+
+```sql title="query.sql"
+-- name: UsersWithNullablePosts :many
+SELECT sqlc.embed(users), sqlc.embed(nullable_posts)
+FROM users
+LEFT JOIN nullable_posts ON nullable_posts.user_id = users.id
+ORDER BY users.id, nullable_posts.id;
+```
+
+```go no-check title="Generated"
+type NullablePost struct {
+	ID     pgtype.Int8
+	UserID pgtype.Int8
+	Title  pgtype.Text
+}
+```
+
+The strange `FULL JOIN` is what makes it work. A plain `CREATE VIEW ... AS SELECT * FROM posts` gets `int64` and `string` fields, and fails with the same error. PostgreSQL drops the extra join when it plans the query, so it cost nothing in our `EXPLAIN`.
+
+The price is a view per table in your migrations, to be recreated when the table changes, and a second struct that you convert to `Post`.
+
+## Which one to use
+
+| You need | Use |
+| --- | --- |
+| A few columns of the joined table | [The columns, one by one](#select-the-columns) |
+| Whole rows, or many per parent | [Two queries](#run-two-queries) |
+| Whole rows from a wide table in one query, in several places | [A view](#embed-a-view) |
+| Only users that have posts | `JOIN` instead of `LEFT JOIN`. `sqlc.embed` is safe there |
+
+## A missing side that is nil
+
+The error goes away if the library gives you a pointer for the side that may be missing. ant, a typed Go ORM, does that for left joins, and the struct stays as it is:
+
+```go title="ant"
+rows, err := db.Users.
+	LeftJoinMany(&Users.Posts).
+	OrderBy(&Users.ID).
+	Select(func(u *User, p *Post) string {
+		// spot-next-line
+		if p == nil {
+			return u.Name + " has no posts"
+		}
+
+		return u.Name + ": " + p.Title
+	}).
+	All(ctx)
+// SELECT ... FROM "users" LEFT JOIN "posts" ON "users"."id" = "posts"."user_id"
+// ORDER BY "users"."id"
+```
+
+To get users with their posts attached, `Include` runs the two queries above and puts the rows together. Bob's `Posts` is an empty slice:
+
+```go title="ant"
+users, err := db.Users.Include(&Users.Posts).All(ctx)
+// SELECT ... FROM "users"
+// SELECT ... FROM "posts" WHERE "posts"."user_id" = ANY($1)
+```
+
+sqlc is still the better tool for SQL you want to write by hand and have checked: ant doesn't check raw SQL against your schema. You can use both on one pool, and move only the queries that load relations. [Migrating from sqlc](/guides/migrating-from-sqlc#share-the-pool) shows how to share it, with pgx or `database/sql`.
+
+## Next
+
+- [Joins](/queries/joins): left, right and full joins in ant, and which side can be `nil`.
+- [Loading relations](/relations/loading): filter, order and limit what `Include` loads.
+- [Dynamic queries in sqlc](/guides/sqlc-dynamic-queries): the other place where people reach for a second library.
+- [Migrating from sqlc](/guides/migrating-from-sqlc): each kind of query in both, and what you give up.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM where the missing side of a join is nil. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

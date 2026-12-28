@@ -1,0 +1,271 @@
+---
+title: "Check for a duplicate key error in Go"
+sidebar_label: Duplicate key errors
+description: "Detect a unique constraint violation in Go with pgx, lib/pq, MySQL, SQLite, SQL Server and GORM: copy the check, find which column, and avoid the race."
+# GORM's calls sit beside ant's: link only names written with their package.
+api_links: qualified
+---
+
+An insert breaks a unique constraint, and you want to answer "email already taken" and not a 500. Match the driver's error type and its code. Don't search the message for "duplicate", because the text changes between databases and languages.
+
+| Database | Driver | Duplicate key | Error type |
+| --- | --- | --- | --- |
+| PostgreSQL | [pgx](#pgx) | `Code == "23505"` | `*pgconn.PgError` |
+| PostgreSQL | [lib/pq](#lib-pq) | `Code == "23505"` | `*pq.Error` |
+| MySQL, MariaDB | [go-sql-driver/mysql](#mysql) | `Number == 1062` | `*mysql.MySQLError` |
+| SQLite | [modernc.org/sqlite](#sqlite) | `Code()` is 2067 or 1555 | `*sqlite.Error` |
+| SQLite | [mattn/go-sqlite3](#sqlite) | `ExtendedCode` is 2067 or 1555 | `sqlite3.Error` |
+| SQL Server | [go-mssqldb](#sql-server) | `Number` is 2627 or 2601 | `mssql.Error` |
+| Any, through GORM | [GORM](#gorm) | Only with `TranslateError: true` | `gorm.ErrDuplicatedKey` |
+
+Every check was run against a real duplicate, on PostgreSQL 17, MySQL 8.4, MariaDB 11.8, SQLite and SQL Server 2022. `errors.As` finds the driver's error through any `fmt.Errorf("...: %w", err)` around it.
+
+## PostgreSQL with pgx {#pgx}
+
+```go no-check
+import "github.com/jackc/pgx/v5/pgconn"
+
+func isDuplicateKey(err error) bool {
+	var pgErr *pgconn.PgError
+
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
+}
+```
+
+```text
+ERROR: duplicate key value violates unique constraint "users_email_key" (SQLSTATE 23505)
+```
+
+The type is the same through `database/sql` with `pgx/v5/stdlib`. A duplicate primary key has this code too.
+
+## PostgreSQL with lib/pq {#lib-pq}
+
+```go no-check
+import "github.com/lib/pq"
+
+func isDuplicateKey(err error) bool {
+	var pqErr *pq.Error
+
+	return errors.As(err, &pqErr) && pqErr.Code == "23505"
+}
+```
+
+If this returns `false` for an error that says `23505`, look at which driver opened the connection. pgx's error is another type, and `errors.As` won't match it.
+
+## MySQL and MariaDB {#mysql}
+
+```go no-check
+import "github.com/go-sql-driver/mysql"
+
+func isDuplicateKey(err error) bool {
+	var myErr *mysql.MySQLError
+
+	return errors.As(err, &myErr) && myErr.Number == 1062
+}
+```
+
+```text
+Error 1062 (23000): Duplicate entry 'ada@example.com' for key 'users.users_email_key'
+```
+
+Check the number, not the `23000`. That state covers every integrity error, foreign keys included.
+
+## SQLite {#sqlite}
+
+SQLite has two codes: 2067 for a unique constraint and 1555 for a primary key.
+
+```go no-check title="modernc.org/sqlite"
+import (
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+)
+
+func isDuplicateKey(err error) bool {
+	var liteErr *sqlite.Error
+	if !errors.As(err, &liteErr) {
+		return false
+	}
+
+	return liteErr.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE ||
+		liteErr.Code() == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY
+}
+```
+
+mattn's error is a value, not a pointer:
+
+```go no-check title="github.com/mattn/go-sqlite3"
+import "github.com/mattn/go-sqlite3"
+
+func isDuplicateKey(err error) bool {
+	var liteErr sqlite3.Error
+	if !errors.As(err, &liteErr) {
+		return false
+	}
+
+	return liteErr.ExtendedCode == sqlite3.ErrConstraintUnique ||
+		liteErr.ExtendedCode == sqlite3.ErrConstraintPrimaryKey
+}
+```
+
+## SQL Server {#sql-server}
+
+2627 is a unique constraint or a primary key, and 2601 is a unique index. Check both, or a table that uses `CREATE UNIQUE INDEX` gets through. The error is a value here too:
+
+```go no-check
+import mssql "github.com/microsoft/go-mssqldb"
+
+func isDuplicateKey(err error) bool {
+	var msErr mssql.Error
+
+	return errors.As(err, &msErr) && (msErr.Number == 2627 || msErr.Number == 2601)
+}
+```
+
+## GORM {#gorm}
+
+Turn `TranslateError` on when you open the database. It is off by default, and without it the check below is always `false`:
+
+```go no-check title="GORM 1.31"
+db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+	TranslateError: true,
+})
+```
+
+```go no-check title="GORM 1.31"
+err := db.Create(&user).Error
+if errors.Is(err, gorm.ErrDuplicatedKey) {
+	return ErrTaken // your own error
+}
+```
+
+| `TranslateError` | `errors.Is(err, gorm.ErrDuplicatedKey)` |
+| --- | --- |
+| `false`, the default | `false`. The error is the driver's, so use the checks above |
+| `true` | `true` |
+
+It costs some detail. With the option on, GORM's MySQL and SQL Server drivers replace the error with the words `duplicated key not allowed`, so you can no longer ask which constraint failed. The pure Go SQLite driver, `glebarez/sqlite`, does the same. GORM's PostgreSQL driver 1.6.3 keeps the original inside, and both `errors.Is` and pgx's `errors.As` match. If you need the constraint on another database, leave the option off and check the driver's error.
+
+## Find which value was taken
+
+A `users` table with a unique email and a unique username needs two different answers. The code only says that some unique constraint failed, so read its name. PostgreSQL sends it as a field:
+
+```go no-check title="pgx"
+var pgErr *pgconn.PgError
+
+if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+	switch pgErr.ConstraintName {
+	case "users_email_key":
+		return ErrEmailTaken
+	case "users_username_key":
+		return ErrUsernameTaken
+	}
+}
+```
+
+In lib/pq the field is `Constraint`. The other databases only put it in the message:
+
+| Database | Where the name is |
+| --- | --- |
+| MySQL | At the end, with the table: `for key 'users.users_email_key'` |
+| MariaDB | At the end: `for key 'users_email_key'` |
+| SQL Server | `UNIQUE KEY constraint 'users_email_key'`, or `unique index 'users_email_idx'` |
+| SQLite | No name. It lists the columns: `UNIQUE constraint failed: users.email` |
+
+On MySQL and MariaDB, use `strings.HasSuffix(myErr.Message, "users_email_key'")`. The message also holds the value the user typed, and a search through the whole text could match that.
+
+Names differ by who created the constraint. GORM calls it `idx_users_email` for `uniqueIndex` and `uni_users_email` for `unique`, and PostgreSQL's own default is `users_email_key`. Look yours up before you compare.
+
+## Why checking first isn't enough
+
+A `SELECT` before the `INSERT` looks like it avoids the error:
+
+```go no-check title="Not enough on its own"
+taken, err := emailExists(ctx, email)
+if taken {
+	return ErrEmailTaken
+}
+
+err = insertUser(ctx, email) // can still fail
+```
+
+Two requests can both run the `SELECT` before either inserts. We ran this code 50 times on PostgreSQL, each time from two goroutines with the same email. In all 50, both passed the check, and one of the two then failed on the insert.
+
+The unique constraint is what keeps the data right, so handle its error every time. You can keep the check for a friendlier form, but never without the constraint.
+
+### In a transaction on PostgreSQL
+
+After a duplicate key error, PostgreSQL refuses everything else in that transaction:
+
+```text
+ERROR: current transaction is aborted, commands ignored until end of transaction block (SQLSTATE 25P02)
+```
+
+Roll back and start again, or put a savepoint before the insert. If a duplicate is expected, avoid the error with an upsert.
+
+## When an upsert fits better
+
+If a second insert of the same value is normal, such as an import that runs twice, ask the database to handle it:
+
+```sql title="PostgreSQL and SQLite"
+INSERT INTO users (email, name) VALUES ($1, $2)
+ON CONFLICT (email) DO UPDATE SET name = excluded.name;
+```
+
+```sql title="MySQL and MariaDB"
+INSERT INTO users (email, name) VALUES (?, ?)
+ON DUPLICATE KEY UPDATE name = VALUES(name);
+```
+
+MySQL 8.4 runs this with a warning that `VALUES()` is deprecated. If you don't need MariaDB, write `VALUES (?, ?) AS new ON DUPLICATE KEY UPDATE name = new.name`.
+
+Don't use it for a signup form. An upsert on a taken email overwrites the account that has it.
+
+`ON CONFLICT (email) DO NOTHING` leaves the row as it is. With `RETURNING id` it then returns no row, which pgx reports as `pgx.ErrNoRows`.
+
+## Keep the message out of the response
+
+Database messages can contain what somebody typed. MySQL, MariaDB and SQL Server quote the value in the message itself, and PostgreSQL puts it in the error's `Detail`:
+
+```text title="SQL Server"
+Violation of UNIQUE KEY constraint 'users_email_key'. Cannot insert duplicate key in object
+'dbo.users'. The duplicate key value is (ada@example.com).
+```
+
+Return your own text, such as "email already taken", with a 409. For an account's email, consider whether to say that much: it tells a stranger who has an account.
+
+## One check for every database
+
+ant, a typed Go ORM, reads the codes above for you. The same two functions work on all five databases, and need no option:
+
+```go title="ant"
+err := db.Users.Insert(ctx, user)
+
+// spot-start
+switch {
+case ant.ConstraintName(err) == "users_email_key":
+	return errors.New("email already taken")
+case ant.IsUniqueViolation(err):
+	return errors.New("already exists")
+}
+// spot-end
+```
+
+`ant.IsUniqueViolation` works everywhere. `ant.ConstraintName` has the limits of the databases:
+
+| Database | `ant.ConstraintName` |
+| --- | --- |
+| PostgreSQL | Always |
+| MySQL, MariaDB, SQL Server | Read from the English message, so `""` on a server set to another language |
+| SQLite | `""` for a unique column. Use `ant.ConstraintColumns(err)`, which gives `[email]` |
+
+Keep the second case, so that an empty name still becomes "already exists". [Errors](/tooling/errors#tell-the-user-which-constraint-a-write-broke) has the details.
+
+## Next
+
+- [Errors and constraint violations](/tooling/errors): every error ant returns, and foreign key, `NOT NULL` and check failures.
+- [Database errors to HTTP statuses](/app/errors-to-http): one function that turns them into a response.
+- [Upsert](/writing/upsert-and-merge): choose which columns a conflict updates, on each database.
+- [Soft deletes and unique columns in GORM](/guides/gorm-soft-delete-unique): a duplicate you can't see, because the row was deleted.
+- [Why trust ant](/proof): its tests, its benchmarks and how to leave.
+
+<StarBox text="ant is an open source Go ORM with one duplicate key check for five databases. A star helps other Go developers find it." next={{to: '/quick-start', label: 'Quick start'}} />

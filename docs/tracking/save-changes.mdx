@@ -4,7 +4,7 @@ sidebar_label: SaveChanges
 description: "Change tracking in Go: edit what you loaded, and SaveChanges writes only the columns that differ, in one transaction, and reports conflicts."
 ---
 
-A [session](/tracking/sessions) snapshots each entity it loads. `SaveChanges` compares every tracked entity with its snapshot and writes the differences: an `UPDATE` with only the changed columns, plus any inserts and deletes. [Zero values, lost updates and the price of a snapshot](/blog/zero-values-and-change-tracking) measures what the snapshot costs.
+A [session](/tracking/sessions) snapshots each entity it loads. `SaveChanges` compares every tracked entity with its snapshot and writes the differences: an `UPDATE` with only the changed columns, plus any inserts and deletes. [Zero values, lost updates and the price of a snapshot](/blog/zero-values-and-change-tracking) measures what the snapshot costs. If you know `SaveChanges` from .NET, [coming from EF Core](/guides/ef-core-in-go#sessions-track) shows what differs.
 
 {/*
 ```go

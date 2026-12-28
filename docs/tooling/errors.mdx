@@ -69,7 +69,7 @@ The name is the one the model gave the constraint, or ant's default (`table_colu
 | MySQL, MariaDB, SQL Server | From the driver's English message, so `""` on a server set to another language |
 | SQLite | Names a unique index on an expression only. For other unique and primary key failures use `ConstraintColumns`, which gives their columns |
 
-The name is a schema detail and never holds a value.
+The name is a schema detail and never holds a value. For code that uses a driver or GORM without ant, [check for a duplicate key error in Go](/guides/go-duplicate-key-error) has the check for each.
 
 ## Reading rows
 

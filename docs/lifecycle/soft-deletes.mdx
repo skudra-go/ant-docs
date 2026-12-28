@@ -148,6 +148,8 @@ func (User) Configure(b *ant.ModelBuilder[User]) {
 }
 ```
 
+MySQL and MariaDB have no partial indexes, so ant refuses this index there. [Soft delete and unique email conflicts](/guides/gorm-soft-delete-unique#in-ant) has the index to use on each, and why adding `deleted_at` to the unique index lets duplicates in.
+
 An upsert by that column repeats the index's condition, which PostgreSQL and SQLite need to match a partial index:
 
 ```go
