@@ -101,7 +101,48 @@ err = session.SaveChanges(ctx)
 
 When the model has a tenant [global filter](/lifecycle/global-filters), an attached body that names another tenant's key can't change or delete that row: `SaveChanges` fails with `ant.ErrConcurrency`, as for a row that is gone. An insert isn't filtered, so take the tenant from the signed-in session, as `UserID` is above, never from the body.
 
-For a field the client may leave out, give the input struct a pointer, such as `Name *string`, and copy it only when it isn't nil.
+### Fields the client may leave out {#patch}
+
+For a field the client may leave out, give the input struct a pointer, such as `Name *string`, and copy it only when it isn't nil. The same works without loading the row, by collecting what to set:
+
+```go
+type UserPatch struct {
+	Name *string `json:"name"`
+	Age  *int    `json:"age"`
+}
+
+func patchUser(ctx context.Context, id int64, in UserPatch) error {
+	var set []ant.Assignment
+
+	if in.Name != nil {
+		set = append(set, ant.Set(&Users.Name, *in.Name))
+	}
+
+	if in.Age != nil {
+		set = append(set, ant.Set(&Users.Age, *in.Age))
+	}
+
+	// spot-start
+	if len(set) == 0 {
+		return nil // {} asks for nothing
+	}
+	// spot-end
+
+	n, err := db.Users.Where(ant.Eq(&Users.ID, id)).Update(ctx, set...)
+	if err == nil && n == 0 {
+		return ant.ErrNotFound
+	}
+
+	return err
+}
+```
+
+```sql
+-- {"age": 0}
+UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+```
+
+`Update` with nothing to set returns an error, so check for an empty patch first. It also doesn't look for the row, so 0 rows with no error means the ID isn't there.
 
 {/*
 ```go

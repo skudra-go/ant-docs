@@ -79,6 +79,55 @@ ant can't see how that transaction ends, so:
 - A savepoint ant opens in it, through `bound.Tx`, is ant's own, and its rollback is taken back in the tracker as usual.
 - On SQL Server, end the transaction before its context ends. go-mssqldb rolls back with the context the transaction began with, and an ended context leaves a goroutine reading the connection after it returns to the pool. ant avoids this in its own transactions, but one from `UseTx` keeps the driver's behavior.
 
+### Share a transaction with pgx or sqlc on pgx {#share-with-pgx}
+
+Code written for pgx takes a `pgx.Tx` or a `*pgx.Conn`, and so does what sqlc generates with `sql_package: "pgx/v5"`. A transaction begun on a `pgxpool.Pool` can't be given to ant, which needs a `*sql.Tx`. Go the other way: begin on a `*sql.Conn` of ant's pool, and take the `*pgx.Conn` out of it for the other library.
+
+```go
+import "github.com/jackc/pgx/v5/stdlib"
+
+conn, err := db.DB().Conn(ctx)
+if err != nil {
+	return err
+}
+
+defer conn.Close()
+
+tx, err := conn.BeginTx(ctx, nil)
+if err != nil {
+	return err
+}
+
+defer tx.Rollback()
+
+bound, err := ant.UseTx(db, tx)
+if err != nil {
+	return err
+}
+
+if err := bound.Users.Insert(ctx, alice); err != nil {
+	return err
+}
+
+// spot-start
+err = conn.Raw(func(driverConn any) error {
+	pgxConn := driverConn.(*stdlib.Conn).Conn()
+
+	// sqlc: queries := sqlcdb.New(pgxConn)
+	_, err := pgxConn.Exec(ctx, "INSERT INTO audit (what) VALUES ($1)", "signup")
+
+	return err
+})
+// spot-end
+if err != nil {
+	return err
+}
+
+return tx.Commit()
+```
+
+Both statements run on the one connection, inside the one transaction. Use `pgxConn` only inside the function, and `bound` only outside it, since `Raw` holds the connection while it runs.
+
 ### Join through a handle that is not a `*sql.Tx` {#use-executor}
 
 Some frameworks keep their `*sql.Tx` private and give other libraries a handle that runs each statement in the current transaction. `ant.UseExecutor` binds a context to any value with `ExecContext` and `QueryContext`:

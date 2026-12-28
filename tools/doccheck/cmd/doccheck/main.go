@@ -255,6 +255,13 @@ func (c *checker) page(path string) error {
 		parsed = append(parsed, parse(s))
 	}
 
+	// A declaration stays in scope down the page, so what it imports does too.
+	var paths []string
+
+	for _, p := range parsed {
+		paths = append(paths, p.head.imports...)
+	}
+
 	for i, p := range parsed {
 		c.checked++
 
@@ -263,7 +270,7 @@ func (c *checker) page(path string) error {
 		if p.full {
 			problems = append(problems, c.check(p.sample, p.sample.text)...)
 		} else if p.problems == nil {
-			problems = c.check(p.sample, source(p, c.scope(parsed, i)))
+			problems = c.check(p.sample, source(p, c.scope(parsed, i), paths))
 		}
 
 		// Spot comments never reach the page, so gofmt should not see them.
@@ -377,13 +384,13 @@ func parse(s sample) part {
 	}
 }
 
-// source writes one sample as a file, with scope in force.
-func source(p part, scope []decl) string {
+// source writes one sample as a file, with scope and the page's imports in force.
+func source(p part, scope []decl, paths []string) string {
 	var src strings.Builder
 
 	src.WriteString("package sample\n\nimport (\n")
 
-	for _, path := range merged(p.head.imports) {
+	for _, path := range merged(paths) {
 		src.WriteString("\t" + path + "\n")
 	}
 

@@ -239,7 +239,17 @@ if err != nil {
 db.DB().SetMaxOpenConns(1)
 ```
 
-`PRAGMA journal_mode=WAL` lets readers go on while one connection writes. It stays with the file, so run it once at startup. Don't put it in the DSN, where every new connection would need the write lock to set it.
+### Turn on WAL for a server {#sqlite-wal}
+
+By default a write and a read wait for each other, and under load a wait can outlast `busy_timeout` and fail with `database is locked`. In WAL mode readers go on while one connection writes. For a web server, add it to the DSN:
+
+```go
+dsn := "file:app.db?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
+```
+
+We ran 8 goroutines that each did 40 inserts, reads and short transactions. In one run 13 of the 320 failed without WAL and it took 32 seconds; with WAL none failed and it took 5. In another, with other work on the same disk, 5 failed without it and 2 with it. There is still one writer at a time, so raise `busy_timeout` if writes are slow, and [retry](/transactions/retries) what must not fail.
+
+The mode is stored in the file, so opening it again changes nothing. WAL keeps two files beside the database, `app.db-wal` and `app.db-shm`: copy all three in a backup, or use `VACUUM INTO`. It doesn't work on a network file system.
 
 ## InsertMany on SQLite
 

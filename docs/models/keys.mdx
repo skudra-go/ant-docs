@@ -421,7 +421,7 @@ var Invoices = ant.Fields[Invoice]()
 
 ## Models without a key
 
-A model with no `ID` field has no key. It inserts and queries like any other, and `Find`, `DeleteByID` and `Reload` return `ant.ErrNoKey`. `b.NoKey()` does the same for a model whose `ID` column isn't unique, such as an event log.
+A model with no `ID` field has no key. The spelling counts: `Id`, as `protoc` and some generators write it, is an ordinary column, so rename it or call `b.Key(&Users.Id)`. A model without a key inserts and queries like any other, and `Find`, `DeleteByID` and `Reload` return `ant.ErrNoKey`. `b.NoKey()` does the same for a model whose `ID` column isn't unique, such as an event log.
 
 ```go
 type LogLine struct {

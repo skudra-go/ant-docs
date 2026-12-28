@@ -77,9 +77,80 @@ Write the group itself and not a pointer to it. Nothing fills a `*BillingTables`
 
 The router, the middleware and one file of handlers per part of the API. Handlers call ant directly: a repository layer would only rename what `db.Users.Where(...)` already says. What several endpoints share gets a name (conduit has `articleQuery`, `following` and `findOrCreateTags`), and nothing else does.
 
-If your service does have a layer of its own that holds the database, build it once at start with the shared context. To run it inside a transaction, give it [`ant.InTx(ctx, tx)`](/transactions#code-that-holds-db), and its calls through `db` join.
+If your service does have a [layer of its own](#repository) that holds the database, build it once at start with the shared context. To run it inside a transaction, give it [`ant.InTx(ctx, tx)`](/transactions#code-that-holds-db), and its calls through `db` join.
 
 A handler takes the request's session from the context, not a package variable and not the shared database. [A session per request](/app/session-per-request) shows how. On another router than `net/http`, [chi, Gin, Echo and Fiber](/app/routers) lists what changes.
+
+## A repository, if you want one {#repository}
+
+A team with a domain layer that must not import a database library can still use ant behind an interface. The domain package owns the struct and the interface:
+
+```go
+type Member struct {
+	ID    int64
+	Email string
+	Name  string
+}
+
+type MemberRepository interface {
+	Get(ctx context.Context, id int64) (*Member, error)
+	Create(ctx context.Context, m *Member) error
+	Update(ctx context.Context, m *Member) error
+	Delete(ctx context.Context, id int64) error
+}
+```
+
+`ant.Table` has these methods under other names, but `Find` and `DeleteByID` are generic over the key, so a table can't satisfy the interface directly. A small type in the store package does:
+
+```go
+type StoreDB struct {
+	ant.Context
+	Members ant.Table[Member]
+}
+
+type memberStore struct{ db *StoreDB }
+
+func (s memberStore) Get(ctx context.Context, id int64) (*Member, error) {
+	return s.db.Members.Find(ctx, id)
+}
+
+func (s memberStore) Create(ctx context.Context, m *Member) error {
+	return s.db.Members.Insert(ctx, m)
+}
+
+// spot-start
+func (s memberStore) Update(ctx context.Context, m *Member) error {
+	session := ant.Session(s.db)
+	if err := ant.MarkModified(ctx, session, m); err != nil {
+		return err
+	}
+
+	return session.SaveChanges(ctx)
+}
+
+// spot-end
+func (s memberStore) Delete(ctx context.Context, id int64) error {
+	return s.db.Members.DeleteByID(ctx, id)
+}
+
+var _ MemberRepository = memberStore{}
+```
+
+`Update` gets a struct that no session loaded, so there is nothing to compare it with. [`ant.MarkModified`](/tracking/entity-states#write-every-column) writes every column of it, zeros included, and a row that is gone gives `ant.ErrConcurrency`. If callers change one or two fields, a method that says which, such as `Rename(ctx, id, name)`, writes less and can't undo someone else's edit.
+
+When the struct needs settings that only `Configure` can give and the domain must not import ant, declare a type of the same shape in the store and convert the pointer, which copies nothing:
+
+```go
+type memberRow Member
+
+func (memberRow) Configure(b *ant.ModelBuilder[memberRow]) {
+	b.Table("members")
+}
+
+func toMember(r *memberRow) *Member { return (*Member)(r) }
+```
+
+Test the store against a [real database](/testing), and give the code above it a fake `MemberRepository`.
 
 ## cmd
 

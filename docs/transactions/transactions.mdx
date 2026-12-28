@@ -65,6 +65,7 @@ var signups Signups
 A `SaveChanges`, `Tx` or `Begin` given the bound `ctx` takes a savepoint in `tx`, and the transaction's end settles the trackers of the sessions that saved, as it does for `tx`'s own. [Hooks](/lifecycle/hooks-and-observers#query-from-a-hook) get a bound `ctx` already.
 
 - A context in a transaction of its own, or on a connection from [`UseConn`](/transactions/connections#keep-work-on-one-connection), keeps to it.
+- Two contexts from two `ant.Open` calls have two pools, even with the same DSN, so `InTx` doesn't carry a transaction from one to the other. Open one pool and give it to both with [`ant.Wrap`](/transactions/connections#an-existing-pool), or bind the second with `ant.UseTx(other, ant.CurrentTx(tx))`.
 - `ant.InTx(ctx, db)`, with `db` in no transaction, returns a `ctx` bound to none, for a write that must stay if the transaction rolls back.
 - A bound `ctx` kept after the transaction ends runs nothing: its statements fail with `ant.ErrTxDone` or `sql.ErrTxDone`.
 - The transaction is one connection, so goroutines that share the bound `ctx` take turns, as with `tx`.

@@ -132,6 +132,7 @@ Every write to a versioned row moves its version on by one, so an earlier copy c
 | `SaveChanges` | Checked, then moved on |
 | Delete through `SaveChanges` | Checked: `DELETE ... WHERE id = $1 AND version = $2` |
 | Bulk `Update` | Moved on, not checked |
+| `UpdateMany` | Moved on, not checked, although each struct carries the version it was loaded with |
 | Soft delete and `Restore` | Moved on, and checked through `SaveChanges` |
 | `Upsert`, `InsertMany` with a conflict, `Merge` | Moved on when the row exists; a new row starts at 1 |
 | Unlinking a child from a to-many relation | Moved on |

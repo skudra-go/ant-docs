@@ -1,0 +1,333 @@
+---
+title: "ant with gRPC and ConnectRPC"
+sidebar_label: gRPC and ConnectRPC
+description: "Serve a Go gRPC or ConnectRPC API from ant: map models to protobuf messages and timestamps, errors to status codes, field masks to updates, page tokens to cursors."
+---
+
+A gRPC service has two sets of structs: the ones `protoc` generates from the `.proto` file, and your models. Keep them apart and convert between them at the edge of the service. The rest of this page is where the two meet: timestamps, errors, field masks, page tokens and streams.
+
+The samples use this service. `blogv1` is the package `protoc-gen-go` generates for it, and the same handlers work behind [ConnectRPC](#connectrpc).
+
+```proto title="blog.proto"
+message User {
+  int64 id = 1;
+  string name = 2;
+  string email = 3;
+  google.protobuf.Timestamp created_at = 4;
+}
+
+message UpdateUserRequest {
+  User user = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message ListPostsRequest {
+  int64 user_id = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListPostsResponse {
+  repeated Post posts = 1;
+  string next_page_token = 2;
+}
+
+service Blog {
+  rpc UpdateUser(UpdateUserRequest) returns (User);
+  rpc ListPosts(ListPostsRequest) returns (ListPostsResponse);
+  rpc ExportPosts(ExportPostsRequest) returns (stream Post);
+}
+```
+
+## Convert models to messages {#convert}
+
+A model keeps `time.Time`, and the message gets a `Timestamp` when it is sent:
+
+```go
+import (
+	"example.com/app/blogv1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+func userMessage(u *User) *blogv1.User {
+	return &blogv1.User{
+		Id:        u.ID,
+		Name:      u.Name,
+		Email:     u.Email,
+		// spot-next-line
+		CreatedAt: timestamppb.New(u.CreatedAt),
+	}
+}
+```
+
+The other way is `in.GetCreatedAt().AsTime()`, which is in UTC. It returns 1970 for a message that has no timestamp, so check `in.GetCreatedAt() != nil` first when the field is optional.
+
+{/*
+```go
+import (
+	"example.com/app/blogv1"
+	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+func postMessage(p *Post) *blogv1.Post {
+	return &blogv1.Post{Id: p.ID, Title: p.Title, CreatedAt: timestamppb.New(p.CreatedAt)}
+}
+```
+*/}
+
+### Why not use the generated struct as the model {#generated-structs}
+
+It looks like it saves a struct, and with a flat message it partly works, which makes it worse:
+
+- ant reads a pointer to a struct as a [relation](/relations/declaring), so a `*timestamppb.Timestamp` stops `ant.Open` with `relation has no foreign key: User.CreatedAt`. No foreign key fixes that. The field has to be a `time.Time`.
+- `protoc` writes the key as `Id`, and ant's convention is `ID`. A struct with only `Id` is a [model without a key](/models/keys): its table has no primary key and no generated IDs.
+- A `oneof` is an interface field, which has no column.
+- Every change to the API would change the table, and a column you add for yourself would be sent to clients.
+
+Enums are the exception. A generated enum is an `int32` underneath, so a model can have a `blogv1.Role` field, and it is stored as an integer.
+
+To store a whole message in one column, marshal it yourself with `protojson` or `proto.Marshal` into a `json.RawMessage` or a `[]byte`. [`ant.JSON`](/models/custom-types) uses `encoding/json`, which can write a message with a `oneof` and can't read it back.
+
+## Errors to status codes {#errors}
+
+[`ant.KindOf`](/tooling/errors#answer-a-request-by-the-errors-kind) sorts every error into a kind, and each kind has a gRPC code:
+
+```go
+import (
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func toStatus(err error) error {
+	// A nil error, or a status a handler made itself, passes through.
+	if _, ok := status.FromError(err); ok {
+		return err
+	}
+
+	code := codes.Internal
+
+	// spot-start
+	switch ant.KindOf(err) {
+	case ant.KindNotFound:
+		code = codes.NotFound
+	case ant.KindInvalid:
+		code = codes.InvalidArgument
+	case ant.KindConflict:
+		code = codes.FailedPrecondition
+	case ant.KindRetry:
+		code = codes.Aborted
+	case ant.KindUnavailable:
+		code = codes.Unavailable
+	case ant.KindCanceled:
+		code = codes.Canceled
+	}
+	// spot-end
+
+	switch {
+	case ant.IsUniqueViolation(err):
+		code = codes.AlreadyExists
+	case errors.Is(err, context.DeadlineExceeded):
+		code = codes.DeadlineExceeded
+	}
+
+	if code == codes.Internal {
+		log.Printf("call failed: %s", ant.SafeErrorText(err))
+	}
+
+	return status.Error(code, code.String())
+}
+```
+
+The two checks at the end are narrower than a kind. `KindOf` calls a deadline `KindUnavailable`, and a client that sees `Unavailable` retries, which is wrong once its own time is up.
+
+The message is only the code's name, because the database's text names tables and columns. A handler that wants to say more returns a `status.Error` of its own, and that passes through `db.Tx` unchanged too.
+
+## A session per call {#session}
+
+As with [HTTP requests](/app/session-per-request), each call gets a session of its own. One interceptor does that and turns errors into statuses, so handlers return ant's errors as they are:
+
+```go
+import "google.golang.org/grpc"
+
+type sessionKey struct{}
+
+func withSession(db *AppDB) grpc.UnaryServerInterceptor {
+	return func(
+		ctx context.Context,
+		req any,
+		_ *grpc.UnaryServerInfo,
+		next grpc.UnaryHandler,
+	) (any, error) {
+		// spot-next-line
+		res, err := next(context.WithValue(ctx, sessionKey{}, ant.Session(db)), req)
+
+		return res, toStatus(err)
+	}
+}
+
+func dbOf(ctx context.Context) *AppDB {
+	return ctx.Value(sessionKey{}).(*AppDB)
+}
+```
+
+Install it with `grpc.NewServer(grpc.UnaryInterceptor(withSession(db)))`. Pass the handler's `ctx` to every query: it carries the client's deadline, and a call the client gives up on cancels its query.
+
+## Partial updates with a field mask {#field-mask}
+
+A `FieldMask` lists the fields the client wants changed, so an empty string in the message can mean "clear it". Load the row, copy the fields the mask names, and save:
+
+```go
+import (
+	"example.com/app/blogv1"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+func (s *server) UpdateUser(ctx context.Context, r *blogv1.UpdateUserRequest) (*blogv1.User, error) {
+	db := dbOf(ctx)
+
+	user, err := db.Users.Find(ctx, r.GetUser().GetId())
+	if err != nil {
+		return nil, err
+	}
+
+	// spot-start
+	for _, path := range r.GetUpdateMask().GetPaths() {
+		switch path {
+		case "name":
+			user.Name = r.GetUser().GetName()
+		case "email":
+			user.Email = r.GetUser().GetEmail()
+		default:
+			return nil, status.Errorf(codes.InvalidArgument, "can't update %q", path)
+		}
+	}
+	// spot-end
+
+	if err := db.SaveChanges(ctx); err != nil {
+		return nil, err
+	}
+
+	return userMessage(user), nil
+}
+```
+
+```sql
+-- update_mask: ["name"]
+SELECT ... FROM "users" WHERE "users"."id" = $1 LIMIT $2
+UPDATE "users" SET "name" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+```
+
+The `switch` is also the list of what a client may change. An empty mask changes nothing here, and `SaveChanges` sends no statement. Google's [API guidelines](https://google.aip.dev/134) treat a missing mask as every field that is set, so say in the `.proto` file which one your service does.
+
+{/*
+```go
+import "example.com/app/blogv1"
+
+type server struct{ db *AppDB }
+
+type postStream interface {
+	Context() context.Context
+	Send(*blogv1.Post) error
+}
+```
+*/}
+
+## Page tokens {#page-tokens}
+
+[`After`](/queries/ordering-and-paging) returns an opaque cursor and takes it back, which is what `page_token` and `next_page_token` are for:
+
+```go
+import "example.com/app/blogv1"
+
+func (s *server) ListPosts(ctx context.Context, r *blogv1.ListPostsRequest) (*blogv1.ListPostsResponse, error) {
+	size := int(r.GetPageSize())
+	if size == 0 {
+		size = 20
+	}
+
+	page, err := s.db.Posts.
+		Where(ant.Eq(&Posts.UserID, r.GetUserId())).
+		OrderByDesc(&Posts.CreatedAt).
+		// spot-next-line
+		After(ctx, r.GetPageToken(), min(size, 100))
+	if err != nil {
+		return nil, err
+	}
+
+	res := &blogv1.ListPostsResponse{NextPageToken: page.Next}
+
+	for _, p := range page.Items {
+		res.Posts = append(res.Posts, postMessage(p))
+	}
+
+	return res, nil
+}
+```
+
+`page_size` is 0 when the client leaves it out, and ant refuses a page of 0, so give it a default. A token that was tampered with and a negative size are both `KindInvalid`, so `toStatus` answers `InvalidArgument`. Reads that change nothing can use the shared `s.db`, which tracks nothing.
+
+## Stream rows {#stream}
+
+`Each` reads one row at a time, so a server-streaming call can send a table that doesn't fit in memory:
+
+```go
+import (
+	"example.com/app/blogv1"
+	"google.golang.org/grpc"
+)
+
+func (s *server) ExportPosts(r *blogv1.ExportPostsRequest, stream grpc.ServerStreamingServer[blogv1.Post]) error {
+	ctx, cancel := context.WithTimeout(stream.Context(), time.Minute)
+	defer cancel()
+
+	posts := s.db.Posts.Where(ant.Eq(&Posts.UserID, r.GetUserId())).OrderBy(&Posts.ID)
+
+	// spot-next-line
+	for p, err := range posts.Each(ctx) {
+		if err != nil {
+			return toStatus(err)
+		}
+
+		if err := stream.Send(postMessage(&p)); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+```
+
+The loop holds one connection of the pool until it ends, and a slow client makes it slow. The deadline puts a limit on that. The unary interceptor doesn't run for streams, so this handler calls `toStatus` itself.
+
+## ConnectRPC
+
+A Connect handler wraps the request and the response, and its errors are `*connect.Error`. The codes have the same numbers as gRPC's, so one adapter puts the methods above behind Connect:
+
+```go no-check
+func unary[Req, Res any](
+	ctx context.Context,
+	db *AppDB,
+	r *connect.Request[Req],
+	call func(context.Context, *Req) (*Res, error),
+) (*connect.Response[Res], error) {
+	res, err := call(context.WithValue(ctx, sessionKey{}, ant.Session(db)), r.Msg)
+	if err != nil {
+		s := status.Convert(toStatus(err))
+
+		// spot-next-line
+		return nil, connect.NewError(connect.Code(s.Code()), errors.New(s.Message()))
+	}
+
+	return connect.NewResponse(res), nil
+}
+
+func (c connectServer) UpdateUser(
+	ctx context.Context,
+	r *connect.Request[blogv1.UpdateUserRequest],
+) (*connect.Response[blogv1.User], error) {
+	return unary(ctx, c.s.db, r, c.s.UpdateUser)
+}
+```
+
+gRPC interceptors don't run under Connect, so the adapter puts the session in the context too.

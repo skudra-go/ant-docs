@@ -60,7 +60,7 @@ Without a conflict clause, rows with generated keys go in batches on MySQL too: 
 
 ## Update many rows
 
-`UpdateMany` writes a different value per row, for the columns you name, in a single transaction. Other fields are left alone. As a [bulk `Update`](/writing/update-and-delete#update) does, it stamps `UpdatedAt` unless you name it, moves a [version column](/lifecycle/optimistic-concurrency) on, and skips rows the model's filters leave out, such as soft-deleted ones. Name each column once; naming one twice returns an error before anything runs.
+`UpdateMany` writes a different value per row, for the columns you name, in a single transaction. Other fields are left alone. As a [bulk `Update`](/writing/update-and-delete#update) does, it stamps `UpdatedAt` unless you name it, moves a [version column](/lifecycle/optimistic-concurrency) on without checking it, and skips rows the model's filters leave out, such as soft-deleted ones. Name each column once; naming one twice returns an error before anything runs.
 
 ```go
 alice.Age, bob.Age = 31, 18
