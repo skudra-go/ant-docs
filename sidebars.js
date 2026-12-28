@@ -30,6 +30,7 @@ const sidebars = {
       'app/project-structure',
       'app/server',
       'app/routers',
+      'app/grpc',
       'app/session-per-request',
       'app/errors-to-http',
       'app/list-endpoints',

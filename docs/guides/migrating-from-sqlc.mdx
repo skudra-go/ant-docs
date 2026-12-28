@@ -1,7 +1,7 @@
 ---
 title: Migrating from sqlc to ant
 sidebar_label: Migrating from sqlc
-description: How to migrate from sqlc to ant, the typed Go ORM, query by query, with models, queries, raw SQL, writes, transactions and migrations, and how to move one model at a time while both share a connection pool.
+description: "Move a Go service from sqlc to ant one query at a time: queries, writes and transactions side by side, and how to run both in one transaction."
 # sqlc's calls sit beside ant's: link only names written with their package.
 api_links: qualified
 ---
@@ -224,6 +224,8 @@ bound, err := ant.UseTx(db, sqlTx)
 
 err = bound.Users.Insert(ctx, &User{Name: "Bob", Email: "bob@example.com"})
 ```
+
+sqlc's `sql_package: "pgx/v5"` wants a `pgx.Tx` or a `*pgx.Conn` instead, and [the connection under a `*sql.Tx`](/transactions/connections#share-with-pgx) is one.
 
 Both write on one connection, so a rollback undoes both. ant can't see how the transaction ends, so read [what that means](/transactions/connections#join-a-transaction-started-elsewhere) for its tracker.
 

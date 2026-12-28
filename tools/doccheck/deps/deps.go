@@ -19,6 +19,10 @@ import (
 	_ "github.com/microsoft/go-mssqldb"
 	_ "github.com/shopspring/decimal"
 	_ "go.opentelemetry.io/otel/trace"
+	_ "google.golang.org/grpc"
+	_ "google.golang.org/grpc/codes"
+	_ "google.golang.org/grpc/status"
+	_ "google.golang.org/protobuf/types/known/timestamppb"
 	_ "modernc.org/sqlite"
 
 	_ "github.com/skudra-go/ant"
@@ -40,6 +44,7 @@ import (
 	_ "github.com/skudra-go/ant/secure"
 	_ "github.com/skudra-go/ant/validate"
 
+	_ "example.com/app/blogv1"
 	_ "example.com/app/migrations"
 	_ "example.com/app/models"
 )

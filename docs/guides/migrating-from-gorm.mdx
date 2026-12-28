@@ -1,7 +1,7 @@
 ---
 title: Migrating from GORM to ant
 sidebar_label: Migrating from GORM
-description: How to migrate from GORM to ant, the typed Go ORM, call by call, with models, queries, writes, transactions and migrations, and how to move one model at a time while both libraries share a connection pool.
+description: "Move a Go service from GORM to ant one model at a time: each GORM call beside its ant version, the differences to plan for, and one shared pool."
 # GORM's calls sit beside ant's: link only names written with their package.
 api_links: qualified
 ---
@@ -89,6 +89,14 @@ var Posts = ant.Fields[Post]()
 </Tabs>
 
 `ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`; it has no soft-delete field, see [soft deletes](#soft-deletes). ant ignores `gorm` tags and GORM ignores `ant` tags, so a struct can carry both while it is a model in both. Both name tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), and both find a `[]Post` field with `Post.UserID` as a one-to-many relation. A struct that embeds `gorm.Model` works in ant, apart from soft deletes. Add the ant context and a probe for each model you move.
+
+What a model says to GORM in a method or a tag has to be said again to ant, and ant can't tell you it is missing:
+
+| GORM | ant |
+| --- | --- |
+| `func (User) TableName() string { return "members" }` | `b.Table("members")` in [`Configure`](/models/configure). ant doesn't call `TableName` |
+| `gorm:"column:mail"` | `ant:"column=mail"` |
+| `gorm:"primaryKey"` on a field not called `ID` | `b.Key(&Users.Code)`. Without it the model [has no key](/models/keys), and that goes for a field spelled `Id` too |
 
 ## Queries
 
