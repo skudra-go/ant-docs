@@ -1,5 +1,5 @@
 import React from 'react';
-import {data} from './BenchTable';
+import {data, thousands} from './BenchTable';
 
 // SpeedChart draws one row of the benchmark table as bars, for a reader who won't
 // open the benchmarks page. It takes its numbers from BenchTable, so the two can't
@@ -34,7 +34,7 @@ export default function SpeedChart() {
             </span>
             <span className="speed__track">
               <span className="speed__bar" style={{width: `${(row[key] / max) * 100}%`}} />
-              <span className="speed__value">{row[key].toLocaleString('en-US')}</span>
+              <span className="speed__value">{thousands(row[key])}</span>
             </span>
           </li>
         ))}

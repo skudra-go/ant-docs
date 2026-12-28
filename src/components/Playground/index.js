@@ -80,16 +80,18 @@ function Code({example, params, set}) {
 
         return (
           <div key={i} className={clsx('playground__line', off && 'playground__line--off')}>
-            <span className="playground__switch">
-              {first && (
+            {first ? (
+              <label className="playground__switch">
                 <input
                   type="checkbox"
                   aria-label={`Keep the line ${text}`}
                   checked={params.on[line.key]}
                   onChange={(event) => set({on: {...params.on, [line.key]: event.target.checked}})}
                 />
-              )}
-            </span>
+              </label>
+            ) : (
+              <span className="playground__switch" />
+            )}
             <code>
               {parts(line.code).map((part, j) =>
                 part.field ? (

@@ -3,6 +3,7 @@ const antPrism = require('./src/theme/prism-ant');
 
 const api = require('./src/remark/api.json');
 const apiLinks = require('./src/remark/api-links');
+const htmlTemplate = require('./src/html-template');
 
 const repo = 'https://github.com/skudra-go/ant';
 
@@ -32,6 +33,8 @@ const config = {
       onBrokenMarkdownLinks: 'throw',
     },
   },
+
+  ssrTemplate: htmlTemplate,
 
   clientModules: ['./src/fonts.js', './src/api-cards.js'],
 
@@ -120,6 +123,8 @@ const config = {
   ],
 
   plugins: [
+    './src/plugins/small-prism',
+    './src/plugins/react-chunk',
     [
       './src/plugins/llms',
       {

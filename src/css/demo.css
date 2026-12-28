@@ -4,7 +4,7 @@
    content, and only code scrolls, sideways. */
 
 .demo {
-  --demo-good: #15803d;
+  --demo-good: #137537;
   --demo-good-tint: rgb(21 128 61 / 9%);
   --demo-bad: var(--ant-rose);
   --demo-bad-tint: rgb(201 51 92 / 8%);
@@ -352,7 +352,7 @@ html[data-theme='dark'] .demo {
 }
 
 .demo__line.is-off {
-  opacity: 0.55;
+  opacity: 0.8;
 }
 
 .demo__squiggle,

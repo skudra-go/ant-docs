@@ -6,7 +6,7 @@
   --ant-raised: #f1f5f9;
   --ant-ink: #0d1220;
   --ant-ink-soft: #475569;
-  --ant-ink-faint: #64748b;
+  --ant-ink-faint: #586780;
   --ant-heading: #1e293b;
   --ant-line: #e2e8f0;
   --ant-lavender: #b6a4f8;
@@ -18,10 +18,11 @@
   --ant-stage-raised: #161d2e;
   --ant-stage-line: #273149;
   /* Text on the stage, the same in both modes because the stage is always dark:
-     code, and the quieter text of a code block's title bar. */
+     code, and the quieter text of a code block's title bar. Each of them, and each
+     --ant-ink colour, keeps a contrast of 4.5:1 on every background it is used on. */
   --ant-stage-ink: #e6eaf2;
   --ant-stage-muted: #94a0b4;
-  --ant-stage-dim: #6b7690;
+  --ant-stage-dim: #8c97ac;
   --ant-spot: #c4b5fd;
   --ant-pain: #ff7d9c;
   --ant-fix: #c4b5fd;
@@ -41,6 +42,7 @@
   --ifm-background-color: var(--ant-paper);
   --ifm-background-surface-color: var(--ant-paper);
   --ifm-color-emphasis-300: var(--ant-line);
+  --ifm-color-emphasis-600: var(--ant-ink-faint);
   --ifm-toc-border-color: var(--ant-line);
   --ifm-hr-background-color: var(--ant-line);
 
@@ -68,6 +70,7 @@
   --ifm-navbar-item-padding-horizontal: 0.7rem;
   --ifm-navbar-link-color: var(--ant-ink-soft);
   --ifm-navbar-link-hover-color: var(--ant-ink);
+  --ifm-navbar-search-input-placeholder-color: var(--ant-ink-faint);
   --ifm-footer-background-color: transparent;
   --ifm-footer-padding-vertical: 1.5rem;
 
@@ -113,6 +116,7 @@ html[data-theme='dark'] {
   --ifm-menu-color-background-hover: transparent;
   --ifm-navbar-link-color: var(--ant-ink-soft);
   --ifm-navbar-link-hover-color: var(--ant-ink);
+  --ifm-navbar-search-input-placeholder-color: var(--ifm-color-emphasis-500);
 
   --ifm-color-primary: #c4b5fd;
   --ifm-color-primary-dark: #ab98fc;
@@ -323,8 +327,16 @@ button[class*='announcementBarClose_']:hover {
   padding-right: 1.25rem;
 }
 
+/* The mobile menu is in the page before it is opened. Closed, it is not laid out, and
+   stays drawn until it has slid away. The other transitions are Infima's. */
 .navbar-sidebar {
   background-color: var(--ant-paper);
+  transition-behavior: allow-discrete;
+  transition-property: opacity, visibility, transform, content-visibility;
+}
+
+.navbar:not(.navbar-sidebar--show) .navbar-sidebar {
+  content-visibility: hidden;
 }
 
 .navbar__logo {
@@ -702,8 +714,9 @@ button[class*='announcementBarClose_']:hover {
   transition: opacity 180ms ease;
 }
 
+/* Less than 0.8 takes the comments below a contrast of 4.5:1. */
 .theme-code-block:has(.code-spot) .token-line:not(.code-spot) {
-  opacity: 0.74;
+  opacity: 0.8;
 }
 
 .theme-code-block:has(.code-spot):hover .token-line:not(.code-spot),
@@ -944,6 +957,72 @@ button[class*='announcementBarClose_']:hover {
 .theme-doc-markdown:has(.hero-ant) {
   max-width: 1020px;
   margin: 0 auto;
+}
+
+/* The page is long, so a browser lays out the blocks below the first screen only
+   when a reader comes near them. --block-size is what a block takes up until then, a
+   little more than its real height, so the scrollbar stays put. The footer is on
+   every page. */
+.hero-ant
+  ~ :is(.demo, .playground, .quotes, .routes, .theme-tabs-container, .verdict, .speed, .feature-grid, .star-box),
+.theme-layout-footer {
+  contain-intrinsic-block-size: auto var(--block-size, 19rem);
+  content-visibility: auto;
+}
+
+/* That clips what sticks out of a block, such as an API card, the demo's list and a
+   focus outline, so it is off while a block is in use. */
+.hero-ant ~ :is(.demo, .playground, .routes, .theme-tabs-container, .feature-grid):is(:hover, :focus-within),
+.theme-layout-footer:focus-within {
+  content-visibility: visible;
+}
+
+/* A link to a heading, such as /#install, needs the real height of all that is above
+   it. */
+.hero-ant:has(~ :target) ~ * {
+  content-visibility: visible;
+}
+
+.hero-ant ~ :is(.demo, .playground) {
+  --block-size: 56rem;
+}
+
+.hero-ant ~ .feature-grid {
+  --block-size: 74rem;
+}
+
+.hero-ant ~ .feature-grid ~ .feature-grid {
+  --block-size: 22rem;
+}
+
+.theme-layout-footer {
+  --block-size: 20rem;
+}
+
+@media (max-width: 720px) {
+  .hero-ant ~ .demo {
+    --block-size: 88rem;
+  }
+
+  .hero-ant ~ .playground {
+    --block-size: 102rem;
+  }
+
+  .hero-ant ~ :is(.quotes, .routes, .speed) {
+    --block-size: 38rem;
+  }
+
+  .hero-ant ~ .feature-grid {
+    --block-size: 148rem;
+  }
+
+  .hero-ant ~ .feature-grid ~ .feature-grid {
+    --block-size: 48rem;
+  }
+
+  .theme-layout-footer {
+    --block-size: 82rem;
+  }
 }
 
 .hero-ant {
@@ -1512,7 +1591,7 @@ button[class*='announcementBarClose_']:hover {
 }
 
 .trace h4,
-.paths h4 {
+.paths h3 {
   color: inherit;
 }
 
@@ -1764,7 +1843,7 @@ button[class*='announcementBarClose_']:hover {
   border-color: var(--ant-spot);
 }
 
-.markdown .save-demo__result h4 {
+.markdown .save-demo__result h3 {
   color: inherit;
   font-size: 0.92rem;
   margin: 0;
@@ -2021,7 +2100,7 @@ button[class*='announcementBarClose_']:hover {
   padding: 0.8rem 0.95rem;
 }
 
-.markdown .path h4 {
+.markdown .path h3 {
   font-size: 1rem;
   margin: 0 0 0.55rem;
 }

@@ -36,6 +36,7 @@ The owner often has `npm start` running on port 3000. Never stop it. Run a serve
 | `src/components/AntDemo/` | the demo on the home page. `playground.mjs` holds the code it shows and the rules for what go build says; `recorded.json` holds the SQL, rows and migration files, written by `DATABASE_URL=... npm run record:demo` from ant on PostgreSQL. `src/ant-demo.test.mjs` checks the rules against the compiler, that every file shown builds and is gofmt'ed, and the migrations against `migrate diff`, so after a bump run `npm run record:demo`, then `npm test` |
 | `src/remark/` | the API link plugin and `api.json`, the names of the release's API |
 | `src/plugins/llms.js`, `src/plugins/llms-intro.md` | `/llms.txt`, `/llms-full.txt` and a `.md` copy of each page. Keep `llms-intro.md` in step with ant's `skills/ant/SKILL.md` |
+| `src/prism.js`, `src/html-template.js`, `src/theme/Root.js`, `src/plugins/small-prism.js`, `react-chunk.js` | what keeps the pages quick to load: only Go's grammar and those of `prism.additionalLanguages`, the page drawn before its scripts run, preloaded fonts, and React in a script of its own. A fence in a new language needs its grammar added to that list, and `npm test` says so |
 | `tools/doccheck/` | the sample checker; `cmd/doccheck/prelude.txt` declares what every sample can use |
 | `static/`, `src/css/` | images and the theme: purple accents on cold neutrals; rose only for pain-point underlines |
 

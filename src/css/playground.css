@@ -145,9 +145,12 @@
   padding: 0.7rem 0;
 }
 
+/* A line is as tall as the smallest comfortable target for a finger, 24px, because
+   its switch is one. */
 .playground__line {
   align-items: center;
   display: flex;
+  min-height: 1.5rem;
   min-width: max-content;
   padding-right: 1rem;
 }
@@ -158,9 +161,14 @@
 
 .playground__switch {
   align-items: center;
+  align-self: stretch;
   display: flex;
   flex: 0 0 2.5rem;
   justify-content: center;
+}
+
+label.playground__switch {
+  cursor: pointer;
 }
 
 .playground__switch input {
@@ -180,11 +188,6 @@
   white-space: pre;
 }
 
-.playground__line--off code {
-  opacity: 0.45;
-  text-decoration: line-through;
-}
-
 .playground__value {
   background: rgb(196 181 253 / 15%);
   border: 0;
@@ -201,7 +204,7 @@
 }
 
 .playground__go--comment {
-  color: #8590a3;
+  color: var(--ant-stage-muted);
   font-style: italic;
 }
 
@@ -216,6 +219,21 @@
 
 .playground__go--function {
   color: #e7deff;
+}
+
+/* A line that is switched off reads as one quiet colour. */
+.playground__line--off code,
+.playground__line--off code :is(span, input) {
+  color: var(--ant-stage-dim);
+}
+
+.playground__line--off code {
+  text-decoration: line-through;
+}
+
+.playground__line--off .playground__value {
+  background: none;
+  border-bottom-color: var(--ant-stage-dim);
 }
 
 .playground .collapsible-code {
