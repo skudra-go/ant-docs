@@ -77,16 +77,22 @@ func postMessage(p *Post) *blogv1.Post {
 
 ### Why not use the generated struct as the model {#generated-structs}
 
-It looks like it saves a struct, and with a flat message it partly works, which makes it worse:
+It looks like it saves a struct. `ant.Open` refuses most of them, and says what to write instead:
 
-- ant reads a pointer to a struct as a [relation](/relations/declaring), so a `*timestamppb.Timestamp` stops `ant.Open` with `relation has no foreign key: User.CreatedAt`. No foreign key fixes that. The field has to be a `time.Time`.
-- `protoc` writes the key as `Id`, and ant's convention is `ID`. A struct with only `Id` is a [model without a key](/models/keys): its table has no primary key and no generated IDs.
+- A `*timestamppb.Timestamp` isn't a column. The model has a `time.Time`:
+
+  ```text
+  ant: invalid schema: User.CreatedAt: timestamppb.Timestamp is a protobuf message, which is neither a column nor a model: declare it as time.Time, or *time.Time if it can be NULL, and convert with AsTime and timestamppb.New
+  ```
+
+- `protoc` writes the key as `Id`, and ant's convention is `ID`. A struct with `Id` and no key is [refused too](/models/keys#id-spelling).
 - A `oneof` is an interface field, which has no column.
-- Every change to the API would change the table, and a column you add for yourself would be sent to clients.
+
+A flat message of plain fields can still be a model, with `b.Key(&Users.Id)`, and it is a poor trade: every change to the API would change the table, and a column you add for yourself would be sent to clients.
 
 Enums are the exception. A generated enum is an `int32` underneath, so a model can have a `blogv1.Role` field, and it is stored as an integer.
 
-To store a whole message in one column, marshal it yourself with `protojson` or `proto.Marshal` into a `json.RawMessage` or a `[]byte`. [`ant.JSON`](/models/custom-types) uses `encoding/json`, which can write a message with a `oneof` and can't read it back.
+To store a whole message in one column, marshal it yourself with `protojson` or `proto.Marshal` into a `json.RawMessage` or a `[]byte`. [`ant.JSON`](/models/custom-types) uses `encoding/json`, which can write a message with a `oneof` and can't read it back, so `ant.Open` refuses that one.
 
 ## Errors to status codes {#errors}
 

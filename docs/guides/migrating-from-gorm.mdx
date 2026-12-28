@@ -23,7 +23,8 @@ GORM builds queries from strings and creates tables with `AutoMigrate`; ant take
 | `First(&user, id)` | `Find(ctx, id)` | |
 | `Find(&users)` | `All(ctx)` | No rows is an empty slice in both |
 | `Create(&user)` | `Insert(ctx, user)` | |
-| `Save(&user)` | Change a loaded entity, then `SaveChanges(ctx)` | [Writes only the changed columns](#save-and-updates) |
+| `Save(&user)`, loaded and edited | Change a loaded entity, then `SaveChanges(ctx)` | [Writes only the changed columns](#save-and-updates) |
+| `Save(&user)`, built from a request | `Update(ctx, user)` | Writes every column by key, and [never inserts](#save-and-updates) |
 | `Model(&user).Updates(User{...})` | `SaveChanges(ctx)`, or `Where(...).Update(ctx, ant.Set(...))` | Zero values are written |
 | `Delete(&user)` | `ant.Remove(ctx, session, user)`, then `SaveChanges(ctx)` | Deletes the row, and runs delete hooks |
 | `Model(&user).Association("Tags").Append(&tag)` | `ant.Link(ctx, session, user, &Users.Tags, tag)` | Many-to-many join table only. [Details](#smaller-differences) |
@@ -90,13 +91,13 @@ var Posts = ant.Fields[Post]()
 
 `ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`; it has no soft-delete field, see [soft deletes](#soft-deletes). ant ignores `gorm` tags and GORM ignores `ant` tags, so a struct can carry both while it is a model in both. Both name tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), and both find a `[]Post` field with `Post.UserID` as a one-to-many relation. A struct that embeds `gorm.Model` works in ant, apart from soft deletes. Add the ant context and a probe for each model you move.
 
-What a model says to GORM in a method or a tag has to be said again to ant, and ant can't tell you it is missing:
+What a model says to GORM in a method or a tag has to be said again to ant. `ant.Open` refuses a `TableName` that names another table and a field `Id` with no key, but it can't see a `gorm` tag you forgot:
 
 | GORM | ant |
 | --- | --- |
-| `func (User) TableName() string { return "members" }` | `b.Table("members")` in [`Configure`](/models/configure). ant doesn't call `TableName` |
+| `func (User) TableName() string { return "members" }` | `b.Table("members")` in [`Configure`](/models/configure). ant doesn't call `TableName`, and `ant.Open` asks for this |
 | `gorm:"column:mail"` | `ant:"column=mail"` |
-| `gorm:"primaryKey"` on a field not called `ID` | `b.Key(&Users.Code)`. Without it the model [has no key](/models/keys), and that goes for a field spelled `Id` too |
+| `gorm:"primaryKey"` on a field not called `ID` | `b.Key(&Users.Code)`. Without it the model [has no key](/models/keys). A field [spelled `Id`](/models/keys#id-spelling) needs it too |
 
 ## Queries
 
@@ -213,7 +214,24 @@ GORM's `First` orders by the primary key. ant's `First` takes the order you give
 
 GORM's `Save` [writes every column](/guides/gorm-save-updates-all-columns), and `Updates` with a struct [skips zero values](/guides/gorm-zero-values), so `Updates(User{Age: 0})` leaves the age alone. ant writes zero values like any other, and `SaveChanges` writes only the columns that changed since the entity was loaded. Code that relied on `Updates` skipping fields should load the row, change it and call `SaveChanges`.
 
-A struct built by hand, such as a request body, isn't tracked, so `SaveChanges` has nothing to compare it with. [`ant.MarkModified`](/tracking/entity-states#write-every-column) makes the next save write every column, as GORM's `Save` does.
+A struct built by hand, such as a request body, isn't tracked, so `SaveChanges` has nothing to compare it with. [`Update`](/writing/update-and-delete#update-an-entity) on the table writes every column of it by key, as `Save` does, with two differences. `Save` inserts a row when there is none with that key, and `Update` returns `ant.ErrNotFound`. `Save` also writes a zero `CreatedAt` over the one in the row, and `Update` keeps the row's.
+
+```go
+user := &User{Name: in.Name, Email: in.Email, Age: in.Age}
+user.ID = id
+
+// spot-next-line
+err := db.Users.Update(ctx, user)
+```
+
+{/*
+```go
+var in struct {
+	Name, Email string
+	Age         int
+}
+```
+*/}
 
 ### Hooks
 

@@ -37,7 +37,7 @@ Run each with `go run ./cmd/migrate <command>`. They work on every database; the
 | `baseline [version]` | Record migrations as applied without running them, through the version; with none, only when one is left to record |
 | `repair` | Accept changed files, clear failed runs, and forget missing files |
 | `seed [name...]` | Run seeders |
-| `reset` | Delete everything and apply all migrations, `--seed` to seed too. Takes `--lock-timeout` as `up` does |
+| `reset` | Delete everything and apply all migrations, `--seed` to seed too. It reads the files first, and deletes nothing if they can't be used. Takes `--lock-timeout` as `up` does |
 
 These take `--dsn`, and otherwise read `DATABASE_URL`, then `Config.DSN`. `up`, `status` and `baseline` refuse a missing versions folder, rather than apply nothing from the wrong directory.
 
@@ -54,6 +54,8 @@ The source is `--dsn`, `DATABASE_URL` or `Config.DSN`. Where the driver can't te
 ```text
 Error: ant: migrations are pending: 1 waiting
 ```
+
+In a terminal, `status` colors each state: green for applied, yellow for pending or late, red for failed, changed or missing. Errors and warnings are colored too. A file, a pipe and a CI log get plain text, and `NO_COLOR=1` turns colors off.
 
 ## Look at the models
 
@@ -151,4 +153,4 @@ go run ./cmd/migrate repair
 Accepted the current contents of 0015_orders.
 ```
 
-It also clears a failed no-transaction run, so `up` replays that file from its first statement, and forgets a migration whose file is gone. If you finished a failed file by hand, use `baseline <version>` instead. It refuses a file whose version ran as a different migration, as after a renumbering. [Troubleshooting](/migrations/troubleshooting) says when to use each.
+It also clears a failed no-transaction run, so `up` replays that file from its first statement (remove the tables the failed run left before that), and forgets a migration whose file is gone. If you finished a failed file by hand, use `baseline <version>` instead. It refuses a file whose version ran as a different migration, as after a renumbering. [Troubleshooting](/migrations/troubleshooting) says when to use each.

@@ -421,7 +421,7 @@ var Invoices = ant.Fields[Invoice]()
 
 ## Models without a key
 
-A model with no `ID` field has no key. The spelling counts: `Id`, as `protoc` and some generators write it, is an ordinary column, so rename it or call `b.Key(&Users.Id)`. A model without a key inserts and queries like any other, and `Find`, `DeleteByID` and `Reload` return `ant.ErrNoKey`. `b.NoKey()` does the same for a model whose `ID` column isn't unique, such as an event log.
+A model with no `ID` field has no key. It inserts and queries like any other, and what needs a key returns `ant.ErrNoKey`: `Find`, `DeleteByID`, `Reload`, `Update` of an entity, and `Page` and `After` on the table. `b.NoKey()` does the same for a model whose `ID` column isn't unique, such as an event log.
 
 ```go
 type LogLine struct {
@@ -437,6 +437,22 @@ func (LogLine) Configure(b *ant.ModelBuilder[LogLine]) {
 err := db.Logs.Insert(ctx, &LogLine{Text: "x"})
 // INSERT INTO "log_lines" ("id", "text") VALUES ($1, $2) -- $1 = 0
 ```
+
+An edit of a row without a key can't be saved, since no `WHERE` would find that row alone. `SaveChanges` returns `ant.ErrNoKey` and writes nothing, so change such rows with a [bulk `Update`](/writing/update-and-delete#update):
+
+```text
+ant: model has no primary key: Rate was changed (Value) and can't be saved without one: name a key with b.Key, or write the row with Update and a condition
+```
+
+### A field spelled Id {#id-spelling}
+
+`Id`, as `protoc` and some generators write it, is not the key. `ant.Open` refuses a model that has one and no key, and the error has the three ways out:
+
+```text
+ant: model has no primary key: A.Id is not the key: name it ID, or call b.Key(&...Id) in A's Configure, or b.NoKey() if it is not one
+```
+
+Up to v0.12.0 such a model opened, and its table had no primary key and no generated IDs.
 
 :::tip[The wrong key type]
 

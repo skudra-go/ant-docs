@@ -305,7 +305,7 @@ func TestRecycle(t *testing.T) {
 [{"id": 1, "name": "Ada", "created_at": "2026-01-01T00:00:00Z"}]
 ```
 
-Rows go in as written, with no hooks, Go defaults or timestamps, so parents come first. A row of `{}` takes the table's defaults on every database. A file may give generated keys: the next row a test inserts takes a key past them, because `Load` moves the PostgreSQL sequence on, and on SQL Server writes with `IDENTITY_INSERT` on. A sequence doesn't go back when `Isolate` rolls back. Names are quoted for the context's database. An array loads into a PostgreSQL array column, as in `"tags": ["go", "db"]`, any other nested value is stored as JSON text, and `null` is `NULL`. Other values are passed as the file has them, and MySQL and MariaDB don't read `2026-01-01T00:00:00Z`, so fixtures for them write `2026-01-01 00:00:00`.
+Rows go in as written, with no hooks, Go defaults or timestamps, so parents come first. A row of `{}` takes the table's defaults on every database. A file may give generated keys: the next row a test inserts takes a key past them, because `Load` moves the PostgreSQL sequence on, and on SQL Server writes with `IDENTITY_INSERT` on. A sequence doesn't go back when `Isolate` rolls back. Names are quoted for the context's database. An array loads into a PostgreSQL array column, as in `"tags": ["go", "db"]`, any other nested value is stored as JSON text, and `null` is `NULL`. Other values are passed as the file has them, and MySQL and MariaDB don't read `2026-01-01T00:00:00Z`, so fixtures for them write `2026-01-01 00:00:00`. On SQLite `Load` stores a time as ant writes it, so a filter on it matches.
 
 ```go
 //go:embed testdata

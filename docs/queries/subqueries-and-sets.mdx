@@ -154,7 +154,7 @@ SQL Server takes `WITH` only at the start of a statement, so it can't run an `Up
 
 `Recursive` follows a model's relation to itself from the rows of the query down to the leaves. `RecursiveOne` walks up to the parents instead. The relation's own [`Where` and `Morph` type](/relations/advanced#scoped-relations-and-latest-of-many) apply to every row it reaches, so a `Children` relation without archived folders leaves out an archived folder and everything under it. The rows you start from are kept as they are.
 
-A relation through a join table, or one with `Latest` or `Oldest`, returns `ant.ErrNotImplemented`. If the query [picks columns](#pick-columns), keep the key in it, and for `RecursiveOne` the foreign key too, since each step joins on them.
+A relation through a join table, or one with `Latest` or `Oldest`, returns `ant.ErrNotImplemented`. If the query [picks columns](#pick-columns), `Recursive` adds the model's key and the columns it follows, so they are filled in the results too.
 
 ```go
 type Folder struct {

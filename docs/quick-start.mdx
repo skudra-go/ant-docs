@@ -36,7 +36,7 @@ It needs Go 1.27 or later. The first run takes about 30 seconds, mostly compilin
 
 ## Start a web service
 
-`antnew` writes a JSON API with a migrate command and tests that pass. It asks for the router, the database and a few extras, then writes ordinary Go files that don't depend on it.
+`antnew` writes a JSON API with users and their posts, a migrate command and tests that pass. You pick the router, the database and a few extras with the arrow keys, and it writes ordinary Go files that don't depend on it.
 
 ```bash
 go run github.com/skudra-go/ant/tools/antnew@latest shop
@@ -55,12 +55,26 @@ go run ./cmd/server
 Then, in another terminal:
 
 ```bash
-curl -X POST localhost:8080/tasks -H 'Content-Type: application/json' -d '{"title": "Water the plants"}'
+curl -X POST localhost:8080/users -H 'Content-Type: application/json' -d '{"name": "Ann", "email": "ann@example.com"}'
+curl -X POST localhost:8080/users/1/posts -H 'Content-Type: application/json' -d '{"title": "Hello"}'
 ```
 
 ```json
-{"id":1,"createdAt":"2026-12-25T15:25:47.728112Z","updatedAt":"2026-12-25T15:25:47.728112Z","title":"Water the plants","done":false}
+{"id":1,"createdAt":"2026-12-28T23:18:45.038226Z","updatedAt":"2026-12-28T23:18:45.038226Z","name":"Ann","email":"ann@example.com"}
+{"id":1,"createdAt":"2026-12-28T23:18:45.08345Z","updatedAt":"2026-12-28T23:18:45.08345Z","userId":1,"title":"Hello","body":"","published":false}
 ```
+
+The files are laid out by layer. A change to a model is an edit in `models/` and a `go run ./cmd/migrate diff <name>`:
+
+```text
+app.go, config.go, services.go   the app: its settings, the database and the services
+cmd/server, cmd/migrate          the two programs
+models/                          the structs and the database type
+services/                        what the program does with them
+router/                          the HTTP handlers and their tests
+migrations/                      the SQL files
+```
+
 
 | Flag | Takes |
 | --- | --- |
@@ -68,6 +82,7 @@ curl -X POST localhost:8080/tasks -H 'Content-Type: application/json' -d '{"titl
 | `-db` | `postgres`, `mysql`, `mariadb`, `sqlite` or `sqlserver` |
 | `-rules` | what checks the input: `ant` or `validator` |
 | `-with` | extras, separated by commas: `docker`, `otel`, `ci`, `agents`, or `none` |
+| `-models` | the folder of the models, `models` if you leave it out |
 | `-dry-run` | lists the files and writes nothing |
 
 Flags go before the folder. To add ant to a project you already have, run it in the folder with the `go.mod`. It writes the models, the migrate command and a first migration, and prints how to connect them to your handlers:

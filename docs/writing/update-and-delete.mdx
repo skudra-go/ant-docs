@@ -1,14 +1,60 @@
 ---
 title: "Update and delete rows in Go"
 sidebar_label: "Update and delete"
-description: "Update and delete rows in Go with ant: explicit assignments, relative values, validation, a guard against writes with no condition, limits, and RETURNING."
+description: "Update and delete rows in Go with ant: a whole entity by its key, explicit assignments, relative values, validation, a guard against writes with no condition, limits, and RETURNING."
 ---
 
-`Update` and `Delete` write straight to the database without loading anything, and return how many rows they touched. To save changes to entities you've loaded, use [`SaveChanges`](/tracking/save-changes).
+Write a whole entity by its key, or name the columns and rows to change. Neither loads anything first. To write only what changed on entities you've loaded, use [`SaveChanges`](/tracking/save-changes).
 
-## Update
+| You have | Use |
+| --- | --- |
+| The whole row, as a `PUT` sends it | `db.Users.Update(ctx, user)` |
+| Some columns, or a condition | `db.Users.Where(...).Update(ctx, ant.Set(...))` |
+| An entity you loaded and changed | [`session.SaveChanges(ctx)`](/tracking/save-changes) |
+| Many entities, and the columns to write | [`db.Users.UpdateMany`](/writing/bulk) |
 
-Assignments are explicit, so zeros and `nil` are written.
+## Update a whole entity {#update-an-entity}
+
+`Update` on a table writes every column of an entity to the row with its key. It needs no [session](/tracking/sessions):
+
+```go
+user := &User{Name: "Alice B.", Email: "alice@example.com", Age: 31}
+user.ID = id
+
+// spot-next-line
+err := db.Users.Update(ctx, user)
+// UPDATE "users" SET "name" = $1, "email" = $2, "age" = $3, "bio" = $4, "updated_at" = $5
+// WHERE "users"."id" = $6
+```
+
+Zero values are written too: the `Bio` left out above becomes `NULL`. So give it the whole row, and name the columns [below](#update) to change some of them.
+
+| The row | Result |
+| --- | --- |
+| Isn't there, is [soft-deleted](/lifecycle/soft-deletes), or is hidden by a [global filter](/lifecycle/global-filters) | `ant.ErrNotFound`, and nothing is inserted |
+| Has another [version](/lifecycle/optimistic-concurrency) than the entity | `ant.ErrConcurrency` |
+
+An entity with no key set is `ant.ErrZeroKey`, which catches a forgotten `user.ID = id` before anything is sent. A model with no key at all is `ant.ErrNoKey`.
+
+Some fields keep what the row has:
+
+- `CreatedAt` and [`immutable`](/models/field-roles#write-a-value-once) fields are never updated. An entity that doesn't hold its `CreatedAt`, an immutable field or its version gets it from the row, in one more `SELECT`, so you can send the entity back to a client.
+- A zero `writeonly` field, such as a password hash, is left alone, because no read fills it. Its rules are skipped as well.
+- Relations are ignored: a nil `Posts` deletes no posts, and `User` doesn't set `UserID`.
+
+A version is checked when the entity carries one. Without one the write goes ahead and the row's version still goes up, so send the version to the client and take it back to catch a stale edit.
+
+Rules, hooks, observers and interceptors run as they do for `SaveChanges`. Give it several entities and they are written in one transaction, all or none:
+
+```go
+err := db.Users.Update(ctx, alice, bob)
+```
+
+To insert the row when it isn't there, use [`Upsert`](/writing/upsert-and-merge).
+
+## Update by condition {#update}
+
+`Update` on a query changes the columns you name in every row that matches, and returns how many it touched. Assignments are explicit, so zeros and `nil` are written.
 
 ```go
 n, err := db.Users.
@@ -209,9 +255,9 @@ err = db.Users.Reload(ctx, user)
 // SELECT ... FROM "users" WHERE "users"."id" = $1
 ```
 
-:::note[Bulk writes skip the model layer]
+:::note[Writes by condition skip the model layer]
 
-`Update` and `Delete` run no hooks, no `SaveInterceptor` and no observers, because they load no entities, and a bulk update doesn't touch tracked structs. They do apply [global filters](/lifecycle/global-filters), field rules, timestamps and the version.
+`Update` and `Delete` on a query run no hooks, no `SaveInterceptor` and no observers, because they load no entities, and a bulk update doesn't touch tracked structs. They do apply [global filters](/lifecycle/global-filters), field rules, timestamps and the version.
 
 :::
 

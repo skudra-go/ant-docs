@@ -23,7 +23,7 @@ For the safety features in one place, see [Mistakes ant catches](/mistakes-ant-c
 
 - [Conditions](/queries/conditions): comparisons, `In`, `NULL`, `And`, `Or` and `Not`, text searched as it was typed with `Contains`, two columns compared, and one value searched across several columns.
 - [Reading rows](/queries/reading-rows): `All`, `First`, `Single` and `Find`, streaming with `Each`, counts, one column, and reads that skip the tracker.
-- [Ordering and paging](/queries/ordering-and-paging): sorting, including by a column a request names, offsets, numbered pages, cursors and batches.
+- [Ordering and paging](/queries/ordering-and-paging): sorting, including by a column a request names, offsets, batches, and numbered or cursor pages of a query or a whole table.
 - [Aggregates and grouping](/queries/aggregates-and-grouping): sums, averages, `GROUP BY` and `HAVING`, with results typed in Go.
 - [Expressions](/queries/expressions): arithmetic, built-in functions, `CASE` and any database function, with the Go type checked.
 - [Projections](/queries/projections): rows shaped into your own types, in Go with `Select` or in SQL with `Project`.
@@ -90,7 +90,7 @@ On all five databases. What one can't do, `diff` refuses with the reason.
 
 ## Tooling
 
-- [antnew](/quick-start#start-a-web-service): a new web service from one command, or ant added to a project you have.
+- [antnew](/quick-start#start-a-web-service): a new web service from one command, chosen with the arrow keys, or ant added to a project you have.
 - [Inspecting queries](/tooling/inspecting-queries): `ToSQL`, `Explain`, `Debug`, and `DryRun`, which runs code and rolls it back.
 - [Logging](/tooling/logging): statements through `log/slog`, or as lines you can read while you develop, with slow queries marked and values left out unless you ask for them.
 - [Interceptors and events](/tooling/interceptors): code that runs around every statement and every save, or refuses one.

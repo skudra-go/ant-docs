@@ -24,10 +24,12 @@ The column depends on the database. PostgreSQL has the most types, so it comes f
 | `time.Time` | `timestamptz` | `datetime(6)` | `datetime` | `datetime2` |
 | `[]byte` | `bytea` | `longblob` | `blob` | `varbinary(max)` |
 | `[16]byte`, such as `uuid.UUID` | `uuid` | `char(36)` | `text` | `char(36)` |
+| `[16]byte` that stores its bytes, such as `ulid.ULID` | `bytea` | `binary(16)` | `text` | `binary(16)` |
 | `decimal.Decimal` from `github.com/shopspring/decimal` | `numeric` | `decimal(65,30)` | `numeric` | `decimal(38,18)` |
 | `json.RawMessage`, a map with string keys, `ant.JSON[T]` | `jsonb` | `json` | `text` | `nvarchar(max)` |
 | `time.Duration` | `interval` | `bigint` | `integer` | `bigint` |
-| `net.IP`, `netip.Addr` | `inet` | `varchar(45)` | `text` | `nvarchar(45)` |
+| `netip.Addr` | `inet` | `varchar(45)` | `text` | `nvarchar(45)` |
+| `net.IP` | `inet` | `varbinary(16)` | `text` | `varbinary(16)` |
 | `netip.Prefix` | `cidr` | `varchar(49)` | `text` | `nvarchar(49)` |
 
 pgx reads and writes a `netip.Addr` or `netip.Prefix` itself. On the other databases ant stores it as its text.
@@ -38,10 +40,13 @@ Only PostgreSQL has arrays:
 | --- | --- |
 | A slice of a type above, such as `[]string` or `[]time.Duration`, but not `[]byte` | an array of it: `text[]`, `interval[]` |
 | `postgres.Array[T]` | `text[]`, `bigint[]`, and so on |
+| A `[]string` with [`.Enum`](#enums-and-sequences) | an array of the enum: `tag_kind[]` |
 
 On the other databases a slice has no column type, and `diff` stops and names the field: store it as `ant.JSON[[]string]`, or set the type.
 
 A `string` with no length is `varchar(255)` on MySQL and MariaDB, where `text` can't be indexed without a prefix, and `nvarchar(255)` on SQL Server, where `nvarchar(max)` can't be a key. For more, give the field a length or a type, as `b.Column(&Posts.Body).Type("longtext")`. A `uuid.UUID` is `char(36)` on SQL Server; for a `uniqueidentifier`, which [works too](/models/keys#uuid-columns-outside-postgresql), give the field that type. SQLite's `integer` is a signed 64-bit value, and its driver refuses a `uint64` above that on write.
+
+`sql.Null[T]`, a pointer, `uuid.NullUUID` and `decimal.NullDecimal` take the column of the plain type, and allow `NULL`.
 
 A slice that is a `driver.Valuer` or an `sql.Scanner` says itself how it is stored, so it isn't taken for an array. A slice of slices or of maps has no column type, and needs `.Type(...)`.
 
@@ -50,6 +55,14 @@ A column is `NOT NULL` unless its Go type can hold nothing: a pointer, `sql.Null
 ### Columns made by earlier releases
 
 Before v0.4.0, a `time.Duration` was `bigint`, and a `net.IP` and a `json.RawMessage` were `bytea`. The next `diff` changes such a column, and converts its values as ant stored them: nanoseconds to an interval, the bytes of an address to `inet`, and JSON text to `jsonb`. Its warning says how it reads the old values, so check the file if a `bigint` held something other than a `time.Duration`, such as seconds. To keep the column as it is, name its type, as `b.Column(&Jobs.Timeout).Type("bigint")`: its values read back as before.
+
+Three more columns changed in v0.13.0, and the next `diff` moves them:
+
+| Field | Column up to v0.12.0 | What to do |
+| --- | --- | --- |
+| A ULID or another `[16]byte` that stores its bytes | `uuid`, `char(36)` | It never worked: writing or reading a value failed. Drop the column and add it again, since PostgreSQL can't cast `uuid` to `bytea`. `.Type("uuid")` keeps the column as it is |
+| `net.IP` on MySQL, MariaDB and SQL Server | `varchar(45)`, `nvarchar(45)` | MySQL and MariaDB keep the bytes. SQL Server can't convert `nvarchar` to `varbinary`: drop the column and add it again, or keep it with `.Type(...)` |
+| A slice with `.Enum` on PostgreSQL | one label, `tag_kind` | Each label becomes an array of one, and `NULL` stays `NULL` |
 
 A field whose type changes changes its column, with a cast. A `bool` that becomes an `int64`, or back, goes through `integer`, the only number PostgreSQL casts a boolean to: see [change a column's type](/migrations/generated-sql#change-a-columns-type).
 
@@ -137,7 +150,8 @@ CREATE SEQUENCE "org_numbers" START WITH 1000;
 
 - A new enum value is one `ALTER TYPE ... ADD VALUE`, placed `BEFORE` the value after it in the models. A file that adds a value and also uses it runs without a transaction.
 - A value renamed in the models is a rename hint, as a column is. `--rename item_status.banned=blocked`, or a yes at the prompt, writes `ALTER TYPE ... RENAME VALUE`, and the rows keep their data.
-- Removing a value, or reordering the existing ones, needs a person. `diff` writes a warning and no statement.
+- Removing a value, or reordering the existing ones, [makes the type again](/migrations/generated-sql#remove-or-reorder-enum-values) and moves its columns over. A row that still holds a removed value stops the migration.
+- `.Enum` on a `[]string`, or on a slice of a named string, makes the column an array of the enum.
 - A sequence whose increment or start changes is altered in place and keeps its current value.
 - A name that isn't plain lower case, such as `UserStatus`, is quoted wherever a column uses it, as in `"status" "UserStatus"` and `nextval('"MySeq"')`, since PostgreSQL folds a name without quotes to lower case.
 

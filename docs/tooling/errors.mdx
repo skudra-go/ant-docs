@@ -75,10 +75,10 @@ The name is a schema detail and never holds a value. For code that uses a driver
 
 | Error | Means |
 | --- | --- |
-| `ant.ErrNotFound` | `First`, `Single`, `Find` or `Reload` found no row. The error is a `*ant.NotFoundError` |
+| `ant.ErrNotFound` | `First`, `Single`, `Find` or `Reload` found no row, or `Update` on a table or `DeleteByID` had none to write. The error is a `*ant.NotFoundError` |
 | `ant.ErrMultipleRows` | `Single` found more than one |
 | `ant.ErrUnknownColumn` | A result column has no field, under [`WithStrict`](#strict-scanning) |
-| `ant.ErrCursor` | A page cursor this query cannot use |
+| `ant.ErrCursor` | A page cursor this query cannot use: a changed one, or one from a query with another ordering |
 | `ant.ErrPaging` | A page number, or a page or chunk size, below 1, or a negative `Limit` or `Offset`. It often comes from `?page=0`, so answer it as the client's mistake: `KindOf` says `KindInvalid` |
 | `ant.ErrThenWithoutOrder` | `ThenBy` on a query with no `OrderBy` |
 | `ant.ErrQueryInEach` | A statement inside an `Each` loop on a transaction or a `UseConn` context, whose one connection is still streaming the loop's rows. Collect what the loop needs and act after it |
@@ -91,9 +91,9 @@ The name is a schema detail and never holds a value. For code that uses a driver
 | Error | Means |
 | --- | --- |
 | `ant.ErrNoCondition` | A [bulk write](/writing/update-and-delete#the-no-condition-guard) with no condition that can exclude a row, and a `Merge` with a matched clause and no condition, which used to touch every row. `AllRows()` allows it on purpose; `Unfiltered()` is its old name |
-| `ant.ErrNoAssignment` | An `Update` with nothing to set, or an `UpdateMany` that names no fields. The error shows the call that names them |
+| `ant.ErrNoAssignment` | An `Update` with nothing to set, or an `UpdateMany` that names no fields. The error shows the call that names them. It is often an empty `PATCH`, so `KindOf` says `KindInvalid` |
 | `ant.ErrNoRows` | `PrepareBulk` or `Values` given no rows. `Insert` and `InsertMany` given none do nothing and return `nil` |
-| `ant.ErrZeroKey` | An insert whose string or `uuid.UUID` key is zero and that nothing generates. See [string and UUID keys](/models/keys#string-and-uuid-keys) |
+| `ant.ErrZeroKey` | An insert whose string or `uuid.UUID` key is zero and that nothing generates, see [string and UUID keys](/models/keys#string-and-uuid-keys). Also [`Update` with an entity](/writing/update-and-delete#update-an-entity) whose key was never set |
 | `ant.ErrNilEntity` | A nil pointer passed to a write |
 | `ant.ErrReadOnly` | A write to a read-only model, such as a view, through `Insert`, a bulk write or `Merge` |
 | `ant.ErrNotSoftDeleted` | `Restore` on a model with no [`DeletedAt`](/lifecycle/soft-deletes) |
@@ -252,7 +252,7 @@ For gRPC codes, see [errors to status codes](/app/grpc#errors).
 | Kind | What it covers |
 | --- | --- |
 | `KindNotFound` | `ErrNotFound` |
-| `KindInvalid` | a `ValidationError` (including an integer too big for its column), `ErrCursor` or `ErrPaging`, a data exception such as a value too long or out of range, a `NOT NULL` or `CHECK` failure |
+| `KindInvalid` | a `ValidationError` (including an integer too big for its column), `ErrCursor`, `ErrPaging` or `ErrNoAssignment`, a data exception such as a value too long or out of range, a `NOT NULL` or `CHECK` failure |
 | `KindConflict` | a unique or foreign key violation, `ErrConcurrency` |
 | `KindRetry` | a deadlock, a serialization failure, a statement a migration made stale or a lock timeout: nothing was committed, and running it again would likely work. `IsRetryable` is true for all but the lock timeout, so `Attempts` does not repeat a transaction that timed out waiting for a lock |
 | `KindUnavailable` | the database, not the request: a connection failure, the server's own deadline, too many connections |

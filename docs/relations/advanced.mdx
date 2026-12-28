@@ -48,6 +48,23 @@ countries, err := db.Countries.Include(&Countries.Articles).All(ctx)
 // SELECT ... FROM "articles" WHERE "articles"."member_id" IN ($1)
 ```
 
+The table in the middle can be the model's own. An employee's reports' reports are two steps down one foreign key:
+
+```go
+type Employee struct {
+	ID     int64
+	BossID *int64
+	Reach  []Employee
+}
+
+func (Employee) Configure(b *ant.ModelBuilder[Employee]) {
+	// spot-next-line
+	b.HasManyThrough(&Employees.Reach, &Employees.BossID, &Employees.BossID)
+}
+
+var Employees = ant.Fields[Employee]()
+```
+
 `Has` and counts work through the middle table as well:
 
 ```go
@@ -176,6 +193,27 @@ novelists, err := db.Novelists.Include(&Novelists.Live).IncludeOne(&Novelists.Ne
 ```
 
 Counts, `Has`, joins and [`IncludeJoined`](/relations/loading#load-a-parent-in-the-same-statement) follow the scope. A condition or a join on a has-one with `.Latest` reads only the row it picks, so `ant.HasOne(&Novelists.Newest, ant.Gt(&Novels.Year, 2020))` asks about each novelist's newest novel. That needs a target with a single-column key, and returns `ant.ErrNotImplemented` for others. When two rows tie, the lowest key wins. `.Oldest` is the opposite of `.Latest`. For a one-off filter that isn't part of the model, use a [shaped `Include`](/relations/loading#filter-and-order-what-loads) instead.
+
+The condition can ask about relations, those of its own model too. `Busy` holds the children that have children:
+
+```go
+func (Node) Configure(b *ant.ModelBuilder[Node]) {
+	b.HasMany(&Nodes.Children).ForeignKey(&Nodes.ParentID)
+	// spot-next-line
+	b.HasMany(&Nodes.Busy).ForeignKey(&Nodes.ParentID).Where(ant.Has(&Nodes.Children))
+}
+
+type Node struct {
+	ID       int64
+	ParentID *int64
+	Children []Node
+	Busy     []Node
+}
+
+var Nodes = ant.Fields[Node]()
+```
+
+A condition that leads back to its own relation, as `Busy` where `ant.Has(&Nodes.Busy)`, is `ant.ErrBadSchema` when the context opens.
 
 ### Add to a scoped relation {#add-to-a-scoped-relation}
 

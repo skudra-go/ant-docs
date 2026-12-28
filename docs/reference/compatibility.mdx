@@ -38,7 +38,36 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.12.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0 and v0.11.1.
+The latest release is v0.13.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1 and v0.12.0.
+
+### v0.13.0
+
+No name changed or went away. `ant.Open` refuses more models, each of which was already read wrongly, and the error says what to write:
+
+| Before | Now |
+| --- | --- |
+| A model with a field `Id` and no key opened. Its table had no primary key, and `SaveChanges` wrote nothing | `Open` asks for [`ID`, `b.Key` or `b.NoKey`](/models/keys#id-spelling) |
+| A `TableName()` method was ignored | `Open` asks for `b.Table` when it names another table |
+| An `ant` tag on a table field was ignored | `Open` refuses it |
+| A protobuf timestamp field was taken for a relation, and a message with a `oneof` in `ant.JSON` failed on every read | [`Open` refuses both](/app/grpc#generated-structs) |
+| An edited row of a model without a key wasn't saved, and `SaveChanges` returned nil | It returns [`ErrNoKey`](/models/keys#models-without-a-key) |
+| A cursor from one ordering gave a wrong page of another | It is [`ErrCursor`](/queries/ordering-and-paging#cursors), so a 400 |
+| `KindOf` of an `Update` with nothing to set was `KindInternal` | It is `KindInvalid`, so an empty `PATCH` is a 400 |
+| `Recursive` on a query that picked columns failed, or merged rows that differ only in their key | It [adds the key and the columns it follows](/queries/subqueries-and-sets#walk-a-tree) |
+| `Recursive` on a query whose source filled a computed field gave zeros in it | It is [`ErrNotImplemented`](/queries/projections#a-computed-field). Call `With` again before it |
+
+The next `diff` can change three kinds of column: a ULID stored as bytes, `net.IP` outside PostgreSQL, and a slice with `.Enum`. [Columns made by earlier releases](/migrations/models-to-tables#columns-made-by-earlier-releases) says what to do with each.
+
+While a deploy runs, an instance still on the old version answers a new cursor with `ErrCursor`. The new version reads old cursors.
+
+The rest are additions and fixes:
+
+- [`db.Users.Update(ctx, user)`](/writing/update-and-delete#update-an-entity) writes a whole entity by its key, without a session.
+- [`Page` and `After`](/queries/ordering-and-paging) work on a table, in key order.
+- [`antnew`](/quick-start#start-a-web-service) takes the arrow keys and lays a project out by layer.
+- [Many-to-many links set from IDs](/tracking/changing-relations#links-from-ids) no longer blank the rows that were linked before.
+- `Include` matches text keys as the database does, so a row whose key differs only in case isn't dropped.
+- On PostgreSQL, `diff` can change a column's type under a [check or a partial index](/migrations/generated-sql#change-a-columns-type).
 
 ### v0.12.0
 

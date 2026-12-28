@@ -233,6 +233,8 @@ err := db.Tx(ctx, func(tx *AppDB) error {
 // ROLLBACK TO SAVEPOINT ant_sp_2
 ```
 
+An error from the inner `Tx` always means that none of its work stays, also when its function returned nil and the `RELEASE` after it failed, as it does when a deadline passes in between.
+
 {/*
 ```go
 var carl, dup *User
