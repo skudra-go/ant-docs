@@ -51,8 +51,8 @@ No name changed or went away. `ant.Open` refuses more models, each of which was 
 | An `ant` tag on a table field was ignored | `Open` refuses it |
 | A protobuf timestamp field was taken for a relation, and a message with a `oneof` in `ant.JSON` failed on every read | [`Open` refuses both](/app/grpc#generated-structs) |
 | An edited row of a model without a key wasn't saved, and `SaveChanges` returned nil | It returns [`ErrNoKey`](/models/keys#models-without-a-key) |
-| A cursor from one ordering gave a wrong page of another | It is [`ErrCursor`](/queries/ordering-and-paging#cursors), so a 400 |
-| `KindOf` of an `Update` with nothing to set was `KindInternal` | It is `KindInvalid`, so an empty `PATCH` is a 400 |
+| A cursor from one ordering gave a wrong page of another | It is [`ErrCursor`](/queries/ordering-and-paging#cursors), the client's mistake and not a wrong answer |
+| `KindOf` of an `Update` with nothing to set was `KindInternal` | It is `KindInvalid`, so an empty `PATCH` is the client's mistake and not a 500 |
 | `Recursive` on a query that picked columns failed, or merged rows that differ only in their key | It [adds the key and the columns it follows](/queries/subqueries-and-sets#walk-a-tree) |
 | `Recursive` on a query whose source filled a computed field gave zeros in it | It is [`ErrNotImplemented`](/queries/projections#a-computed-field). Call `With` again before it |
 

@@ -434,6 +434,8 @@ The column `diff`, `EnsureCreated` and `SchemaOf` give a Go type, on each databa
 | `time.Time` | `timestamptz` | `datetime(6)` | `datetime` | `datetime2` |
 | `decimal.Decimal` | `numeric` | `decimal(65,30)` | `numeric` | `decimal(38,18)` |
 | `uuid.UUID` | `uuid` | `char(36)` | `text` | `char(36)` |
+| `ulid.ULID` | `bytea` | `binary(16)` | `text` | `binary(16)` |
+| `net.IP` | `inet` | `varbinary(16)` | `text` | `varbinary(16)` |
 | `uint64` | `numeric(20,0)` | `bigint unsigned` | `integer` | `decimal(20,0)` |
 | `[]byte` | `bytea` | `longblob` | `blob` | `varbinary(max)` |
 | `ant.JSON[T]` | `jsonb` | `json` | `text` | `nvarchar(max)` |
