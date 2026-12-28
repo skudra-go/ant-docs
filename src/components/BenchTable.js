@@ -49,11 +49,17 @@ export const data = {
   ],
 };
 
+// thousands writes a whole number as 1,234. toLocaleString does too, but its first call
+// loads the browser's number formats, which held a phone up for 50 ms.
+export function thousands(value) {
+  return String(value).replace(/\B(?=(\d{3})+$)/g, ',');
+}
+
 const units = {time: 'µs', memory: 'KiB', allocs: 'Allocations'};
 
 // Allocations are counts, so they never get a decimal place.
 function format(value, metric) {
-  return value >= 100 || metric === 'allocs' ? value.toLocaleString('en-US') : value.toFixed(1);
+  return value >= 100 || metric === 'allocs' ? thousands(value) : value.toFixed(1);
 }
 
 export default function BenchTable({metric}) {

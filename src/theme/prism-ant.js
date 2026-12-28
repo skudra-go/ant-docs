@@ -2,7 +2,7 @@
 // same everywhere. Syntax colours stay quiet and purple-leaning: the spotlight is
 // the loudest thing in a block, not the keywords.
 const ink = '#e6eaf2';
-const faint = '#8590a3';
+const faint = '#94a0b4';
 const keyword = '#c4b5fd';
 const string = '#a7dcc6';
 const type = '#a5c4f7';

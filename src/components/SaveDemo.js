@@ -95,9 +95,9 @@ export default function SaveDemo() {
 
       <div className="save-demo__results">
         <div className={clsx('save-demo__result', lost.length > 0 && 'is-wrong')}>
-          <h4>
+          <h3>
             GORM <code>Updates(user)</code>
-          </h4>
+          </h3>
           <p className="save-demo__stored">The database now holds</p>
           <ul>
             {columns.map((c) => (
@@ -110,9 +110,9 @@ export default function SaveDemo() {
         </div>
 
         <div className="save-demo__result is-right">
-          <h4>
+          <h3>
             ant <code>SaveChanges</code>
-          </h4>
+          </h3>
           <p className="save-demo__stored">The database now holds</p>
           <ul>
             {columns.map((c) => (

@@ -12,7 +12,7 @@ export default function StarOnGitHub({compact = false, className}) {
     <Link
       className={clsx('ant-button', 'star-button', compact && 'star-button--compact', className)}
       to={repo}
-      aria-label={compact ? 'Star ant on GitHub' : undefined}>
+      aria-label={compact ? 'Star on GitHub: ant' : undefined}>
       <span className="star-button__star" aria-hidden="true">
         ★
       </span>

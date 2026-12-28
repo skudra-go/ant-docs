@@ -17,7 +17,7 @@ export default function TwoPaths() {
     <figure className="paths">
       <div className="paths__pair">
         <div className="path">
-          <h4>Starting a new project</h4>
+          <h3>Starting a new project</h3>
           <ol>
             <Step title="Write your structs"><code>diff</code> reads them.</Step>
             <Step title={<code>migrate diff create_tables</code>}>
@@ -28,7 +28,7 @@ export default function TwoPaths() {
           </ol>
         </div>
         <div className="path">
-          <h4>Bringing an existing database</h4>
+          <h3>Bringing an existing database</h3>
           <ol>
             <Step title={<code>pg_dump --schema-only</code>}>Your schema, as it is today.</Step>
             <Step title="Write structs to match">
