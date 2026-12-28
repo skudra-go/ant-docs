@@ -72,7 +72,7 @@ err = session.SaveChanges(ctx)
 // WHERE "users"."id" = $6
 ```
 
-A field the body left out is written as its zero value, so use it only when the struct is the whole row.
+A field the body left out is written as its zero value, so use it only when the struct is the whole row. To write that one struct and nothing else, [`db.Users.Update(ctx, user)`](/writing/update-and-delete#update-an-entity) does it with no session.
 
 ## Stop tracking
 

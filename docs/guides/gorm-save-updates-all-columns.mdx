@@ -102,6 +102,8 @@ err = session.SaveChanges(ctx)
 
 Request B's plan survives, because request A never writes `plan`. A row that was deleted in the meantime isn't inserted again: the save returns `ant.ErrConcurrency`.
 
+When you do mean every column, as for a `PUT` that holds the whole user, ant has [`db.Users.Update(ctx, user)`](/writing/update-and-delete#update-an-entity). It never inserts: a missing row is `ant.ErrNotFound`.
+
 When both change the same column, the last one still wins unless you add a version field. With one, a stale save is an error you can't miss by forgetting `RowsAffected`:
 
 ```go title="ant"

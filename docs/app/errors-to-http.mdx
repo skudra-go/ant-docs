@@ -111,7 +111,7 @@ A handler that finds nothing returns the error as it is. `Find`, `First` and `Si
 | `ant.ErrConcurrency` | 409, or 412 for an `If-Match` | someone saved first, see [optimistic concurrency](/app/optimistic-concurrency) |
 | `ant.IsUniqueViolation` | 409 | a race the handler's own check lost |
 | `*ant.ValidationError` | 422 | a model rule failed, see [validation](/lifecycle/validation) |
-| `KindInvalid` | 422 | the client's mistake that ant found: `ErrPaging` from `?page=0`, `ErrCursor`, a `NOT NULL` or `CHECK` failure |
+| `KindInvalid` | 422 | the client's mistake that ant found: `ErrPaging` from `?page=0`, `ErrCursor`, `ErrNoAssignment` from an empty `PATCH`, a `NOT NULL` or `CHECK` failure |
 | `KindConflict` | 409 | a foreign key that points at a row that does not exist, or any other conflict the checks above did not name |
 | `KindRetry` | 503 | nothing was committed, and trying again would likely work |
 | `KindUnavailable` | 503 | the database can't be reached, or your deadline passed. A write may still have happened, see [canceled queries](/reference/databases#canceled-queries) |

@@ -121,6 +121,8 @@ These aren't tracked, so changing them saves nothing:
 | `NoTracking` | You asked |
 | `ant.Raw`, `FromRaw`, `Project`, `Select` | They aren't whole entities |
 
+A row of a model [without a key](/models/keys#models-without-a-key) can be read on a session but not saved. If one was changed, `SaveChanges` returns `ant.ErrNoKey`, names the field, and writes nothing.
+
 ## One transaction, all or nothing
 
 `SaveChanges` runs its statements in one transaction, or in a savepoint when it is called inside one. A save of a single statement sends no `BEGIN`, because the database already applies one statement whole or not at all. If any statement fails, nothing is saved.

@@ -126,6 +126,8 @@ authors, err := db.Authors.
 	All(ctx)
 ```
 
+The value goes along when the query becomes a source: `From`, `FromCTE` and [set operations](/queries/subqueries-and-sets) read the computed column by name. Both sides of a `Union` need the same computed fields. A second `With` of one field replaces the first. [`Recursive`](/queries/subqueries-and-sets#walk-a-tree) on such a source returns `ant.ErrNotImplemented`, since the rows it reaches come from the table: call `With` again right before it, or `Omit` the field.
+
 {/*
 ```go
 type PageDB struct {

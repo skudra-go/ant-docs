@@ -109,6 +109,14 @@ fmt.Println(page.Pages())   // pages in all
 fmt.Println(page.HasNext()) // is there another?
 ```
 
+On a table, with no query, `Page` goes in the order of the key:
+
+```go
+page, err := db.Users.Page(ctx, 1, 20)
+// SELECT COUNT(*) FROM "users"
+// SELECT ... FROM "users" ORDER BY "users"."id" LIMIT $1 OFFSET $2
+```
+
 To answer a bad page number with a 400:
 
 ```go
@@ -124,13 +132,13 @@ func listUsers(w http.ResponseWriter, r *http.Request, number int) {
 }
 ```
 
-Order the query, or pages may overlap. The count ignores the ordering. Counting and skipping rows gets slow on large tables; use a cursor there.
+Give a query an ordering, or its pages may overlap: only `Page` on a table adds the key by itself. The count ignores the ordering. Counting and skipping rows gets slow on large tables; use a cursor there.
 
 When the inputs come from a request, cap the size before calling `Page`. ant does not set an upper limit for you. This cap keeps valid pages to at most 100 rows without hiding an invalid page number or size below 1:
 
 ```go
 func loadUserPage(ctx context.Context, db *AppDB, number, size int) (*ant.Page[User], error) {
-	return db.Users.OrderBy(&Users.ID).Page(ctx, number, min(size, 100))
+	return db.Users.Page(ctx, number, min(size, 100))
 }
 ```
 
@@ -196,9 +204,13 @@ next, err := query.After(ctx, page.Next, 20)
 // ORDER BY "users"."name", "users"."id" LIMIT $5
 ```
 
-`After` asks for one row more than the page size to detect another page, and a size below 1 returns `ant.ErrPaging`. `Next` is empty on the last page. The key is added to the ordering as a tie-breaker, so no row is lost at a page boundary. With no ordering it pages by key.
+`After` asks for one row more than the page size to detect another page, and a size below 1 returns `ant.ErrPaging`. `Next` is empty on the last page. The key is added to the ordering as a tie-breaker, so no row is lost at a page boundary. With no ordering it pages by key, so `db.Users.After(ctx, cursor, 20)` works on a table too.
 
-The ordering must use plain columns of this table. An ordering on a value inside a [JSON column](/queries/json), such as `&Users.Prefs.V.Theme`, is refused with `ant.ErrJSONPath`, since the cursor seeks by plain columns. A query with its own `Limit` or `Offset` is `ant.ErrCursor`, since a cursor has no count of the rows before it, and so is a tampered cursor. `After` reads the key and the ordering columns even when `Column` or `Omit` left them out. The cursor holds the key and the ordering values as JSON, or as what the type's `Value` method gives when the JSON would lose something, so a client can read them. Don't order by a column clients shouldn't see. `CursorPage` encodes as `{"items":[...],"next":"WyJBbm4iLDFd"}`.
+The ordering must use plain columns of this table. An ordering on a value inside a [JSON column](/queries/json), such as `&Users.Prefs.V.Theme`, is refused with `ant.ErrJSONPath`, since the cursor seeks by plain columns. A query with its own `Limit` or `Offset` is `ant.ErrCursor`, since a cursor has no count of the rows before it, and so is a tampered cursor.
+
+A cursor fits the ordering it came from. When a client keeps `?cursor=` and changes `?sort=`, `After` returns `ant.ErrCursor`, `it is from a query with another ordering`, so the same 400 covers it. A change of filter isn't noticed: start again from the first page there.
+
+`After` reads the key and the ordering columns even when `Column` or `Omit` left them out. The cursor holds the key and the ordering values as JSON, or as what the type's `Value` method gives when the JSON would lose something, so a client can read them. Don't order by a column clients shouldn't see. `CursorPage` encodes as `{"items":[...],"next":"eyJvcmRlciI6ImY4YWVmYjFiIiwidmFsdWVzIjpbIkFubiIsMV19"}`.
 
 ### Index the ordering {#cursor-index}
 

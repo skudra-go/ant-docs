@@ -73,6 +73,40 @@ err = db.Posts.Insert(ctx, &decoded)
 
 `InsertOnly` leaves the relations out, and writes the rest as given.
 
+## Replace the row (PUT) {#put}
+
+A `PUT` sends every field a client may set, so nothing has to be loaded. Build the entity from the input, take the key from the path, and give it to [`Update`](/writing/update-and-delete#update-an-entity):
+
+```go
+type UserInput struct {
+	Name  string  `json:"name"`
+	Email string  `json:"email"`
+	Age   int     `json:"age"`
+	Bio   *string `json:"bio"`
+}
+
+func putUser(ctx context.Context, id int64, in UserInput) (*User, error) {
+	user := &User{Name: in.Name, Email: in.Email, Age: in.Age, Bio: in.Bio}
+	user.ID = id
+
+	// spot-next-line
+	err := db.Users.Update(ctx, user)
+
+	return user, err // ErrNotFound is a 404
+}
+```
+
+```sql
+-- {"name": "Ada", "email": "ada@example.com"}
+UPDATE "users" SET "name" = $1, "email" = $2, "age" = $3, "bio" = $4, "updated_at" = $5
+WHERE "users"."id" = $6 -- $3 = 0, $4 = NULL
+SELECT "created_at" FROM "users" WHERE "users"."id" = $1
+```
+
+What the body leaves out is cleared, which is what `PUT` means. The second statement fills `CreatedAt`, so the answer can show it.
+
+A column the client doesn't send, such as `Post.UserID`, would be cleared as well. Set it yourself, or change only what was sent, as below.
+
 ## Update from a request
 
 Decoding into a tracked entity writes over what was loaded. `"Posts": []` empties a loaded relation, and `SaveChanges` [deletes those posts](/tracking/changing-relations#remove-a-child). A child in the body that holds only the ID of another user's post moves that post here. Decode into an input struct here too, and copy what it holds:

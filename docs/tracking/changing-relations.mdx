@@ -266,6 +266,24 @@ err = session.SaveChanges(ctx)
 // INSERT INTO "enrollments" ("student_id", "course_id") VALUES ($1, $2) ON CONFLICT DO NOTHING
 ```
 
+### Set the links from a list of IDs {#links-from-ids}
+
+A form or a `PUT` often sends the IDs that should be linked. Give each element only its key. `SaveChanges` links those rows, unlinks the rest, and changes nothing in the courses:
+
+```go
+ann, err := session.Students.Include(&Students.Courses).Find(ctx, id)
+
+// spot-next-line
+ann.Courses = []Course{{ID: 1}, {ID: 9}} // 1 was linked before, 9 was not
+
+err = session.SaveChanges(ctx)
+// INSERT INTO "enrollments" ("student_id", "course_id") VALUES ($1, $2) ON CONFLICT DO NOTHING
+```
+
+An element with any other field set is an edit of that row. A one-to-many slice is different: an element with only its key and its zeros is the row's new contents, as in `order.Lines = input.Lines` with a quantity of 0.
+
+Up to v0.12.0, an element that was linked before was saved as an edit, so course 1 lost its title.
+
 See [many-to-many](/relations/many-to-many) for the declaration.
 
 ## Nested includes

@@ -23,13 +23,29 @@ On MySQL and MariaDB a file that changes a table has no transaction: see the nex
 Some of it may have run, so `up` refuses to continue. This is the usual failure on MySQL and MariaDB, where every file that changes a table runs without a transaction, and it happens on any database for a file marked `-- ant:no-transaction`, such as `CREATE INDEX CONCURRENTLY` on PostgreSQL. The error says `failed partway, outside a transaction` and quotes the statement and its line. ant records such a file as failed before it starts, so one whose process was killed partway is `failed` too, with `it did not finish`, rather than pending, where `up` would run it again from the first statement. Look at what the database holds, then pick one.
 
 - If you finished it by hand: run `baseline <version>`, with the file's version. It records the file as applied. `repair` alone would not do: it clears the failed run, so `up` replays the file from its first statement and fails on the one that already ran.
-- If you undid what ran, or the file can run again from the top: fix the file, run `repair`, then `up`.
+- If you undid what ran, or the file can run again from the top: fix the file, run `repair`, then `up`. `up` starts at the first statement, so remove the tables the failed run made first.
 
 ```bash
 go run ./cmd/migrate baseline 0002
 ```
 
 Keep a risky change in a file of its own on these databases, so a failure leaves one statement to check.
+
+`repair` says the same:
+
+```text
+Cleared the failed run of 0001_init, so up will run it again. If it left tables behind, remove them first. If you finished it by hand instead, run baseline 0001.
+```
+
+## `database has its tables but no migration history`
+
+`up` found a table that the first migration creates, and no history. Either the schema was there before ant, or an earlier run failed and left the table:
+
+```text
+Error: ant: database has its tables but no migration history: 0001_init creates users, which the database already has. If this database has that schema already, record the migration without running it: baseline 0001. If an earlier run failed and left the table behind, remove what it made first
+```
+
+Run `baseline 0001` only when every table of the file is there, since it records the whole file as applied. Otherwise drop what the failed run made and run `up`. When the file starts with `SET search_path = app, public`, ant looks for the table in the schema PostgreSQL would create it in, so a table of that name in `public` doesn't stop it.
 
 ## `It waited 5s for a lock`
 

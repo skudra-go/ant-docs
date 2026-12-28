@@ -173,7 +173,7 @@ _, err = db.Users.Where(ant.Eq(&Users.ID, user.ID)).Update(ctx, ant.Set(&Users.A
 
 ant has no `OmitZero`: zero values are written like any other, whether `SaveChanges` finds the field changed or `ant.Set` names it. `SaveChanges` compares each entity with the row as it was loaded and writes only the columns that differ, and nothing when none do. That replaces both `Column` and `OmitZero`, at the cost of the tracking state Bun doesn't have.
 
-A struct built by hand, such as a request body, isn't tracked. Use `ant.Set`, or [`ant.MarkModified`](/tracking/entity-states#write-every-column) to write every column, as Bun's plain `WherePK()` does. `SaveChanges` saves what its own [session](/tracking/sessions) loaded or inserted. The context `ant.Open` returns doesn't track, as a `*bun.DB` doesn't, and `SaveChanges` on it returns `ant.ErrNoTracking`.
+A struct built by hand, such as a request body, isn't tracked. Give it to [`db.Users.Update(ctx, user)`](/writing/update-and-delete#update-an-entity), which writes every column by key, as Bun's plain `WherePK()` does, or name the columns with `ant.Set`. A row that isn't there is `ant.ErrNotFound`, where Bun returns 0 rows and no error. `SaveChanges` saves what its own [session](/tracking/sessions) loaded or inserted. The context `ant.Open` returns doesn't track, as a `*bun.DB` doesn't, and `SaveChanges` on it returns `ant.ErrNoTracking`.
 
 ## Transactions
 

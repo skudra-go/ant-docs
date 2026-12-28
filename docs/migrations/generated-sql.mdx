@@ -292,7 +292,7 @@ A change into a string type, or between two sizes of one type such as `varchar(1
 A default is dropped before the type changes and set again after, because the old default may not cast to the new type:
 
 ```sql
--- WARNING: changing tickets.qty from text to bigint may fail or lose data, depending on existing values.
+-- WARNING: changing tickets.qty from text to bigint may fail or lose data, depending on existing values. Changing the type of tickets.qty rewrites the table, and reads and writes of it wait until that is done.
 ALTER TABLE "tickets" ALTER COLUMN "qty" DROP DEFAULT;
 ALTER TABLE "tickets" ALTER COLUMN "qty" TYPE bigint USING "qty"::bigint;
 ALTER TABLE "tickets" ALTER COLUMN "qty" SET DEFAULT 1;
@@ -303,15 +303,29 @@ A foreign key whose column changes type, or whose target column does, is dropped
 ```sql
 ALTER TABLE "members" DROP CONSTRAINT "members_org_code_fkey";
 
--- WARNING: changing members.org_code from bigint to text may fail or lose data, depending on existing values.
+-- WARNING: changing members.org_code from bigint to text may fail or lose data, depending on existing values. Changing the type of members.org_code rewrites the table, and reads and writes of it wait until that is done.
 ALTER TABLE "members" ALTER COLUMN "org_code" TYPE text;
 
--- WARNING: changing orgs.code from bigint to text may fail or lose data, depending on existing values.
+-- WARNING: changing orgs.code from bigint to text may fail or lose data, depending on existing values. Changing the type of orgs.code rewrites the table, and reads and writes of it wait until that is done.
 ALTER TABLE "orgs" ALTER COLUMN "code" TYPE text;
 
 -- WARNING: this fails if a row of members refers to a row that does not exist.
 ALTER TABLE "members" ADD CONSTRAINT "members_org_code_fkey" FOREIGN KEY ("org_code") REFERENCES "orgs" ("code");
 ```
+
+So is a check, a partial index or an index on an expression that names the column, since PostgreSQL keeps those written for the old type:
+
+```sql
+ALTER TABLE "items" DROP CONSTRAINT "items_ref_check";
+
+-- WARNING: changing items.ref from text to uuid may fail or lose data, depending on existing values. ...
+ALTER TABLE "items" ALTER COLUMN "ref" TYPE uuid USING "ref"::uuid;
+
+-- WARNING: this fails if any row of items breaks the check. ...
+ALTER TABLE "items" ADD CONSTRAINT "items_ref_check" CHECK (ref <> '00000000-0000-0000-0000-000000000000');
+```
+
+They stay in place when the change can't touch them: another length or precision of the same type, `text` to `varchar` or back, and a number to a wider one, such as `integer` to `bigint`. An index declared `Concurrently()` is made again in a second file, which runs [outside a transaction](#build-an-index-without-blocking-writes).
 
 PostgreSQL casts a boolean only to and from `integer`. So a `boolean` that becomes another number type goes through `integer`, and a number that becomes a `boolean` is true where it isn't zero:
 
@@ -326,7 +340,7 @@ A column that moves from one enum to another goes through text, because PostgreS
 ```sql
 CREATE TYPE "ticket_priority" AS ENUM ('low', 'high');
 
--- WARNING: changing tickets.level from ticket_level to ticket_priority may fail or lose data, depending on existing values.
+-- WARNING: changing tickets.level from ticket_level to ticket_priority may fail or lose data, depending on existing values. Changing the type of tickets.level rewrites the table, and reads and writes of it wait until that is done.
 ALTER TABLE "tickets" ALTER COLUMN "level" TYPE ticket_priority USING "level"::text::ticket_priority;
 
 DROP TYPE "ticket_level";
@@ -443,16 +457,18 @@ A row that still holds a removed value stops the migration, which rolls back and
 
 ## Rename an enum value
 
-A value renamed in the models looks like one value removed and another added, as a renamed column does. In a terminal `diff` asks whether it is a rename. In a script it adds the new value, warns that the old one can't be removed, and gives the statement that keeps the data in a comment:
+A value renamed in the models looks like one value removed and another added, as a renamed column does. In a terminal `diff` asks whether it is a rename. In a script it [makes the type again](#remove-or-reorder-enum-values), which stops on a row that still holds the old value, and gives the statement that keeps the data in a comment:
 
 ```sql
 -- WARNING: value banned of enum item_status was removed and blocked was added. If this is a rename, keep the data by
--- replacing the added value below with:
+-- replacing the rebuild of the enum below with:
 --   ALTER TYPE "item_status" RENAME VALUE 'banned' TO 'blocked';
 
-ALTER TYPE "item_status" ADD VALUE IF NOT EXISTS 'blocked';
-
--- WARNING: PostgreSQL cannot remove value banned from enum item_status. Rebuild the type by hand: create a new one, move the columns over, and drop the old one.
+-- WARNING: this fails if a row still holds banned in items.status. ...
+ALTER TYPE "item_status" RENAME TO "ant_old_item_status";
+CREATE TYPE "item_status" AS ENUM ('active', 'blocked');
+ALTER TABLE "items" ALTER COLUMN "status" TYPE item_status USING "status"::text::item_status;
+DROP TYPE "ant_old_item_status";
 ```
 
 `--rename enum.value=new` says it is one, and the rows that held `banned` read `blocked`. PostgreSQL rewrites no row for it:

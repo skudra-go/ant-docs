@@ -34,7 +34,7 @@ Reading `NULL` into a plain field is an error that names the model, the field an
 ant: User.Name is NULL in the database but the field is a string: make it *string or sql.Null[string]: ...
 ```
 
-Make the field a pointer or `sql.Null`. For a custom type, use a pointer to the type. A query that [projects](/queries/projections) into a struct reads `NULL` from an aggregate as the zero value instead.
+Make the field a pointer or `sql.Null`. A slice or a map needs neither: its nil is already `NULL`, and `ant.Open` refuses an `sql.Null` of one. For a custom type, use a pointer to the type. A query that [projects](/queries/projections) into a struct reads `NULL` from an aggregate as the zero value instead.
 
 ## Querying for NULL
 

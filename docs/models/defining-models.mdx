@@ -211,6 +211,14 @@ var naming ant.Naming
 | A relation whose foreign key can't be found | `ant.ErrNoForeignKey`, naming the fields it looked for and the `ForeignKey` call that names one |
 | A slice, map, array or plain struct field with no `driver.Valuer` and `sql.Scanner`, on MySQL, MariaDB, SQLite or SQL Server, whose drivers can't take it | `ant.ErrNoColumnType`, naming each such field: store it with [`ant.JSON[T]`](/models/custom-types#json) |
 | A table declared as a pointer, `*ant.Table[User]` | `ant.ErrBadSchema`: declare it as `ant.Table[User]` |
+| An `ant` tag on a table field, such as `Users ant.Table[User]` tagged `ant:"people"` | `ant.ErrBadSchema`: name the table in the model's `Configure`, as `b.Table("people")` |
+| A `TableName()` method, as GORM has, that names another table than ant would use | `ant.ErrBadSchema`: ant doesn't call it, so name the table with `b.Table` |
+| A field `Id` and no key | `ant.ErrNoKey`: [name it `ID`](/models/keys#id-spelling), or call `b.Key` or `b.NoKey` |
+| A protobuf message as a field, such as `*timestamppb.Timestamp` | `ant.ErrBadSchema`, with the Go type to use: `time.Time` for a timestamp. See [gRPC](/app/grpc#generated-structs) |
+| A struct with a `oneof` inside `ant.JSON[T]` | `ant.ErrBadSchema`: `encoding/json` writes it and can't read it back |
+| A struct that holds only a `time.Time`, as `type Stamp struct{ time.Time }` | `ant.ErrNoColumnType`: declare the field as `time.Time`, or give the type `Value` and `Scan` |
+| `sql.Null` of a slice or a map | `ant.ErrNoColumnType`: use the plain slice or map, whose nil is `NULL` |
+| A model with no columns | `ant.ErrBadSchema` |
 
 ```go
 _, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn)
