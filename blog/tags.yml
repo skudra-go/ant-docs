@@ -1,5 +1,5 @@
 go:
-  label: Go
+  label: Go language
   description: Posts about the Go language and toolchain.
 generics:
   label: Generics
