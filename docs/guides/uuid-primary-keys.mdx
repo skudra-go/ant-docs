@@ -154,6 +154,36 @@ err := db.Contacts.Insert(ctx, &Contact{Name: "Ada"})
 
 A model with a `uuid.UUID` key and no generator is refused with `ant.ErrZeroKey` on its first insert, so a forgotten one shows up in the first test that writes a row. A `BeforeInsert` hook on the base, or a database default such as `ant:"default=gen_random_uuid()"`, are two other ways, and neither fills keys for `InsertMany` the way `GenerateKey` does. [A UUID key on every model](/models/keys#a-uuid-key-on-every-model) compares the three.
 
+## Change a numbered key {#change-a-numbered-key}
+
+A project that started with `int64` keys can move to UUIDs with its data. Change the type of the key and of the foreign keys to it, add the generator, and run `diff`:
+
+```go
+type Voyage struct {
+	// spot-next-line
+	ID    uuid.UUID // was int64
+	Name  string
+	Stops []Stop
+}
+
+type Stop struct {
+	ID       int64
+	// spot-next-line
+	VoyageID uuid.UUID // was int64
+	City     string
+}
+
+var Voyages = ant.Fields[Voyage]()
+
+func (Voyage) Configure(b *ant.ModelBuilder[Voyage]) {
+	ant.GenerateKey(b, &Voyages.ID, ids.UUIDv7[uuid.UUID])
+}
+```
+
+On PostgreSQL, MySQL and MariaDB the migration makes a UUID of each number, so voyage 42 becomes `00000000-0000-0000-0000-00000000002a`, and its stops still belong to it. The old rows sort before every new one, as a UUIDv7 starts with the time. [From a number to a UUID](/migrations/generated-sql#number-to-uuid) shows the SQL, and what to do on SQLite and SQL Server.
+
+The change rewrites the tables, and links that hold the old number stop working, so keep the number in a column of its own if it's in URLs.
+
 ## On MySQL, SQLite and SQL Server
 
 ant sends a `uuid.UUID` as its text, so outside PostgreSQL the column has to take text: `char(36)` on MySQL, `text` on SQLite, `uuid` or `char(36)` on MariaDB, and `char(36)` or `uniqueidentifier` on SQL Server. SQL Server's `uniqueidentifier` works too, and a `uuid.UUID` reads back as written. [UUID columns outside PostgreSQL](/models/keys#uuid-columns-outside-postgresql) has the details.

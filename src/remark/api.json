@@ -94,6 +94,11 @@
 					"decl": "func AllOf[V comparable](v V, fields ...*V) Cond",
 					"doc": "AllOf matches rows where every one of fields equals v."
 				},
+				"AllOrNothing": {
+					"kind": "func",
+					"decl": "func AllOrNothing() TxOption",
+					"doc": "AllOrNothing makes a write that fails fail the whole transaction."
+				},
 				"And": {
 					"kind": "func",
 					"decl": "func And(conds ...Cond) Cond",
@@ -123,6 +128,11 @@
 					"kind": "func",
 					"decl": "func Avg[V any](field *V) Expr[float64]",
 					"doc": "Avg averages a column of any type the database averages, as a float64."
+				},
+				"AvgExpr": {
+					"kind": "func",
+					"decl": "func AvgExpr[V any](e Expr[V]) Expr[float64]",
+					"doc": "AvgExpr is Avg of an expression."
 				},
 				"AvgOf": {
 					"kind": "func",
@@ -528,6 +538,11 @@
 					"decl": "func (c *Context) Tx[DB any](ctx context.Context, f func(tx *DB) error, options ...TxOption) error",
 					"doc": "Tx runs f in a transaction, passing a context of the same type bound to it."
 				},
+				"ContextOf": {
+					"kind": "func",
+					"decl": "func ContextOf(h Handle) *Context",
+					"doc": "ContextOf returns the Context a handle embeds, or nil for a nil handle."
+				},
 				"Count": {
 					"kind": "func",
 					"decl": "func Count() Expr[int64]",
@@ -698,6 +713,11 @@
 					"kind": "func",
 					"decl": "func EqCol[V comparable](a, b *V) Cond",
 					"doc": "EqCol matches rows where two columns are equal."
+				},
+				"ErrAddedTwice": {
+					"kind": "var",
+					"decl": "var ErrAddedTwice = errors.New(\"ant: entity was added twice\")",
+					"doc": "ErrAddedTwice reports a new entity that SaveChanges would insert twice: once for an Add, and once as a new element of a tracked entity's slice, which moved in memory since the Add."
 				},
 				"ErrBadSchema": {
 					"kind": "var",
@@ -906,7 +926,7 @@
 				},
 				"ErrZeroKey": {
 					"kind": "var",
-					"decl": "var ErrZeroKey = errors.New(\"ant: the key is zero and nothing generates it\")",
+					"decl": "var ErrZeroKey = errors.New(\"ant: the key is zero\")",
 					"doc": "ErrZeroKey reports an insert of an entity whose key is its type's zero value when nothing fills it: a uuid.UUID or string key with no GenerateKey and no default."
 				},
 				"ErrorKind": {
@@ -988,6 +1008,11 @@
 					"decl": "func (e Expr[V]) Div(v V) Expr[V]",
 					"doc": "Div divides by v."
 				},
+				"Expr.DivExpr": {
+					"kind": "method",
+					"decl": "func (e Expr[V]) DivExpr[N any](other Expr[N]) Expr[V]",
+					"doc": "DivExpr divides by another expression, which can be of another type, as with TimesExpr."
+				},
 				"Expr.Eq": {
 					"kind": "method",
 					"decl": "func (e Expr[V]) Eq(v V) Cond",
@@ -1048,6 +1073,11 @@
 					"decl": "func (e Expr[V]) Minus(v V) Expr[V]",
 					"doc": "Minus subtracts v."
 				},
+				"Expr.MinusExpr": {
+					"kind": "method",
+					"decl": "func (e Expr[V]) MinusExpr(other Expr[V]) Expr[V]",
+					"doc": "MinusExpr subtracts another expression."
+				},
 				"Expr.Ne": {
 					"kind": "method",
 					"decl": "func (e Expr[V]) Ne(v V) Cond",
@@ -1063,10 +1093,20 @@
 					"decl": "func (e Expr[V]) Plus(v V) Expr[V]",
 					"doc": "Plus adds v."
 				},
+				"Expr.PlusExpr": {
+					"kind": "method",
+					"decl": "func (e Expr[V]) PlusExpr(other Expr[V]) Expr[V]",
+					"doc": "PlusExpr adds another expression."
+				},
 				"Expr.Times": {
 					"kind": "method",
 					"decl": "func (e Expr[V]) Times(v V) Expr[V]",
 					"doc": "Times multiplies by v."
+				},
+				"Expr.TimesExpr": {
+					"kind": "method",
+					"decl": "func (e Expr[V]) TimesExpr[N any](other Expr[N]) Expr[V]",
+					"doc": "TimesExpr multiplies by another expression, such as another column:"
 				},
 				"F": {
 					"kind": "func",
@@ -1980,6 +2020,11 @@
 					"decl": "func Max[V any](field *V) Expr[V]",
 					"doc": "Max returns a column's largest value."
 				},
+				"MaxExpr": {
+					"kind": "func",
+					"decl": "func MaxExpr[V any](e Expr[V]) Expr[V]",
+					"doc": "MaxExpr is Max of an expression."
+				},
 				"MaxOf": {
 					"kind": "func",
 					"decl": "func MaxOf[T, V any](ctx context.Context, q *Query[T], field *V) (V, error)",
@@ -2034,6 +2079,11 @@
 					"kind": "func",
 					"decl": "func Min[V any](field *V) Expr[V]",
 					"doc": "Min returns a column's smallest value."
+				},
+				"MinExpr": {
+					"kind": "func",
+					"decl": "func MinExpr[V any](e Expr[V]) Expr[V]",
+					"doc": "MinExpr is Min of an expression."
 				},
 				"MinOf": {
 					"kind": "func",
@@ -3249,6 +3299,11 @@
 					"decl": "func Sum[V any](field *V) Expr[V]",
 					"doc": "Sum adds up a column of any type the database adds up, such as a number, a decimal, or a pointer or sql.Null of one."
 				},
+				"SumExpr": {
+					"kind": "func",
+					"decl": "func SumExpr[V any](e Expr[V]) Expr[V]",
+					"doc": "SumExpr is Sum of an expression, such as a price times a quantity."
+				},
 				"SumOf": {
 					"kind": "func",
 					"decl": "func SumOf[T, V any](ctx context.Context, q *Query[T], field *V) (V, error)",
@@ -3826,6 +3881,11 @@
 					"kind": "func",
 					"decl": "func WithTracking(on bool) Option",
 					"doc": "WithTracking sets whether a context tracks what it loads, adds, and saves."
+				},
+				"WithTxSetting": {
+					"kind": "func",
+					"decl": "func WithTxSetting(name string, value func(ctx context.Context) (string, error)) Option",
+					"doc": "WithTxSetting gives every transaction a PostgreSQL setting whose value comes from the context, which is what row-level security needs to tell whose rows a request may see:"
 				},
 				"WithoutAutoTx": {
 					"kind": "func",
@@ -4477,6 +4537,11 @@
 					"decl": "MergeHoldLock bool",
 					"doc": "MergeHoldLock locks the key ranges a MERGE reads until it ends, for a database whose MERGE otherwise lets two at once both find no row and both insert it."
 				},
+				"Syntax.MergeOnce": {
+					"kind": "field",
+					"decl": "MergeOnce bool",
+					"doc": "MergeOnce says that a MERGE takes one update and one delete of matched rows at most."
+				},
 				"Syntax.MergeSemicolon": {
 					"kind": "field",
 					"decl": "MergeSemicolon bool",
@@ -4592,6 +4657,16 @@
 					"decl": "func (s *Syntax) SavepointCommands() (save, rollback, release string)",
 					"doc": "SavepointCommands returns the commands that take a savepoint's name."
 				},
+				"Syntax.SetInOrder": {
+					"kind": "field",
+					"decl": "SetInOrder bool",
+					"doc": "SetInOrder says that SET runs from left to right, so that a value reads what an earlier assignment gave a column."
+				},
+				"Syntax.SetReadsWritten": {
+					"kind": "field",
+					"decl": "SetReadsWritten bool",
+					"doc": "SetReadsWritten says that a subquery in SET reads the rows the UPDATE has changed already, rather than the rows as they were, so the values are worked out before the first row is written."
+				},
 				"Syntax.SwapsGUIDs": {
 					"kind": "field",
 					"decl": "SwapsGUIDs bool",
@@ -4617,6 +4692,11 @@
 					"decl": "func (s *Syntax) TruncateCommand() string",
 					"doc": "TruncateCommand returns the command put before a table name to empty it."
 				},
+				"Syntax.TxSetting": {
+					"kind": "field",
+					"decl": "TxSetting string",
+					"doc": "TxSetting sets a database setting for the rest of the transaction, with a ? for its name and for its value, as an expression a SELECT can hold."
+				},
 				"Syntax.TypedBytes": {
 					"kind": "field",
 					"decl": "TypedBytes bool",
@@ -4641,6 +4721,11 @@
 					"kind": "field",
 					"decl": "UpdateFrom bool",
 					"doc": "UpdateFrom says an UPDATE can read other sources, as UPDATE t SET ..."
+				},
+				"Syntax.ValueType": {
+					"kind": "field",
+					"decl": "ValueType func(v any, returned bool) string",
+					"doc": "ValueType names the type to cast a bound value to where no column or expression beside it gives it one, as in a CASE whose results are all bound values."
 				},
 				"Syntax.ValuesUnion": {
 					"kind": "field",
@@ -5731,6 +5816,11 @@
 					"kind": "field",
 					"decl": "Type string"
 				},
+				"Cast.Untyped": {
+					"kind": "field",
+					"decl": "Untyped bool",
+					"doc": "Untyped says the cast is only for a bound value that the database cannot type by itself, as Syntax.ValueType says."
+				},
 				"Cast.Value": {
 					"kind": "field",
 					"decl": "Value Expr"
@@ -5869,7 +5959,7 @@
 				"Deferred": {
 					"kind": "type",
 					"decl": "type Deferred struct{ … }",
-					"doc": "Deferred is a relation's subquery that is built when the statement is written, as the models it reads are not configured before."
+					"doc": "Deferred is a subquery that is built when the statement is written, as the models it reads were not configured before."
 				},
 				"Deferred.Build": {
 					"kind": "field",
@@ -5889,6 +5979,11 @@
 					"kind": "type",
 					"decl": "type Delete struct{ … }",
 					"doc": "Delete is a DELETE statement."
+				},
+				"Delete.Keys": {
+					"kind": "field",
+					"decl": "Keys []string",
+					"doc": "Keys names the columns of the primary key, as Update's does."
 				},
 				"Delete.Returning": {
 					"kind": "field",
@@ -5992,16 +6087,26 @@
 				"In": {
 					"kind": "type",
 					"decl": "type In struct{ … }",
-					"doc": "In tests membership in a list, or in a subquery if Sub is set."
+					"doc": "In tests membership in a list, or in a subquery if Sub or Deferred is set."
 				},
 				"In.Array": {
 					"kind": "field",
 					"decl": "Array bool",
 					"doc": "Array asks for the values as one array where the database takes one, so that the statement is the same however many there are."
 				},
+				"In.Deferred": {
+					"kind": "field",
+					"decl": "Deferred *Deferred",
+					"doc": "Deferred, if set, builds the subquery, and Sub is nil."
+				},
 				"In.Left": {
 					"kind": "field",
 					"decl": "Left Expr"
+				},
+				"In.List": {
+					"kind": "method",
+					"decl": "func (c In) List() bool",
+					"doc": "List reports whether c tests membership in a list, not in a subquery."
 				},
 				"In.Negate": {
 					"kind": "field",
@@ -6208,6 +6313,19 @@
 					"kind": "type",
 					"decl": "type JoinKind int",
 					"doc": "JoinKind is the type of a join."
+				},
+				"Joined": {
+					"kind": "type",
+					"decl": "type Joined struct{ … }",
+					"doc": "Joined is a parenthesized table join, such as (a JOIN b ON ...)."
+				},
+				"Joined.From": {
+					"kind": "field",
+					"decl": "From Source"
+				},
+				"Joined.Joins": {
+					"kind": "field",
+					"decl": "Joins []Join"
 				},
 				"Lazy": {
 					"kind": "type",
@@ -6570,11 +6688,15 @@
 				"Source": {
 					"kind": "type",
 					"decl": "type Source struct{ … }",
-					"doc": "Source is a table, subquery, name, or raw SQL in a FROM or JOIN."
+					"doc": "Source is a table, subquery, name, raw SQL, values list, or parenthesized join in a FROM or JOIN."
 				},
 				"Source.Alias": {
 					"kind": "field",
 					"decl": "Alias string"
+				},
+				"Source.Joined": {
+					"kind": "field",
+					"decl": "Joined *Joined"
 				},
 				"Source.Name": {
 					"kind": "field",
@@ -6648,6 +6770,11 @@
 				"Update.From": {
 					"kind": "field",
 					"decl": "From *Source"
+				},
+				"Update.Keys": {
+					"kind": "field",
+					"decl": "Keys []string",
+					"doc": "Keys names the columns of the primary key."
 				},
 				"Update.Returning": {
 					"kind": "field",
@@ -8783,6 +8910,11 @@
 			"path": "github.com/skudra-go/ant/secure",
 			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.13.0/secure",
 			"symbols": {
+				"EachKey": {
+					"kind": "func",
+					"decl": "func EachKey[V any](v V) []Exact[V]",
+					"doc": "EachKey returns v under each key that SetKeys was given, the active one first, to find rows that a rotation has not reached:"
+				},
 				"ErrNoKeys": {
 					"kind": "var",
 					"decl": "var ErrNoKeys = errors.New(\"ant: secure.SetKeys has not been called\")",
@@ -8793,6 +8925,60 @@
 					"decl": "var ErrUnknownKey = errors.New(\"ant: value was encrypted with an unknown key\")",
 					"doc": "Errors from reading and writing values."
 				},
+				"Exact": {
+					"kind": "type",
+					"decl": "type Exact[] struct{ … }",
+					"doc": "Exact is a Value that can be looked up: equal values encrypt the same under one key, so ant.Eq, ant.In, a join and a unique index work on the column."
+				},
+				"Exact.ColumnType": {
+					"kind": "method",
+					"decl": "func (Exact[V]) ColumnType(dialect string) string",
+					"doc": "ColumnType implements schema.Typed: text on PostgreSQL and SQLite, and 512 characters elsewhere, where a longer type can't have an index."
+				},
+				"Exact.Format": {
+					"kind": "method",
+					"decl": "func (Exact[V]) Format(s fmt.State, verb rune)",
+					"doc": "Format hides the value, as Value's does."
+				},
+				"Exact.GoString": {
+					"kind": "method",
+					"decl": "func (Exact[V]) GoString() string",
+					"doc": "GoString hides the value, as Value's does."
+				},
+				"Exact.Key": {
+					"kind": "field",
+					"decl": "Key string",
+					"doc": "Key names the key to encrypt with, or \"\" for the active one."
+				},
+				"Exact.MarshalJSON": {
+					"kind": "method",
+					"decl": "func (Exact[V]) MarshalJSON() ([]byte, error)",
+					"doc": "MarshalJSON hides the value, as Value's does."
+				},
+				"Exact.Scan": {
+					"kind": "method",
+					"decl": "func (s *Exact[V]) Scan(src any) error",
+					"doc": "Scan implements sql.Scanner."
+				},
+				"Exact.String": {
+					"kind": "method",
+					"decl": "func (Exact[V]) String() string",
+					"doc": "String hides the value, as Value's does."
+				},
+				"Exact.UnmarshalJSON": {
+					"kind": "method",
+					"decl": "func (s *Exact[V]) UnmarshalJSON(data []byte) error",
+					"doc": "UnmarshalJSON sets V from JSON, as Value's does."
+				},
+				"Exact.V": {
+					"kind": "field",
+					"decl": "V V"
+				},
+				"Exact.Value": {
+					"kind": "method",
+					"decl": "func (s Exact[V]) Value() (driver.Value, error)",
+					"doc": "Value implements driver.Valuer."
+				},
 				"NeedsRotation": {
 					"kind": "func",
 					"decl": "func NeedsRotation(stored string) bool",
@@ -8802,6 +8988,11 @@
 					"kind": "func",
 					"decl": "func New[V any](v V) Value[V]",
 					"doc": "New returns a Value holding v."
+				},
+				"NewExact": {
+					"kind": "func",
+					"decl": "func NewExact[V any](v V) Exact[V]",
+					"doc": "NewExact returns an Exact holding v, for the active key."
 				},
 				"SetKeys": {
 					"kind": "func",

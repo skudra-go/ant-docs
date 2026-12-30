@@ -181,6 +181,27 @@ var other *OtherDB
 ```
 */}
 
+## Write a library for any context {#any-context}
+
+A library doesn't know the application's `AppDB`, only that it embeds `ant.Context`. It takes an `ant.Handle`, and `ant.ContextOf` gives it the context's methods:
+
+```go
+// Locked runs f in a transaction of its own, for any application's context.
+func Locked[T any, DB interface {
+	*T
+	ant.Handle
+}](ctx context.Context, db DB, f func(tx *T) error) error {
+	// spot-next-line
+	return ant.ContextOf(db).Tx(ctx, f)
+}
+
+err := Locked(ctx, db, func(tx *AppDB) error {
+	return tx.Posts.Insert(ctx, post)
+})
+```
+
+The application's own type comes back in `f`, so its tables are there. In an application, call `db.Tx` itself.
+
 ## Keep work on one connection
 
 `ant.UseConn` keeps everything on one connection from the pool, for a session setting or an advisory lock. Transactions stay on that connection too. You close the connection.

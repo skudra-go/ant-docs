@@ -213,6 +213,38 @@ type Node struct {
 var Nodes = ant.Fields[Node]()
 ```
 
+It can hold a [subquery](/queries/subqueries-and-sets) as well. There is no `db` in `Configure`, so the subquery starts from an empty `ant.Table`. `Open` holds the children that aren't in the list of locked ones:
+
+```go
+type Folder struct {
+	ID       int64
+	ParentID *int64
+	Children []Folder
+	Open     []Folder
+}
+
+type Lock struct {
+	ID       int64
+	FolderID int64
+}
+
+var (
+	Folders = ant.Fields[Folder]()
+	Locks   = ant.Fields[Lock]()
+	// spot-next-line
+	locks   ant.Table[Lock]
+)
+
+func (Folder) Configure(b *ant.ModelBuilder[Folder]) {
+	b.HasMany(&Folders.Children).ForeignKey(&Folders.ParentID)
+	// spot-start
+	b.HasMany(&Folders.Open).
+		ForeignKey(&Folders.ParentID).
+		Where(ant.NotInSub(&Folders.ID, ant.SubOf(locks.Query(), &Locks.FolderID)))
+		// spot-end
+}
+```
+
 A condition that leads back to its own relation, as `Busy` where `ant.Has(&Nodes.Busy)`, is `ant.ErrBadSchema` when the context opens.
 
 ### Add to a scoped relation {#add-to-a-scoped-relation}

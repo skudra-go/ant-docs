@@ -60,6 +60,26 @@ func (Account) Configure(b *ant.ModelBuilder[Account]) {
 }
 ```
 
+### A table with no primary key {#no-primary-key}
+
+If a table has a column that is unique and `NOT NULL` but no primary key, that column can be the model's key. `drift` accepts it and asks for no other:
+
+```go
+type Preference struct {
+	Name  string
+	Value string
+}
+
+var Preferences = ant.Fields[Preference]()
+
+func (Preference) Configure(b *ant.ModelBuilder[Preference]) {
+	// spot-next-line
+	b.Key(&Preferences.Name).NotGenerated()
+}
+```
+
+If no column is unique, use [`b.NoKey`](/models/keys#models-without-a-key).
+
 ### Leave tables out
 
 List a table you don't model in `Config.Ignore`, which takes names and patterns such as `legacy_*` or `users.handmade_idx`, or give its model `b.ExcludeFromMigrations()`.

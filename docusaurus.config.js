@@ -168,9 +168,9 @@ const config = {
       // A new id per release, so a reader who closed the last bar sees this one.
       // Its colours are in src/css/custom.css, so it follows dark mode.
       announcementBar: {
-        id: 'release-v0-13-0',
+        id: 'release-v0-18-0',
         content:
-          'ant <b>v0.13.0</b> is out: <a href="/writing/update-and-delete#update-an-entity">save a whole entity with one call</a>, and <a href="/queries/ordering-and-paging">page through a table</a>. <a href="https://github.com/skudra-go/ant/releases/tag/v0.13.0">What changed</a>',
+          'ant <b>v0.18.0</b> is out, with smaller programs and <a href="/recipes/encrypted-fields#search-by-a-value">encrypted columns you can look up</a>. On v0.17.0 or older? <a href="/reference/compatibility#v0171">Update for the fixes to saves that lost data</a>.',
         isCloseable: true,
       },
       colorMode: {

@@ -15,6 +15,7 @@ ant, the Go ORM, had its first release on 2 November 2026, so doubt is reasonabl
 | Every pull request that changes code is tested on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server | [The CI workflow](https://github.com/skudra-go/ant/blob/main/.github/workflows/pr-ci.yml), and its [runs](https://github.com/skudra-go/ant/actions/workflows/pr-ci.yml) |
 | There are over 1,200 tests, and the short ones double as examples of each feature | [tests/features](https://github.com/skudra-go/ant/tree/main/tests/features) |
 | A grid of filters, orders and pages is compared with an oracle written in plain Go | [How ant is tested](/reference/compatibility#how-ant-is-tested) |
+| Random queries, writes, rollbacks and trees of related rows are compared with the same steps done in plain Go, with new ones each night. What they find is listed in the release notes, such as [v0.17.1](https://github.com/skudra-go/ant/releases/tag/v0.17.1)'s | [tests/property](https://github.com/skudra-go/ant/tree/main/tests/property), and its [nightly runs](https://github.com/skudra-go/ant/actions/workflows/nightly.yml) |
 | ant returns the same rows as GORM, Bun and ent for the same query | [`TestSameQuery`](https://github.com/skudra-go/ant/tree/main/tools/compare) |
 | It holds up on a real schema: part of listmonk's data layer runs on ant, with each query checked against listmonk's own SQL | [The listmonk port](/examples#listmonk) |
 | It fits an existing framework: a Laravel Go app serves one API with Laravel's model package and with ant | [Laravel Go ORM](/blog/laravel-go-orm) |
@@ -31,7 +32,7 @@ Reading or writing one row costs about the same in every library, because the tr
 
 ## Will it last?
 
-ant went from v0.1.0 to v0.13.0 in seventeen releases over its first eight weeks, with code from more than 30 people. Issues opened by its users are usually closed within a few days, with a median under two.
+ant went from v0.1.0 to v0.18.0 in 24 releases over its first eight weeks, with code from more than 30 people. Issues opened by its users are usually closed within a few days, with a median under two.
 
 Moving fast usually means breaking things, so the part most code touches is frozen. From v0.9.0 the [core query API](/reference/compatibility#before-10) only grows, and a test in ant fails if any of its 134 declarations disappears. The rest can still change before 1.0, and [every breaking change so far](/reference/compatibility#breaking-changes-so-far) is listed with the old code beside the new.
 

@@ -80,7 +80,7 @@ func (Memo) Configure(b *ant.ModelBuilder[Memo]) {
 var Memos = ant.Fields[Memo]()
 ```
 
-A foreign key to it takes the type too. Changing a key's type later rewrites every table that holds it, so choose before the tables fill.
+A foreign key to it takes the type too. Changing a key's type later rewrites every table that holds it, so choose before the tables fill. If it's too late for that, [a numbered key can become a UUID](/guides/uuid-primary-keys#change-a-numbered-key) with its rows.
 
 ### UUID columns outside PostgreSQL {#uuid-columns-outside-postgresql}
 
@@ -167,6 +167,8 @@ var Seats = ant.Fields[Seat]()
 err := db.Seats.Insert(ctx, &Seat{Number: 0, Row: "A"})
 // INSERT INTO "seats" ("number", "row") VALUES ($1, $2) -- $1 = 0
 ```
+
+A key that is also the foreign key to a parent, such as `Profile.UserID`, needs no `NotGenerated`: [ant takes it from the parent](/relations/declaring#shared-key).
 
 ## String and UUID keys
 

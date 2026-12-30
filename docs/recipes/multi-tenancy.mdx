@@ -176,6 +176,48 @@ var Members = ant.Fields[Member]()
 
 ## Enforce it in the database
 
-A filter is not a security boundary. PostgreSQL's row-level security enforces the same rule in the database. Set the tenant per transaction with `SET LOCAL`, inside `db.Tx`.
+A filter is in every query ant writes, and in nothing else. Raw SQL, or a script on the same database, goes around it. PostgreSQL's row-level security holds for both, if it knows which tenant is asking.
+
+A policy on the table reads the tenant from a setting. Put it in a [hand-written migration](/migrations/hand-written):
+
+```sql
+ALTER TABLE invoices ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY own_rows ON invoices
+	-- spot-next-line
+	USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::bigint);
+```
+
+`ant.WithTxSetting` fills that setting from the request's context, in every transaction:
+
+```go
+db, err := ant.Open[AppDB](
+	ctx,
+	postgres.Dialect,
+	dsn,
+	// spot-start
+	ant.WithTxSetting("app.tenant_id", func(ctx context.Context) (string, error) {
+		id, err := TenantOf(ctx)
+
+		return strconv.FormatInt(id, 10), err
+	}),
+	// spot-end
+)
+
+rows, err := ant.Raw[Invoice](db, "SELECT * FROM invoices").All(WithTenant(ctx, 7))
+// BEGIN
+// SELECT set_config($1, $2, true)   -- $1 = 'app.tenant_id', $2 = '7'
+// SELECT * FROM invoices            -- only tenant 7's rows, though the query doesn't say so
+// COMMIT
+```
+
+- The setting ends with its transaction, so a pooled connection can't carry one tenant into the next request.
+- If the function returns an error, nothing is sent.
+- A statement outside a `Tx` takes a transaction of its own, which adds round trips. Put the work of a request in one `Tx`.
+- A row for another tenant can't be written either: PostgreSQL refuses it.
+- **Connect as a role that is not a superuser and doesn't own the tables.** PostgreSQL lets both past every policy. Run migrations as the owner, and the application as a role with `GRANT`s.
+- Keep the filter too. A forgotten tenant is then an error in Go, before any SQL is sent, and an insert still needs its `TenantID`.
+
+It needs PostgreSQL: on the others `Open` returns `ant.ErrUnsupported`.
 
 [The global filter that only guarded reads](/blog/global-filters-guard-writes) shows what a forged ID can do when a filter covers reads alone, and [global filters](/lifecycle/global-filters) has every rule.

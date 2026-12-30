@@ -21,7 +21,7 @@ err := db.Tx(ctx, func(tx *AppDB) error {
 })
 ```
 
-The callback's error comes back as it is, so `err == ErrNotEnough` and `errors.Is` both hold. Only if the rollback itself fails is the rollback error joined to it. A panic propagates after the rollback.
+The callback's error comes back as it is, so `err == ErrNotEnough` and `errors.Is` both hold. Only if the rollback itself fails is the rollback error joined to it. A panic propagates after the rollback. A goroutine that ends inside the function rolls back too, as a test does when a `require` in it fails.
 
 `Close` on `tx` does nothing and returns nil: ending the transaction is the function's return, and only the context `ant.Open` returned closes the pool. To join a transaction another library began, see [`UseTx` and `UseExecutor`](/transactions/connections#join-a-transaction-started-elsewhere).
 
@@ -181,6 +181,34 @@ has, _ := session.HasChanges(ctx)
 So load inside the transaction what it changes: a rollback then leaves nothing of it in the session.
 
 `ant.WithoutAutoTx()` stops `SaveChanges` and `Insert` from opening transactions of their own, so a failure partway leaves earlier statements in place. Those rows count as saved, so calling `SaveChanges` again writes only the rest. Use it only to control transactions yourself.
+
+## Leave out the savepoints {#all-or-nothing}
+
+A savepoint lets your function catch the error of a save and go on. It costs two round trips for each save, and most functions return the first error they get. For those, `ant.AllOrNothing` leaves the savepoints out:
+
+```go
+err := ant.Session(db).Tx(
+	ctx,
+	func(tx *AppDB) error {
+		user, err := tx.Users.Find(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		user.Age++
+
+		return tx.SaveChanges(ctx)
+	},
+	// spot-next-line
+	ant.AllOrNothing(),
+)
+// BEGIN
+// SELECT ... FROM "users" WHERE "users"."id" = $1 LIMIT $2
+// UPDATE "users" SET "age" = $1, "updated_at" = $2 WHERE "users"."id" = $3
+// COMMIT
+```
+
+A write that fails then fails the whole transaction: every later statement returns `ant.ErrTxDone`, and `Tx` returns the first error even if your function returns nil. For the part that is allowed to fail, use a [nested `Tx`](#nest-transactions), which still has a savepoint of its own. In the [benchmarks](/reference/benchmarks)' checkout, the option took a fifth off the time.
 
 ## Roll back a canceled write {#roll-back-a-canceled-write}
 
