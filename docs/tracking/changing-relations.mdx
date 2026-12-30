@@ -24,7 +24,7 @@ err = session.SaveChanges(ctx)
 // VALUES ($1, $2, $3, $4, $5) RETURNING "id"
 ```
 
-For a tracked parent like `alice`, appending is enough. If you also call `ant.Add` on `&alice.Posts[i]`, a later `append` can move the slice to a new array. The pointer still refers to the old copy, so `SaveChanges` can insert the post twice.
+For a tracked parent like `alice`, appending is enough. If you also call `ant.Add` on `&alice.Posts[i]`, a later `append` can move the slice to a new array. The pointer then refers to the old copy, and the same new post is there twice, so `SaveChanges` returns `ant.ErrAddedTwice` and writes nothing.
 
 For a new graph, build the slices first and call `ant.Add` only on the root.
 
@@ -228,7 +228,21 @@ err = session.SaveChanges(ctx)
 // INSERT INTO "licenses" ("created_at", "updated_at", "driver_id", "number") VALUES ($1, $2, $3, $4) RETURNING "id"
 ```
 
+To change the row that is there, edit it, or put a struct with its key in its place, as a decoded body is. A field you leave out becomes zero:
+
+```go
+driver, err := session.Drivers.IncludeOne(&Drivers.License).Find(ctx, id)
+
+// spot-next-line
+driver.License = &License{Base: ant.Base{ID: driver.License.ID}, Number: "B-3"}
+
+err = session.SaveChanges(ctx)
+// UPDATE "licenses" SET "updated_at" = $1, "number" = $2 WHERE "licenses"."id" = $3
+```
+
 An old child that another parent holds now is moved, not removed. A has-one [scoped with `Latest` or `Oldest`](/relations/advanced#scoped-relations-and-latest-of-many) shows one of many rows, so replacing or clearing it removes nothing. A [soft-deleted](/lifecycle/soft-deletes#reuse-a-unique-value) old child keeps its foreign key, so a unique index on that key must leave deleted rows out.
+
+If the child's [key is the parent's key](/relations/declaring#shared-key), as `Profile.UserID` can be, a new child replaces the row in place: one `UPDATE`, since the key stays the same.
 
 ## Change a many-to-many link
 

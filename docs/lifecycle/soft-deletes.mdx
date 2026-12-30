@@ -32,7 +32,7 @@ The column is a nullable timestamp. `NULL` means the row is live.
 
 ## Delete a row
 
-`Delete`, `DeleteByID` and `ant.Remove` on a model with `DeletedAt` mark the row instead of removing it:
+`Delete`, `DeleteByID` and `ant.Remove` on a model with `DeletedAt` mark the row instead of removing it. Of the three, only `ant.Remove` runs [`BeforeDelete` and `AfterDelete`](/lifecycle/hooks-and-observers#what-runs-no-hooks):
 
 ```go
 n, err := db.Notes.Where(ant.Eq(&Notes.Text, "draft")).Delete(ctx)

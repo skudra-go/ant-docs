@@ -97,8 +97,8 @@ Without an ordering, the database picks which rows `Offset` skips. A negative `L
 
 ```go
 page, err := db.Users.OrderBy(&Users.Name).Page(ctx, 2, 10)
-// SELECT COUNT(*) FROM "users"
 // SELECT ... FROM "users" ORDER BY "users"."name" LIMIT $1 OFFSET $2   -- $1 = 10, $2 = 10
+// SELECT COUNT(*) FROM "users"   -- only if the page is full, or empty
 if err != nil {
 	return err
 }
@@ -109,12 +109,14 @@ fmt.Println(page.Pages())   // pages in all
 fmt.Println(page.HasNext()) // is there another?
 ```
 
+A page with fewer rows than asked for is the last one, so ant knows the total without counting. Short lists and last pages take one round trip.
+
 On a table, with no query, `Page` goes in the order of the key:
 
 ```go
 page, err := db.Users.Page(ctx, 1, 20)
-// SELECT COUNT(*) FROM "users"
 // SELECT ... FROM "users" ORDER BY "users"."id" LIMIT $1 OFFSET $2
+// SELECT COUNT(*) FROM "users"
 ```
 
 To answer a bad page number with a 400:

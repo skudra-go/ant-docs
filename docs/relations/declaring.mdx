@@ -90,6 +90,56 @@ A slice of a relation holds values, `[]Post`. `[]*Post` is refused when the cont
 
 Two relations to the same model, such as `Posts []Article` and `Edited []Article` on `Author`, would both be found through `Article.AuthorID` and read each other's rows, so the context refuses to open with `ant.ErrNoForeignKey` until one of them names its key. A relation scoped with `.Where`, `.Latest` or `.Oldest` shares the key on purpose, and is not refused.
 
+## Share the parent's key {#shared-key}
+
+In a one-to-one, the child's foreign key can be its primary key too. The table then can't hold two profiles for one user, and needs no `id` of its own:
+
+```go
+type Member struct {
+	ID      int64
+	Name    string
+	Profile *Profile
+}
+
+type Profile struct {
+	MemberID int64
+	Bio      string
+}
+
+func (Profile) Configure(b *ant.ModelBuilder[Profile]) {
+	// spot-next-line
+	b.Key(&Profiles.MemberID)
+}
+
+var Profiles = ant.Fields[Profile]()
+
+err := club.Members.Insert(ctx, &Member{Name: "Ann", Profile: &Profile{Bio: "Hi"}})
+// INSERT INTO "members" ("name") VALUES ($1) RETURNING "id"
+// INSERT INTO "profiles" ("member_id", "bio") VALUES ($1, $2)   -- $1 = Ann's ID
+```
+
+{/*
+```go keep-db
+type MemberDB struct {
+	ant.Context
+	Members  ant.Table[Member]
+	Profiles ant.Table[Profile]
+}
+
+var club *MemberDB
+```
+*/}
+
+ant sees from the relation that the key is the member's, so the database doesn't generate one. A profile inserted on its own needs its `MemberID`, or a `Member` pointer: with neither, `Insert` returns [`ant.ErrZeroKey`](/tooling/errors).
+
+:::warning[Up to v0.17.0]
+
+Several new parents saved at once with such children could get each other's: the children were inserted without a key, and the database made one up. Update to v0.17.1 or later. The foreign key doesn't show rows that went wrong, so compare them with what your users entered. Keys marked `.NotGenerated()` were not affected.
+
+:::
+
+A table made before v0.18.0 keeps its identity column, and `diff` doesn't report it.
+
 ## Join on a column other than the key
 
 `References` joins on another column of the owner, which must be unique, such as a handle or a SKU.

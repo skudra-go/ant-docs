@@ -260,6 +260,8 @@ MySQL and MariaDB have no condition on `ON DUPLICATE KEY UPDATE`, so ant guards 
 
 MySQL refuses an upsert whose `Set` reads its own table, so ant writes the rows as `INSERT ... SELECT`. A `SELECT` has no `DEFAULT`, so `InsertMany` with a column left to its default and such a `Set` returns `ant.ErrUnsupported`. See [databases](/reference/databases).
 
+MySQL and MariaDB run a `Set` from left to right, so two columns that trade places in it would both end with one value. `Upsert` returns `ant.ErrUnsupported` there instead. In a [bulk `Update`](/writing/update-and-delete#update) it works on every database.
+
 SQL Server has no upsert. Use `ant.Merge`.
 
 ## Merge
@@ -315,6 +317,8 @@ _, err := ant.Merge(&db.Stock, db.Staged.Query(), ant.And()).
 ### Merge keeps to the model's rows {#merge-filters}
 
 Each matched clause carries the model's [global filters](/lifecycle/global-filters), its discriminator and its soft delete. A merge through `Dogs` leaves cats alone, a tenant's merge leaves other tenants' rows alone, and a soft-deleted row that matches is left as it is, and not inserted again. `Delete` on a model with `DeletedAt` is a soft delete: it sets `DeletedAt`, `UpdatedAt` and the version. A hard delete through `Merge` needs raw SQL.
+
+SQL Server allows one `UPDATE` in a `MERGE`. If yours has several `WhenMatched` updates, or one next to a soft delete, ant writes a single update there that picks each value with `CASE`, and the result is the same.
 
 ### What Merge fills in
 

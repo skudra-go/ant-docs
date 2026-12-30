@@ -38,7 +38,94 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.13.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1 and v0.12.0.
+The latest release is v0.18.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0 and v0.17.1.
+
+:::warning[Coming from v0.17.0 or older]
+
+Update if a model of yours has a [key that is also its foreign key](/relations/declaring#shared-key), or if you take rows out of the slices of a nested `Include`. [v0.17.1](#v0171) fixes saves that lost data there without an error.
+
+:::
+
+### v0.18.0
+
+No name changed or went away. Two things changed for a model whose [key is also its foreign key](/relations/declaring#shared-key), such as `Profile.UserID`:
+
+| Before | Now |
+| --- | --- |
+| A profile inserted with neither its `UserID` nor its `User` got a number from the database, and with it another user's place | `Insert` returns [`ErrZeroKey`](/tooling/errors) |
+| `diff` gave the key of a new table an identity | It is a plain column. A table that has the identity keeps it, and `diff` and `drift` don't report it |
+
+The rest are improvements and fixes:
+
+- Programs are smaller: a pair of related models adds 68 KB, where it added 243. A program with 22 such pairs went from 13.6 to 9.8 MB.
+- Most queries make one allocation fewer.
+- After a tracked parent was removed while a tracked child still pointed at it, every later save of the session failed on the foreign key. It no longer does.
+
+### v0.17.1
+
+Fixes only, for saves that lost data. No name changed or went away.
+
+| Before | Now |
+| --- | --- |
+| Several new users saved at once with new profiles, whose key is `UserID`, could get each other's | Each profile gets its own user's key. Rows saved before stay as they are, so [compare them](/relations/declaring#shared-key) with what your users entered |
+| Taking a row out of a slice could delete the rows below it, when they were loaded with it | The rows below it are left alone |
+| Edits below an element, after an `append` had moved its slice, weren't saved | They are |
+| `user.Profile = &Profile{ID: user.Profile.ID, ...}` wrote nothing | It [updates the row](/tracking/changing-relations). A field you leave out becomes zero |
+| `*task = body` with a new `OwnerID` and an empty `Owner` left the task with no owner | The key you changed wins over the pointer you emptied |
+| A failing `require` inside `Tx` left the transaction open, and later tests waited for it | The transaction rolls back |
+
+### v0.17.0
+
+No name changed or went away.
+
+- [`secure.Exact`](/recipes/encrypted-fields#search-by-a-value) encrypts a column you can look rows up by.
+- [`go fix`](/tooling/antvet#renames) with antvet replaces the names ant has renamed.
+- `drift` takes a [unique column as the key](/migrations/adopting#no-primary-key) of a table that has none.
+- An `Upsert` that was undone gives the struct back its own values.
+- A `FromCTE` query inside one side of a `Union`, `Intersect` or `Except` works on every database.
+
+### v0.16.0
+
+No name changed or went away.
+
+- [`WithTxSetting`](/recipes/multi-tenancy#enforce-it-in-the-database) tells PostgreSQL's row-level security which tenant is asking.
+- [`PlusExpr`, `TimesExpr`](/queries/expressions) and others compute with two columns, and [`SumExpr`](/queries/aggregates-and-grouping#sum-an-expression) adds the result up.
+- [`ContextOf`](/transactions/connections#any-context) is for libraries that work with any context.
+- A failed `InsertMany` leaves the structs as you gave them.
+- A [`Merge`](/writing/upsert-and-merge#merge) with several updates works on SQL Server.
+
+### v0.15.0
+
+No name changed or went away.
+
+- [`AllOrNothing`](/transactions#all-or-nothing) leaves the savepoints out of a transaction.
+- [`Page`](/queries/ordering-and-paging) counts only when the rows it read don't tell the total.
+- `IncludeJoined` with `NoTracking` makes about 40% fewer allocations.
+
+### v0.14.1
+
+No name changed or went away.
+
+| Before | Now |
+| --- | --- |
+| On MySQL and MariaDB, a value in a bulk `Update` read what an earlier assignment had just written | It reads the [old row](/reference/databases#writes-that-read-their-own-table-on-mysql), as on the other databases |
+| On MySQL, a bulk write whose condition reads its own table could skip rows | It writes every row that matches |
+| On MySQL and MariaDB, an upsert whose two columns trade places gave both one value | It is `ErrUnsupported` |
+| After a rollback, the next save of the session could write empty values or a wrong parent | The rollback puts the entities back as they were |
+| `ant.Remove(ctx, s, &post.Comments[i])` could delete another row, if the element had come from another slice | It deletes the row you point at |
+
+Two changes fit in one migration now: [moving a column to a new table](/migrations/generated-sql#move-a-column), and [turning a numbered key into a UUID](/migrations/generated-sql#number-to-uuid).
+
+### v0.14.0
+
+No name changed or went away. One kind of save is refused:
+
+| Before | Now |
+| --- | --- |
+| A new row put in a slice as a copy, and given to `ant.Add` as well, was inserted twice | It is [`ErrAddedTwice`](/tooling/errors), and nothing is written. Leave out the `Add` |
+| A change made inside a type of your own, by a method such as `Roles.Add`, wasn't saved | It is |
+| A relation's `Where` with a [subquery on its own model](/relations/advanced) made `Open` hang | It works |
+| `LeftJoinMany` gave a parent an empty row for each related row that was filtered out | It gives one, when all of them are |
 
 ### v0.13.0
 
@@ -396,7 +483,7 @@ Migrations and snapshots stay readable. A snapshot records its format, and a new
 
 1. Read the release notes for each version you cross.
 2. Update the module: `go get github.com/skudra-go/ant@latest`.
-3. Run `go build ./...`. A renamed or changed API fails here.
+3. Run `go fix ./...`, then `go fix -fixtool="$(go tool -n antvet)" ./...` if you have [antvet](/tooling/antvet#renames). They replace the names ant has renamed. Then run `go build ./...`.
 4. Run your tests against a real database.
 5. Run `go run ./cmd/migrate check`. A release can change how a model maps to a schema; this shows it.
 6. Run `go run ./cmd/migrate drift` against a staging database.

@@ -32,6 +32,7 @@ ant runs on PostgreSQL, MySQL, MariaDB, SQLite and SQL Server. PostgreSQL has ev
 | `Today` | Yes | Yes | Yes | No | No |
 | `DatePart` | Yes | No | No | No | No |
 | `WITH` in a subquery, as in `Update` or `Delete` after `FromCTE` or `Recursive` | Yes | Yes | Yes | Yes | No |
+| [`WithTxSetting`](/recipes/multi-tenancy#enforce-it-in-the-database), for row-level security | Yes | No | No | No | No |
 | `ILike`, `FILTER`, `NULLS FIRST` | Native | Emulated | Emulated | `ILike` emulated | Emulated |
 
 Every database runs the feature suite and the conformance suite, which covers what the dialects write differently. A feature test skips a database only for a gap this page records, and the skip message names it.
@@ -73,7 +74,7 @@ import _ "github.com/microsoft/go-mssqldb" // SQL Server
 
 ### Faster reads on PostgreSQL
 
-Import `pgxext` too, and ant's reads run on pgx itself instead of through `database/sql`. The results are the same, and in our [benchmarks](/reference/benchmarks) 1000 rows took 27% less time. [pgx or database/sql](/blog/pgx-vs-database-sql) says where the difference comes from.
+Import `pgxext` too, and ant's reads run on pgx itself instead of through `database/sql`. The results are the same, and in our [benchmarks](/reference/benchmarks) 1000 rows took 25% less time. [pgx or database/sql](/blog/pgx-vs-database-sql) says where the difference comes from.
 
 ```go no-check
 import _ "github.com/skudra-go/ant/dialect/postgres/pgxext"
@@ -131,13 +132,43 @@ PostgreSQL's documentation says a `MERGE` that inserts a row another `MERGE` ins
 
 When `ant.Raw` and `ant.SQL` look for `?` marks and `@name` arguments, a backslash escapes the next character in the strings each database treats that way: MySQL and MariaDB in any `'...'` or `"..."` string, and PostgreSQL only inside `E'...'`. SQLite and SQL Server use the doubled quote only. MySQL and MariaDB are read with the default `sql_mode`. Under `NO_BACKSLASH_ESCAPES` a backslash is an ordinary character, so `SELECT 'C:\', @a` fails with `does not use argument "a"`.
 
-## Writes that read their own table on MySQL
+## Writes that read what they change {#writes-that-read-their-own-table-on-mysql}
 
-MySQL refuses an `UPDATE` or `DELETE` whose subquery reads the table being written (error 1093). ant wraps such a subquery in a derived table, which MySQL reads first.
+The values and conditions of a bulk `Update` or `Delete` read the rows as they were before it, on every database:
 
-- A subquery whose columns share a name, or are expressions, needs MySQL 8.0.19 or later, for the derived table's column list.
-- A correlated subquery needs 8.0.14.
-- An upsert's `Set` that reads its own table is refused even through a derived table, so ant writes the rows as `INSERT ... SELECT`, which MySQL allows. A `SELECT` has no `DEFAULT`, so `InsertMany` with such a `Set` and a column left to its default is refused with `ErrUnsupported`.
+{/*
+```go keep-db
+type Book struct {
+	ID         int64
+	Sold       int
+	SoldBefore int
+}
+
+type BookDB struct {
+	ant.Context
+	Books ant.Table[Book]
+}
+
+var (
+	Books = ant.Fields[Book]()
+	shop  *BookDB
+)
+```
+*/}
+
+```go
+_, err := shop.Books.AllRows().Update(
+	ctx,
+	ant.Inc(&Books.Sold, 1),
+	// spot-next-line
+	ant.SetExpr(&Books.SoldBefore, ant.Col(&Books.Sold)), // the old number
+)
+```
+
+MySQL and MariaDB run `SET` from left to right, and they and SQLite can show a subquery the rows changed so far. ant writes such a statement another way there: a value goes before the assignment of a column it reads, and where that isn't enough, the table is joined to the values worked out first.
+
+- In an upsert that isn't possible, so two columns that trade places in its `Set` return `ant.ErrUnsupported` on MySQL and MariaDB.
+- MySQL refuses an upsert's `Set` that reads its own table (error 1093), so ant writes the rows as `INSERT ... SELECT`, which MySQL allows. A `SELECT` has no `DEFAULT`, so `InsertMany` with such a `Set` and a column left to its default is refused with `ErrUnsupported`.
 
 ## Retry deadlocks and conflicts
 
@@ -435,6 +466,7 @@ The column `diff`, `EnsureCreated` and `SchemaOf` give a Go type, on each databa
 | `decimal.Decimal` | `numeric` | `decimal(65,30)` | `numeric` | `decimal(38,18)` |
 | `uuid.UUID` | `uuid` | `char(36)` | `text` | `char(36)` |
 | `ulid.ULID` | `bytea` | `binary(16)` | `text` | `binary(16)` |
+| [`secure.Exact`](/recipes/encrypted-fields#search-by-a-value) | `text` | `varchar(512)` | `text` | `nvarchar(512)` |
 | `net.IP` | `inet` | `varbinary(16)` | `text` | `varbinary(16)` |
 | `uint64` | `numeric(20,0)` | `bigint unsigned` | `integer` | `decimal(20,0)` |
 | `[]byte` | `bytea` | `longblob` | `blob` | `varbinary(max)` |

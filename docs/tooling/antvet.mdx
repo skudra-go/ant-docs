@@ -184,6 +184,17 @@ With the golangci-lint plugin, CI runs the same `custom-gcl` the editor does:
 
 When a field pointer comes from an ordinary variable and exactly one probe of its model is in sight, in the same package or in a package the file already imports, the report carries a fix that swaps the variable for the probe: `&u.Age` becomes `&Users.Age`. antvet adds no import, and offers no fix when no probe or several are in sight. `go vet` prints the fix, `golangci-lint run --fix` applies it, and editors that run golangci-lint offer it as a quick fix. A variable the fix leaves unused is yours to delete.
 
+### Names that ant renamed {#renames}
+
+antvet also reports a method that ant has renamed, with the new name as its fix. After an upgrade, `go fix` rewrites them all:
+
+```bash
+go fix ./...
+go fix -fixtool="$(go tool -n antvet)" ./...
+```
+
+The first line follows the renames Go's own tool can handle. The second covers the rest, such as `Unfiltered`, which is `AllRows` now. It needs antvet as a [tool of your module](#set-it-up).
+
 ## What it reports
 
 | Check | Example |

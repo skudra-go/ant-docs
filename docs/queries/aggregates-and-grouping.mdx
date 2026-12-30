@@ -66,6 +66,52 @@ groups, err := ant.Project[AgeGroup](
 
 `groups` is a `[]AgeGroup`. Both sides of each mapping are field pointers, so the compiler checks them.
 
+## Sum an expression {#sum-an-expression}
+
+`ant.Sum` and the others take a column. `ant.SumExpr`, `AvgExpr`, `MinExpr` and `MaxExpr` take an [expression](/queries/expressions), such as one column times another:
+
+{/*
+```go keep-db
+type Line struct {
+	ID       int64
+	OrderID  int64
+	Price    float64
+	Quantity int
+}
+
+type LineDB struct {
+	ant.Context
+	Lines ant.Table[Line]
+}
+
+var (
+	Lines = ant.Fields[Line]()
+	shop  *LineDB
+)
+```
+*/}
+
+```go
+type OrderTotal struct {
+	OrderID int64
+	Total   float64
+}
+
+var OrderTotals = ant.Fields[OrderTotal]()
+
+cost := ant.Col(&Lines.Price).TimesExpr(ant.Col(&Lines.Quantity))
+
+totals, err := ant.Project[OrderTotal](
+	shop.Lines.GroupBy(&Lines.OrderID),
+	ant.Into(&OrderTotals.OrderID, &Lines.OrderID),
+	// spot-next-line
+	ant.IntoExpr(&OrderTotals.Total, ant.SumExpr(cost)),
+).All(ctx)
+// SELECT "lines"."order_id" AS "order_id",
+//   SUM(("lines"."price" * "lines"."quantity")) AS "total"
+// FROM "lines" GROUP BY "lines"."order_id"
+```
+
 ## Filter groups
 
 `Where` filters rows before grouping, and `Having` filters groups after.

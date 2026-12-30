@@ -32,12 +32,46 @@ users, err := db.Users.Where(nextYear.Eq(18)).All(ctx)
 | Method | Does |
 | --- | --- |
 | `.Plus`, `.Minus`, `.Times`, `.Div` | arithmetic with a value. `Div` on integers cuts the fraction off toward zero on every database |
+| `.PlusExpr`, `.MinusExpr`, `.TimesExpr`, `.DivExpr` | arithmetic with another expression, such as a second column |
 | `.Eq`, `.Ne`, `.Gt`, `.Gte`, `.Lt`, `.Lte` | compare with a value, giving a `Cond` |
 | `.EqExpr`, `.GtExpr`, `.LtExpr` | compare with another expression |
 | `.IsNull`, `.IsNotNull` | check for `NULL` |
 | `.Asc`, `.Desc` | an ordering term |
 | `.Filter(conds...)` | narrow an [aggregate](/queries/aggregates-and-grouping) |
 | `.Over(window)` | run as a [window function](/queries/window-functions) |
+
+Two columns work together through the `Expr` methods. Here the lines of an order that cost most come first:
+
+{/*
+```go keep-db
+type Line struct {
+	ID       int64
+	OrderID  int64
+	Price    float64
+	Quantity int
+}
+
+type LineDB struct {
+	ant.Context
+	Lines ant.Table[Line]
+}
+
+var (
+	Lines = ant.Fields[Line]()
+	shop  *LineDB
+)
+```
+*/}
+
+```go
+cost := ant.Col(&Lines.Price).TimesExpr(ant.Col(&Lines.Quantity))
+
+lines, err := shop.Lines.Where(cost.Gt(100)).Order(cost.Desc()).All(ctx)
+// SELECT ... FROM "lines" WHERE ("lines"."price" * "lines"."quantity") > $1
+// ORDER BY ("lines"."price" * "lines"."quantity") DESC
+```
+
+The result has the type of the first expression. The second one of `TimesExpr` and `DivExpr` can have another type, such as an `int` quantity for a `float64` price. To add the result up, see [sum an expression](/queries/aggregates-and-grouping#sum-an-expression).
 
 ## Built-in functions
 

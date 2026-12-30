@@ -56,41 +56,31 @@ Without `SetKeys`, reads and writes return `secure.ErrNoKeys`.
 
 ## Search by a value
 
-A value encrypts differently every time, so `ant.Eq` and indexes can't find it. Store a keyed hash beside it, as a string since `[]byte` isn't comparable.
+A `secure.Value` encrypts differently every time, so `ant.Eq` and indexes can't find it. For a column you look rows up by, use `secure.Exact`, which encrypts equal values to equal text:
 
 ```go
 type Patient struct {
 	ID  int64
-	SSN secure.Value[string]
 	// spot-next-line
-	SSNHash string `ant:"unique"`
-}
-
-func blindIndex(value string) string {
-	mac := hmac.New(sha256.New, hashKey)
-	mac.Write([]byte(value))
-
-	return hex.EncodeToString(mac.Sum(nil))
+	SSN secure.Exact[string] `ant:"unique"`
 }
 
 var Patients = ant.Fields[Patient]()
 
-patient := &Patient{SSN: secure.New(ssn), SSNHash: blindIndex(ssn)}
+patient := &Patient{SSN: secure.NewExact(ssn)}
 
 err := db.Patients.Insert(ctx, patient)
 
 // spot-next-line
-found, err := db.Patients.Where(ant.Eq(&Patients.SSNHash, blindIndex(ssn))).First(ctx)
-// SELECT ... FROM "patients" WHERE "patients"."ssn_hash" = $1 LIMIT $2
+found, err := db.Patients.Where(ant.Eq(&Patients.SSN, secure.NewExact(ssn))).First(ctx)
+// SELECT ... FROM "patients" WHERE "patients"."ssn" = $1 LIMIT $2
 ```
 
-{/*
-```go
-var hashKey []byte
-```
-*/}
+`Eq`, `In`, joins, upserts and unique indexes work on it. `Contains`, `Gt` and ordering don't, since the text says nothing of the value.
 
-The hash needs its own key. It reveals when two rows hold the same value, so use it only where that is acceptable. Update the hash whenever you change the value.
+- **It shows which rows hold equal values** to whoever reads the table. That says a lot for a column with few values, such as a blood type, so keep `secure.Value` for whatever you don't search by.
+- `Ann@example.com` and `ann@example.com` are two values. Bring a value into one form, such as lower case, before you save it and before you look for it.
+- On MySQL, MariaDB and SQL Server the column is 512 characters, as an index there needs a length. A value of up to about 340 bytes fits.
 
 ## Rotate keys
 
@@ -110,6 +100,16 @@ var (
 ```
 */}
 
+A `secure.Exact` encrypted with the old key doesn't equal one made with the new. Until every row is rewritten, look for both with `secure.EachKey`:
+
+```go
+// spot-next-line
+found, err := db.Patients.Where(ant.In(&Patients.SSN, secure.EachKey(ssn)...)).First(ctx)
+// SELECT ... FROM "patients" WHERE "patients"."ssn" IN ($1, $2) LIMIT $3
+```
+
+A unique index doesn't see that a value under the old key equals one under the new, so look a value up this way before you insert it during a rotation.
+
 To finish, rewrite the rows that still use the old key, then drop it. A row whose key is gone fails to read with `secure.ErrUnknownKey`, so check that none is left first. `MarkModified` makes `SaveChanges` write an unchanged row, and [`ChunkByKey`](/queries/ordering-and-paging#chunks) keeps its place while the callback changes the rows it reads:
 
 ```go
@@ -126,7 +126,7 @@ err := session.Patients.Where(old).ChunkByKey(ctx, 500, func(batch []*Patient) e
 	return session.SaveChanges(ctx)
 })
 // SELECT ... FROM "patients" WHERE (ssn NOT LIKE $1) ORDER BY "patients"."id" LIMIT $2
-// UPDATE "patients" SET "ssn" = $1, "ssn_hash" = $2 WHERE "patients"."id" = $3
+// UPDATE "patients" SET "ssn" = $1 WHERE "patients"."id" = $2
 ```
 
 ```go

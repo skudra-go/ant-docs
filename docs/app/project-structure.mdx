@@ -7,13 +7,27 @@ description: How to lay out a Go web service that uses ant, with the models, the
 A service needs a place for the structs, a place that opens the database once, and handlers that use it. Conduit keeps these apart so that the server, the migration tool and the tests share one definition of the database.
 
 ```text
-cmd/server        open the database, migrate, serve
-cmd/migrate       ant's migration tool for this module
-internal/models   structs, probes, the database type
-internal/database ant.Open with this app's options
-internal/httpapi  router, middleware, handlers, errors
-migrations        the SQL files and the schema snapshot
+conduit/
+├── cmd/
+│   ├── server/main.go           open the database, migrate, serve
+│   └── migrate/main.go    ◀ ant  migrate.Main[models.DB](...), a few lines
+├── internal/
+│   ├── models/            ◀ ant  structs, probes, the database type
+│   ├── database/          ◀ ant  ant.Open with this app's options, and Migrate
+│   └── httpapi/                 router, middleware, handlers, errors
+└── migrations/            ◀ ant
+    └── versions/                the SQL files that diff writes, and their snapshot
 ```
+
+The marked parts are there because of ant. They stay the same on every router. What changes is the code in `httpapi`, and [chi, Gin, Echo and Fiber](/app/routers) shows that for each.
+
+| Question | Answer |
+| --- | --- |
+| Where does `ant.Open` run? | Once, in `database.Open`, called from `main`. Pass the result on; [close it on shutdown](/app/server) |
+| How does a handler reach the tables? | Through the `*models.DB` it was built with, or the [request's session](/app/session-per-request) |
+| Where does a transaction start? | In the handler or the function that does the whole job, with [`db.Tx`](/transactions) |
+| Where do errors become a status? | In [one function](/app/errors-to-http) of `httpapi` |
+| Where is the test database opened? | In `TestMain`, with [`anttest.Isolate`](/testing) in each test |
 
 [`antnew`](/quick-start#start-a-web-service) writes a project with the same parts under shorter names: `models`, `services`, `router`, `cmd` and `migrations`.
 

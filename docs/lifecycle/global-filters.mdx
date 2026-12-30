@@ -177,7 +177,7 @@ Search for `IgnoreFilters` in code review: it is how rows leak across tenants.
 
 :::danger[A convenience, not a security boundary]
 
-`ant.Raw` and `IgnoreFilters` bypass filters. For a harder boundary, PostgreSQL's row-level security enforces the same rule in the database. See [multi-tenancy](/recipes/multi-tenancy).
+`ant.Raw` and `IgnoreFilters` bypass filters. For a harder boundary, PostgreSQL's row-level security enforces the same rule in the database, and [`ant.WithTxSetting`](/recipes/multi-tenancy#enforce-it-in-the-database) tells it whose request it is.
 
 :::
 

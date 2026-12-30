@@ -93,7 +93,8 @@ The name is a schema detail and never holds a value. For code that uses a driver
 | `ant.ErrNoCondition` | A [bulk write](/writing/update-and-delete#the-no-condition-guard) with no condition that can exclude a row, and a `Merge` with a matched clause and no condition, which used to touch every row. `AllRows()` allows it on purpose; `Unfiltered()` is its old name |
 | `ant.ErrNoAssignment` | An `Update` with nothing to set, or an `UpdateMany` that names no fields. The error shows the call that names them. It is often an empty `PATCH`, so `KindOf` says `KindInvalid` |
 | `ant.ErrNoRows` | `PrepareBulk` or `Values` given no rows. `Insert` and `InsertMany` given none do nothing and return `nil` |
-| `ant.ErrZeroKey` | An insert whose string or `uuid.UUID` key is zero and that nothing generates, see [string and UUID keys](/models/keys#string-and-uuid-keys). Also [`Update` with an entity](/writing/update-and-delete#update-an-entity) whose key was never set |
+| `ant.ErrAddedTwice` | A new row given to `ant.Add` that is also a copy in a tracked parent's slice, so it would be inserted twice. Leave out the `Add`: [the slice is enough](/tracking/changing-relations#add-a-child) |
+| `ant.ErrZeroKey` | An insert whose string or `uuid.UUID` key is zero and that nothing generates, see [string and UUID keys](/models/keys#string-and-uuid-keys). Also [`Update` with an entity](/writing/update-and-delete#update-an-entity) whose key was never set, and a row whose [key is its parent's](/relations/declaring#shared-key), inserted with neither |
 | `ant.ErrNilEntity` | A nil pointer passed to a write |
 | `ant.ErrReadOnly` | A write to a read-only model, such as a view, through `Insert`, a bulk write or `Merge` |
 | `ant.ErrNotSoftDeleted` | `Restore` on a model with no [`DeletedAt`](/lifecycle/soft-deletes) |
