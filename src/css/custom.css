@@ -2485,9 +2485,10 @@ html[data-theme='dark'] {
   padding-left: 0.3rem;
 }
 
-/* Wide enough that a column fits "NoTracking" on a phone, where it scrolls. */
+/* Wide enough on a phone, where it scrolls, that a column fits "SaveChanges", and a
+   number with a note next to it. */
 .markdown .verdict__table--bench {
-  min-width: 820px;
+  min-width: 940px;
 }
 
 .verdict__none .verdict__fill {
@@ -2498,6 +2499,59 @@ html[data-theme='dark'] {
   background: var(--verdict-good-bg);
   color: var(--verdict-good-ink);
   font-weight: 600;
+}
+
+/* The note opens upwards, inside the table, which scrolls and would cut it off. */
+.verdict__info {
+  position: relative;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-right: 0.3rem;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: italic 600 0.7rem/1 Georgia, serif;
+  cursor: help;
+}
+
+.verdict__info:focus-visible {
+  outline: 2px solid var(--ant-accent);
+  outline-offset: 2px;
+}
+
+.verdict__tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.45rem);
+  z-index: 2;
+  width: 14rem;
+  transform: translateX(-50%);
+  padding: 0.55rem 0.7rem;
+  border-radius: 6px;
+  background: var(--ant-heading);
+  color: var(--ifm-background-color);
+  font: 400 0.8rem/1.4 var(--ifm-font-family-base);
+  text-align: left;
+  white-space: normal;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+/* Fills the gap, so the pointer can move onto the note. */
+.verdict__tip::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 0.5rem;
+}
+
+.verdict__info:hover .verdict__tip,
+.verdict__info:focus .verdict__tip {
+  visibility: visible;
+  opacity: 1;
 }
 
 .verdict__meh {
