@@ -67,6 +67,26 @@ Session locks don't survive a pooler in transaction mode, such as PgBouncer, and
 
 :::
 
+### An older program on a newer database {#older-program}
+
+You don't have to check for this yourself. When an application is rolled back, or an old instance restarts during a rollout, the program lacks a migration that the database already has. `migrate.Up` then applies nothing and returns `migrate.ErrMissing`, so a server that stops on its error never runs on a schema it doesn't know:
+
+```go
+err := migrate.Up(ctx, db, migrate.Config{FS: files})
+
+// spot-start
+if errors.Is(err, migrate.ErrMissing) {
+	return fmt.Errorf("deploy the newer version of this program: %w", err)
+}
+// spot-end
+```
+
+`migrate.Status` lists such a migration with the state `migrate.Missing`. Don't run `repair` for this. It makes the history forget the newer migration, and the newer program would then run it a second time.
+
+### With rights to change data only {#fewer-rights}
+
+`up` asks for the right to create a table only when it has one to create. Once the history table exists and nothing is pending, a role that can read the history table is enough, so a server can call `migrate.Up` at startup with its everyday role and a deploy step with more rights applies the changes.
+
 ## A migration waits for a lock {#a-migration-waits-for-a-lock}
 
 An `ALTER TABLE` waits for every transaction that holds the table, and every later query of that table waits behind it. A migration that sits in that queue can stop an application, so `up` gives up on a lock after 5 seconds, on PostgreSQL and SQL Server, when the migration runs in a transaction. The migration rolls back and the error says what to do:

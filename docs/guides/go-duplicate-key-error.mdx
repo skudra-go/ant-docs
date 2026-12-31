@@ -15,6 +15,7 @@ An insert breaks a unique constraint, and you want to answer "email already take
 | MySQL, MariaDB | [go-sql-driver/mysql](#mysql) | `Number == 1062` | `*mysql.MySQLError` |
 | SQLite | [modernc.org/sqlite](#sqlite) | `Code()` is 2067 or 1555 | `*sqlite.Error` |
 | SQLite | [mattn/go-sqlite3](#sqlite) | `ExtendedCode` is 2067 or 1555 | `sqlite3.Error` |
+| SQLite | [ncruces/go-sqlite3](#sqlite) | `ExtendedCode()` is 2067 or 1555 | `*sqlite3.Error` |
 | SQL Server | [go-mssqldb](#sql-server) | `Number` is 2627 or 2601 | `mssql.Error` |
 | Any, through GORM | [GORM](#gorm) | Only with `TranslateError: true` | `gorm.ErrDuplicatedKey` |
 
@@ -104,6 +105,17 @@ func isDuplicateKey(err error) bool {
 
 	return liteErr.ExtendedCode == sqlite3.ErrConstraintUnique ||
 		liteErr.ExtendedCode == sqlite3.ErrConstraintPrimaryKey
+}
+```
+
+The error of ncruces/go-sqlite3 matches its codes with `errors.Is`:
+
+```go no-check title="github.com/ncruces/go-sqlite3"
+import "github.com/ncruces/go-sqlite3"
+
+func isDuplicateKey(err error) bool {
+	return errors.Is(err, sqlite3.CONSTRAINT_UNIQUE) ||
+		errors.Is(err, sqlite3.CONSTRAINT_PRIMARYKEY)
 }
 ```
 

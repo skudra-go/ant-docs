@@ -172,6 +172,33 @@ MIGRATION      STATE    APPLIED
 0001_baseline  applied  2026-11-08 15:15:18 UTC
 ```
 
+### From the program {#from-the-program}
+
+An application that calls `migrate.Up` at startup may meet databases from before ant and new ones. `Up` returns `migrate.ErrNotBaselined` for the first kind, and `migrate.Baseline` does for them what the command does:
+
+```go
+config := migrate.Config{FS: files}
+
+err := migrate.Up(ctx, db, config)
+
+// spot-start
+if errors.Is(err, migrate.ErrNotBaselined) {
+	err = migrate.Baseline(ctx, db, "0001", config)
+	if err == nil {
+		err = migrate.Up(ctx, db, config)
+	}
+}
+// spot-end
+```
+
+{/*
+```go
+var files embed.FS
+```
+*/}
+
+Give it the last migration whose changes the old databases have. It refuses a database that lacks a table the first migration creates, since `Up` has to run there, and calling it again does nothing.
+
 ## Keep your current runner
 
 If another tool applies the migrations, run `snapshot` instead of the last two steps and use only `diff` and `check`. `Config.Name` and `Config.Parse` can name the files the way your tool expects.

@@ -168,9 +168,9 @@ const config = {
       // A new id per release, so a reader who closed the last bar sees this one.
       // Its colours are in src/css/custom.css, so it follows dark mode.
       announcementBar: {
-        id: 'release-v0-18-1',
+        id: 'release-v0-18-2',
         content:
-          'ant <b>v0.18.1</b> is out, with <a href="/reference/benchmarks">faster bulk writes and saves</a>. On v0.17.0 or older? <a href="/reference/compatibility#v0171">Update for the fixes to saves that lost data</a>.',
+          'ant <b>v0.18.2</b> is out, with <a href="/reference/compatibility#v0182">faster builds and errors from any driver</a>. On v0.17.0 or older? <a href="/reference/compatibility#v0171">Update for the fixes to saves that lost data</a>.',
         isCloseable: true,
       },
       colorMode: {

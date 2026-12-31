@@ -160,7 +160,7 @@ users, err := db.Users.Where(ant.Or(filters...)).All(ctx)
 
 ## Compare two columns
 
-`EqCol` compares one column with another. Both fields must have the same Go type.
+`EqCol` compares one column with another. Both fields must have the same Go type. For an optional foreign key and the key it refers to, see [a nullable column and a required one](#nullable-and-required).
 
 ```go
 untouched, err := db.Users.Where(ant.EqCol(&Users.CreatedAt, &Users.UpdatedAt)).All(ctx)
@@ -168,6 +168,47 @@ untouched, err := db.Users.Where(ant.EqCol(&Users.CreatedAt, &Users.UpdatedAt)).
 ```
 
 It's also how a [subquery](/queries/subqueries-and-sets) refers to a column of the outer query.
+
+### A nullable column and a required one {#nullable-and-required}
+
+{/*
+```go
+type Article struct {
+	ID       int64
+	Title    string
+	EditorID *int64
+}
+
+type AppDB struct {
+	ant.Context
+	Users    ant.Table[User]
+	Articles ant.Table[Article]
+}
+
+var Articles = ant.Fields[Article]()
+```
+*/}
+
+An optional foreign key is a `*int64` and the key it refers to an `int64`, which are two types to the compiler. `EqColNullable` compares them, with the column that can be `NULL` first:
+
+```go
+edited, err := db.Users.Where(ant.Exists(
+	// spot-next-line
+	db.Articles.Where(ant.EqColNullable(&Articles.EditorID, &Users.ID)),
+)).All(ctx)
+// SELECT ... FROM "users" WHERE EXISTS (SELECT 1 FROM "articles" WHERE "articles"."editor_id" = "users"."id")
+```
+
+In other places, give the required side the type of the other one. `ant.NullablePtr` does that for a pointer field, and `ant.Nullable` for an `sql.Null` field. The SQL stays the same:
+
+```go
+admins := db.Users.Where(ant.Gte(&Users.Age, 18))
+
+articles, err := db.Articles.Where(
+	// spot-next-line
+	ant.InSub(&Articles.EditorID, ant.SubExpr(admins, ant.NullablePtr(ant.Col(&Users.ID)))),
+).All(ctx)
+```
 
 ## Search several columns for one value
 

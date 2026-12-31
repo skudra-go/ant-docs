@@ -17,6 +17,7 @@ Pass `migrate.Config` to `migrate.Main` for the command line tool, or to `migrat
 | `Render` | `schema.Script` | Replace how a plan becomes SQL |
 | `HistoryTable`, `HistorySchema` | `ant_migrations` | Where applied migrations are recorded. Each program that migrates the same database [needs one of its own](/migrations/teams#two-programs-one-database) |
 | `DSN` | none | The fallback after `--dsn` and `DATABASE_URL` |
+| `Connect` | the dialect's driver | Opens the pool the commands use, as your application opens its own: see [your own pool](#connect) |
 | `Options` | none | The `ant.Option`s your application opens with, such as `ant.WithNaming` and `ant.WithMigrations`: see [replace a part](/migrations/custom-dialect) |
 | `Skip` | none | Versions to leave unapplied |
 | `OutOfOrder` | off | Let an older pending migration run |
@@ -25,6 +26,22 @@ Pass `migrate.Config` to `migrate.Main` for the command line tool, or to `migrat
 | `LockTimeout` | 5 seconds in a transaction, on PostgreSQL and SQL Server | How long a statement waits for a lock. `0` is no limit. The `--lock-timeout` flag and `ANT_LOCK_TIMEOUT` come first: [a migration waits for a lock](/migrations/deploying#a-migration-waits-for-a-lock) |
 | `SeedHooks` | off | Run model hooks while seeding |
 | `Out`, `OnApply` | quiet in `Up` | Progress text, and a callback per migration |
+
+## Open the pool yourself {#connect}
+
+The commands open the database with the dialect's usual driver. An application that gives [`ant.Wrap`](/transactions/connections) a pool of its own, for another driver or a connector that fetches a password, can give the same one to the commands:
+
+```go no-check
+migrate.Main[models.AppDB](postgres.Dialect, migrate.Config{
+	// spot-start
+	Connect: func(ctx context.Context, dsn string) (*sql.DB, error) {
+		return database.Pool(ctx, dsn) // the function your server uses
+	},
+	// spot-end
+})
+```
+
+`dsn` comes from `--dsn`, `DATABASE_URL` or `Config.DSN`, and is empty if none is set. The command closes the pool when it ends.
 
 ## Read migrations from somewhere else
 

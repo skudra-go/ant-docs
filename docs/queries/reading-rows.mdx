@@ -10,6 +10,8 @@ A query runs when you call one of these.
 
 `All` returns the rows as `[]*T`. No matches is an empty slice, not an error.
 
+The rows are pointers because a [session](/tracking/sessions) knows an entity by its address: change `users[0].Age` and `SaveChanges` finds the change. With `[]T`, a change made in a `for _, user := range users` loop would be made to a copy and lost. [`ant.Raw`](/queries/raw-sql) and the [projections](/queries/projections) return `[]T`, since nothing tracks what they read.
+
 ```go
 users, err := db.Users.Where(ant.Gt(&Users.Age, 18)).All(ctx)
 // SELECT ... FROM "users" WHERE "users"."age" > $1
