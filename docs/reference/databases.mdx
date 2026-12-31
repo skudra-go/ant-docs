@@ -81,7 +81,8 @@ import _ "github.com/skudra-go/ant/dialect/postgres/pgxext"
 ```
 
 - It works with pgx's own `database/sql` driver. With one that wraps it, as some tracing drivers do, reads run as before.
-- `Each`, statements that return no rows, and transactions or connections you opened yourself (`UseTx`, `UseExecutor`, `UseConn`) stay on `database/sql`.
+- When a write of ant's own needs a transaction, such as `SaveChanges` or `InsertMany` with generated keys, `BEGIN` goes in the same round trip as its first statement (since v0.18.1). It goes by itself as before if hooks run or the key is a generated `uuid`, with `WithTxSetting`, with a tracer on the pgx connection, and in pgx's modes for a connection pooler.
+- `Each`, other statements that return no rows, and transactions or connections you opened yourself (`UseTx`, `UseExecutor`, `UseConn`) stay on `database/sql`.
 - A result is in memory twice until ant has read it into your structs. For very large results, use `Each`.
 
 ### DSN settings

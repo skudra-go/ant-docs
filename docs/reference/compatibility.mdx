@@ -38,13 +38,22 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.18.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0 and v0.17.1.
+The latest release is v0.18.1. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1 and v0.18.0.
 
 :::warning[Coming from v0.17.0 or older]
 
 Update if a model of yours has a [key that is also its foreign key](/relations/declaring#shared-key), or if you take rows out of the slices of a nested `Include`. [v0.17.1](#v0171) fixes saves that lost data there without an error.
 
 :::
+
+### v0.18.1
+
+Faster writes. No name changed or went away, and nothing needs a migration.
+
+- On PostgreSQL, an [`InsertMany` or `UpdateMany`](/writing/bulk) that is one statement sends no `BEGIN` and `COMMIT` around it, unless the database fills in keys or defaults. Upserting 100 rows takes about 25% less time, and so does updating them.
+- With [`pgxext`](/reference/databases#faster-reads-on-postgresql), `SaveChanges` and `InsertMany` with generated keys take one round trip less.
+
+A test that lists every statement ant sends, `BEGIN` included, can see fewer of them.
 
 ### v0.18.0
 

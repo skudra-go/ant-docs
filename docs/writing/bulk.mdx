@@ -8,7 +8,7 @@ These calls skip most of the model layer. They run no hooks, track nothing, and 
 
 ## Insert many rows
 
-`InsertMany` writes rows in multi-row statements inside one transaction and returns how many went in. Like `Insert`, it reads back what the database fills in: generated keys, columns whose `default=` a row leaves at zero, and read-only columns.
+`InsertMany` writes rows in multi-row statements, all of them or none, and returns how many went in. Like `Insert`, it reads back what the database fills in: generated keys, columns whose `default=` a row leaves at zero, and read-only columns.
 
 ```go
 // spot-next-line
@@ -16,7 +16,9 @@ n, err := db.Users.InsertMany(ctx, users, ant.BatchSize(500))
 // INSERT INTO "users" (...) VALUES ($1, ...), ($7, ...), ... RETURNING "id"
 ```
 
-A batch holds 1,000 rows unless you set `ant.BatchSize`. SQL Server takes at most 1,000 rows in one statement, so a larger size is capped there. ant also splits a batch to fit the database's [parameter limit](/reference/databases), so a size larger than one statement can take still works. Everything read back is set to zero again if the call fails, or if the transaction around it rolls back, so the same structs can be inserted again.
+A batch holds 1,000 rows unless you set `ant.BatchSize`. SQL Server takes at most 1,000 rows in one statement, so a larger size is capped there. ant also splits a batch to fit the database's [parameter limit](/reference/databases), so a size larger than one statement can take still works. ant runs the statements in one transaction. On PostgreSQL, a single statement for rows that bring their own keys needs none, so since v0.18.1 it goes without `BEGIN` and `COMMIT`.
+
+Everything read back is set to zero again if the call fails, or if the transaction around it rolls back, so the same structs can be inserted again.
 
 A row that supplies its own key is read back with one `SELECT` per batch, found by that key. A row whose key the database fills from a default, such as `gen_random_uuid()`, has nothing else to find it by, so those rows go in one at a time, as `Insert` does. A database with no `RETURNING` refuses that case with `ant.ErrUnsupported`, as `Insert` does.
 
@@ -60,7 +62,7 @@ Without a conflict clause, rows with generated keys go in batches on MySQL too: 
 
 ## Update many rows
 
-`UpdateMany` writes a different value per row, for the columns you name, in a single transaction. Other fields are left alone. As a [bulk `Update`](/writing/update-and-delete#update) does, it stamps `UpdatedAt` unless you name it, moves a [version column](/lifecycle/optimistic-concurrency) on without checking it, and skips rows the model's filters leave out, such as soft-deleted ones. Name each column once; naming one twice returns an error before anything runs.
+`UpdateMany` writes a different value per row, for the columns you name, and saves all of the rows or none. Other fields are left alone. As a [bulk `Update`](/writing/update-and-delete#update) does, it stamps `UpdatedAt` unless you name it, moves a [version column](/lifecycle/optimistic-concurrency) on without checking it, and skips rows the model's filters leave out, such as soft-deleted ones. Name each column once; naming one twice returns an error before anything runs.
 
 ```go
 alice.Age, bob.Age = 31, 18
@@ -72,7 +74,7 @@ n, err := db.Users.UpdateMany(ctx, []*User{alice, bob}, ant.F(&Users.Age))
 // WHERE "users"."id" = "ant_rows"."ant_0"
 ```
 
-On PostgreSQL and SQLite, up to 200 rows share a statement from v0.11.0 on. 1,000 rows took 12 ms on a local PostgreSQL, where one statement per row took 746 ms. MySQL, MariaDB and SQL Server still get one `UPDATE` per row, and so does every database when you name a unique column, since rows may trade its values, or open ant with [`WithoutAutoTx`](/transactions).
+On PostgreSQL and SQLite, up to 200 rows share a statement from v0.11.0 on. If one holds them all, PostgreSQL gets it without `BEGIN` and `COMMIT` since v0.18.1. 1,000 rows took 12 ms on a local PostgreSQL, where one statement per row took 746 ms. MySQL, MariaDB and SQL Server still get one `UPDATE` per row, and so does every database when you name a unique column, since rows may trade its values, or open ant with [`WithoutAutoTx`](/transactions).
 
 When every row gets the same value or an expression, a [bulk `Update`](/writing/update-and-delete#update) is one statement.
 
