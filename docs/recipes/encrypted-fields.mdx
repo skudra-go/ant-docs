@@ -110,13 +110,16 @@ found, err := db.Patients.Where(ant.In(&Patients.SSN, secure.EachKey(ssn)...)).F
 
 A unique index doesn't see that a value under the old key equals one under the new, so look a value up this way before you insert it during a rotation.
 
-To finish, rewrite the rows that still use the old key, then drop it. A row whose key is gone fails to read with `secure.ErrUnknownKey`, so check that none is left first. `MarkModified` makes `SaveChanges` write an unchanged row, and [`ChunkByKey`](/queries/ordering-and-paging#chunks) keeps its place while the callback changes the rows it reads:
+To finish, rewrite the rows that still use the old key, then drop it. A row whose key is gone fails to read with `secure.ErrUnknownKey`, so check that none is left first.
+
+Call `WithDeleted` on the loop so soft-deleted rows are rewritten too. Without it, a soft-deleted row stays on the old key while a normal count returns 0, and becomes unreadable once the old key is dropped. `MarkModified` makes `SaveChanges` write an unchanged row, and [`ChunkByKey`](/queries/ordering-and-paging#chunks) keeps its place while the callback changes the rows it reads:
 
 ```go
 old := ant.SQLCond("ssn NOT LIKE ?", "2027:%")
 session := ant.Session(db)
 
-err := session.Patients.Where(old).ChunkByKey(ctx, 500, func(batch []*Patient) error {
+// spot-next-line
+err := session.Patients.WithDeleted().Where(old).ChunkByKey(ctx, 500, func(batch []*Patient) error {
 	for _, p := range batch {
 		if err := ant.MarkModified(ctx, session, p); err != nil {
 			return err
@@ -129,8 +132,33 @@ err := session.Patients.Where(old).ChunkByKey(ctx, 500, func(batch []*Patient) e
 // UPDATE "patients" SET "ssn" = $1 WHERE "patients"."id" = $2
 ```
 
+If the model also has a [global filter](/lifecycle/global-filters) such as a tenant filter, `IgnoreFilters()` on the read is not enough: `SaveChanges` keeps non-soft-delete filters on its `UPDATE` and returns `ant.ErrConcurrency`. Use `IgnoreFilters()`, which lifts soft deletes too, with a direct `Update` instead (use `secure.New` for a `secure.Value` column):
+
 ```go
-left, err := db.Patients.Where(ant.SQLCond("ssn NOT LIKE ?", "2027:%")).Count(ctx)
+old := ant.SQLCond("ssn NOT LIKE ?", "2027:%")
+// spot-next-line
+all := db.Patients.IgnoreFilters()
+
+err := all.Where(old).ChunkByKey(ctx, 500, func(batch []*Patient) error {
+	for _, p := range batch {
+		_, err := all.Where(ant.Eq(&Patients.ID, p.ID)).
+			Update(ctx, ant.Set(&Patients.SSN, secure.NewExact(p.SSN.V)))
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+})
+```
+
+Between the read and that `Update`, another request can change the value, so add a condition on the old stored value or lock the row.
+
+Check with `IgnoreFilters()` before dropping the old key, so neither soft-deleted nor filtered rows are missed:
+
+```go
+// spot-next-line
+left, err := db.Patients.IgnoreFilters().Where(ant.SQLCond("ssn NOT LIKE ?", "2027:%")).Count(ctx)
 ```
 
 `secure.NeedsRotation(stored)` does the same check on one stored string.
