@@ -202,7 +202,7 @@ func TestDuplicateEmail(t *testing.T) {
 
 **Parallel tests hold a connection each.** With `t.Parallel()`, every isolated test keeps one connection and its row locks until it ends. Two tests that insert the same unique value wait on each other's transaction, so give each a value of its own, which `NewFactory`'s number does. If the pool allows fewer connections than there are parallel tests, the rest wait for a free one, and a test that needs a second connection of its own, such as one using `shared` directly, can wait forever. Raise `shared.DB().SetMaxOpenConns`, or run those tests without `t.Parallel()`.
 
-**Test that the migrations match the models.** `migrate.Up` in `TestMain` proves the files run. It doesn't prove they describe your structs: a model field nobody wrote a migration for passes every test that doesn't touch it. Two commands close the gap. `check` compares the models with the snapshot, and after `Up`, `drift` compares the migrated database with the snapshot:
+**Test that the migrations match the models.** `migrate.Up` in `TestMain` proves the files run. It doesn't prove they describe your structs: a model field nobody wrote a migration for passes every test that doesn't touch it. Two more calls close the gap. `migrate.Check` compares the models with the snapshot, and `migrate.Drift` compares the migrated database with it:
 
 ```go
 func TestMigrationsMatchModels(t *testing.T) {
@@ -210,30 +210,21 @@ func TestMigrationsMatchModels(t *testing.T) {
 		t.Skip("TEST_DATABASE_URL is not set")
 	}
 
+	config := migrate.Config{FS: migrations.Files}
+
 	// spot-start
-	commands := [][]string{
-		{"check"},
-		{"drift", "--dsn", os.Getenv("TEST_DATABASE_URL")},
+	if err := migrate.Check(t.Context(), shared, config); err != nil {
+		t.Error(err)
+	}
+
+	if err := migrate.Drift(t.Context(), shared, config); err != nil {
+		t.Error(err)
 	}
 	// spot-end
-
-	for _, command := range commands {
-		var out strings.Builder
-
-		err := migrate.Run[models.AppDB](
-			t.Context(),
-			postgres.Dialect,
-			command,
-			migrate.Config{FS: migrations.Files, Out: &out},
-		)
-		if err != nil {
-			t.Fatalf("%v\n%s", err, out.String())
-		}
-	}
 }
 ```
 
-A missing migration fails `check` with `ant: models have changes with no migration`, followed by the list, such as `add column users.bio`. A file edited by hand into another schema fails `drift` with `ant: database differs from the snapshot`. Run it on a database where only `migrate.Up` ran, not one built by `EnsureCreated`. `check` needs no database, so CI can also run it alone: `go run ./cmd/migrate check`. See [the commands](/migrations/commands).
+A missing migration fails `Check` with `migrate.ErrPendingChanges`, whose text lists the changes, such as `add column users.bio`. A file edited by hand into another schema fails `Drift` with `migrate.ErrDrift`, which lists the differences. Run it on a database where only `migrate.Up` ran, not one built by `EnsureCreated`. The [commands](/migrations/commands) `check` and `drift` do the same from a shell, and `check` needs no database, so CI can also run it alone: `go run ./cmd/migrate check`.
 
 ## Make entities with factories
 

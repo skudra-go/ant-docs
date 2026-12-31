@@ -57,6 +57,20 @@ Error: ant: migrations are pending: 1 waiting
 
 In a terminal, `status` colors each state: green for applied, yellow for pending or late, red for failed, changed or missing. Errors and warnings are colored too. A file, a pipe and a CI log get plain text, and `NO_COLOR=1` turns colors off.
 
+## The same from Go {#from-go}
+
+A program or a test calls these on a context from `ant.Open`, with the same `Config`:
+
+| Function | Command |
+| --- | --- |
+| `migrate.Up(ctx, db, config)` | `up` |
+| `migrate.Status(ctx, db, config)` | `status` |
+| `migrate.Check(ctx, db, config)` | `check`. The error is `migrate.ErrPendingChanges`, or `migrate.ErrStaleSnapshot` |
+| `migrate.Drift(ctx, db, config)` | `drift`. The error is `migrate.ErrDrift`, and lists the differences |
+| `migrate.Baseline(ctx, db, version, config)` | `baseline`. It refuses a database that [lacks the tables](/migrations/adopting#from-the-program) of the first migration |
+
+They print nothing unless `Config.Out` is set. [Test that the migrations match the models](/testing#what-a-real-suite-runs-into) uses two of them.
+
 ## Look at the models
 
 ```bash

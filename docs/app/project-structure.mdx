@@ -97,6 +97,39 @@ If your service does have a [layer of its own](#repository) that holds the datab
 
 A handler takes the request's session from the context, not a package variable and not the shared database. [A session per request](/app/session-per-request) shows how. On another router than `net/http`, [chi, Gin, Echo and Fiber](/app/routers) lists what changes.
 
+## Keep builds fast with many models {#build-time}
+
+Go compiles a generic type again for each type it is used with, in every package that names it. A package with a `*models.AppDB` in it names every `ant.Table` of the application, so it compiles the methods of all of them, also those it never calls. With a few models you won't notice. With dozens of models and many packages it is most of a build.
+
+A package that takes the tables it uses compiles only those:
+
+```go
+type Billing struct {
+	users *ant.Table[models.User]
+}
+
+// spot-next-line
+func NewBilling(users *ant.Table[models.User]) *Billing {
+	return &Billing{users: users}
+}
+
+func (b *Billing) Adults(ctx context.Context) ([]*models.User, error) {
+	return b.users.Where(ant.Gte(&models.Users.Age, 18)).All(ctx)
+}
+```
+
+Call it with `NewBilling(&db.Users)`. A constructor that takes the `*models.AppDB` would bring the whole cost back, even if it keeps only one table. The table joins a transaction through [`ant.InTx(ctx, tx)`](/transactions#code-that-holds-db), as `db` does.
+
+Measured on a generated application with 36 related models in one context, on 12 CPUs with Go 1.27.5:
+
+| Package | v0.18.1 | v0.18.2 |
+| --- | --- | --- |
+| Holds a `*store.DB` and calls nothing | 6.5 s | 2.9 s |
+| Holds one `*ant.Table` and runs a query | 0.6 s | 0.5 s |
+| The whole application, with 8 packages that hold `*store.DB`, after a change to the models | 51 s | 17 s |
+
+Go keeps what it compiled, so a package is built again only when it or something it imports changes. In CI, keep Go's build cache between runs, as `actions/setup-go` does by default, and packages that didn't change cost nothing. A change to the models package still rebuilds everything that imports it.
+
 ## A repository, if you want one {#repository}
 
 A team with a domain layer that must not import a database library can still use ant behind an interface. The domain package owns the struct and the interface:

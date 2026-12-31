@@ -38,13 +38,29 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.18.1. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1 and v0.18.0.
+The latest release is v0.18.2. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1, v0.18.0 and v0.18.1.
 
 :::warning[Coming from v0.17.0 or older]
 
 Update if a model of yours has a [key that is also its foreign key](/relations/declaring#shared-key), or if you take rows out of the slices of a nested `Include`. [v0.17.1](#v0171) fixes saves that lost data there without an error.
 
 :::
+
+### v0.18.2
+
+No name changed or went away, and nothing needs a migration. The errors of a driver ant doesn't know can get another kind:
+
+| Before | Now |
+| --- | --- |
+| `KindOf` gave `KindUnavailable` for any error with `Timeout()` and `Temporary()` methods, as a duplicate key of `ncruces/go-sqlite3` has | `KindInternal`, unless ant can read the error. It now reads that driver's and lib/pq's, and [`dialect.RegisterErrors`](/tooling/errors#another-driver) teaches it any other |
+| An error of your own with `Code() int` was read as SQLite's, so a code of 5 made `Attempts` run the transaction again | Only an error whose package is named after SQLite is |
+
+The rest is new or faster:
+
+- An application with many models [builds faster](/app/project-structure#build-time): 17 s after a change to the models, where it took 51, with 36 of them.
+- [`migrate.Check`, `migrate.Drift` and `migrate.Baseline`](/migrations/commands#from-go) do what the commands do, from a test or a program, and [`Config.Connect`](/migrations/configuration#connect) gives the commands a pool of your own.
+- [`ant.EqColNullable` and `ant.NullablePtr`](/queries/conditions#nullable-and-required) compare a column that can be `NULL` with one that can't.
+- `migrate up` with a `HistorySchema` needs no right to create a schema that is there.
 
 ### v0.18.1
 

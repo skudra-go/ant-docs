@@ -50,6 +50,43 @@ db, err := ant.Wrap[AppDB](postgres.Dialect, pool)
 
 `ant.UseTx` binds a context to a `*sql.Tx` that another library began, such as a job queue or a middleware. Your code commits or rolls it back.
 
+Code that holds the plain `db`, such as a repository, joins that transaction too: put the bound context in the `ctx` with [`ant.InTx`](/transactions#code-that-holds-db). Every call that gets this `ctx` then runs in the `*sql.Tx`:
+
+{/*
+```go
+type UserStore struct{ db *AppDB }
+
+func (s UserStore) Add(ctx context.Context, user *User) error { return s.db.Users.Insert(ctx, user) }
+
+var users UserStore
+```
+*/}
+
+```go
+tx, err := db.DB().BeginTx(ctx, nil)
+if err != nil {
+	return err
+}
+
+defer tx.Rollback()
+
+// spot-start
+bound, err := ant.UseTx(db, tx)
+if err != nil {
+	return err
+}
+
+err = users.Add(ant.InTx(ctx, bound), alice) // users holds db, not bound
+// spot-end
+if err != nil {
+	return err
+}
+
+return tx.Commit()
+```
+
+Where you have the context at hand, use its tables directly:
+
 ```go
 tx, err := db.DB().BeginTx(ctx, nil)
 if err != nil {

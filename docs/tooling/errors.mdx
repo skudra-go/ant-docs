@@ -321,6 +321,64 @@ These databases use their own error numbers, which ant translates to the SQLSTAT
 
 All of the `22` codes are `KindInvalid`, `55P03` is `KindRetry` and `25006` is `KindUnavailable`.
 
+### A driver ant doesn't know {#another-driver}
+
+ant reads the errors of these drivers:
+
+| Database | Drivers |
+| --- | --- |
+| PostgreSQL | pgx and lib/pq, and any other whose errors have a `SQLState()` method |
+| MySQL, MariaDB | go-sql-driver/mysql |
+| SQLite | modernc.org/sqlite, mattn/go-sqlite3 and ncruces/go-sqlite3 |
+| SQL Server | go-mssqldb |
+
+An error it can't read is `KindInternal`, never a guess. To use another driver, register a function that turns its errors into SQLSTATE codes, once, from an `init`:
+
+{/*
+```go
+// OtherError stands for the error type of the other driver.
+type OtherError struct {
+	Number     int
+	Constraint string
+}
+
+func (*OtherError) Error() string { return "" }
+```
+*/}
+
+```go
+func init() {
+	// spot-start
+	dialect.RegisterErrors(func(err error) string {
+		if e, ok := errors.AsType[*OtherError](err); ok {
+			switch e.Number {
+			case 1062:
+				return "23505" // unique
+			case 1213:
+				return "40P01" // deadlock
+			}
+		}
+
+		return ""
+	})
+	// spot-end
+
+	// Optional: which constraint, for ant.ConstraintName and ant.ConstraintColumns.
+	dialect.RegisterViolations(func(err error) (dialect.Violation, bool) {
+		e, ok := errors.AsType[*OtherError](err)
+		if !ok || e.Constraint == "" {
+			return dialect.Violation{}, false
+		}
+
+		return dialect.Violation{Name: e.Constraint}, true
+	})
+}
+```
+
+`KindOf`, the `Is...` functions, `SQLState`, the retry of `Attempts` and the migrate commands then all know the driver. The function you register last is asked first, so it can also correct a driver ant does know. It gets every error, your application's own included, and must return `""` for those.
+
+These two functions and `dialect.Violation` are part of ant's stable API, although the rest of `dialect` isn't.
+
 ### Retry a transaction
 
 ```go
