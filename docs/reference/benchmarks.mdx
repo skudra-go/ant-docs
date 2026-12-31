@@ -9,7 +9,7 @@ ant next to GORM 1.31, Bun 1.3, ent 0.14 and plain `database/sql`, doing the sam
 
 ## Setup
 
-[`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare) runs the same operations in each library against PostgreSQL 17. These numbers are from 2026-12-30, with ant v0.18.0, Go 1.27.5 and PostgreSQL 17.12.
+[`tools/compare`](https://github.com/skudra-go/ant/tree/main/tools/compare) runs the same operations in each library against PostgreSQL 17. These numbers are from 2026-12-31, with ant v0.18.1, Go 1.27.5 and PostgreSQL 17.12.
 
 - Each number is the average of five runs of 10 rounds, and a round repeats the operation for a second. Each run had its own GitHub Actions runner with 4 CPUs, of three different CPU models. The slowest took 1.8 times as long as the fastest, so compare within a row.
 - Every library starts each benchmark with fresh tables, connections of its own and a warm-up. They run one after the other.
@@ -26,9 +26,7 @@ ant has three columns:
 
 Where ant has one way to do something, such as an upsert or a report, only the plain columns have a number.
 
-Green marks the lowest number in each row, and libraries with the same number share it. A gap of a few percent can turn around from one run to the next: on the insert of one row, the one-column update, the list with other values and the report, no library was ahead in all five.
-
-The first numbers for v0.18.0 on this page came from a benchmark with a mistake in it: on "Edit an order", ant had fewer rows to change than the others. The 1,001 µs given for it with `pgxext` was wrong.
+Green marks the lowest number in each row, and libraries with the same number share it. A gap of a few percent can turn around from one run to the next: on the one-column update, the list with other values and the report, no library was ahead in all five.
 
 ## Time
 
@@ -46,15 +44,16 @@ The first numbers for v0.18.0 on this page came from a benchmark with a mistake 
 
 - Small queries cost about the same in every library, and so do most small writes.
 - On both large reads, ant was faster than GORM, Bun and ent in all five runs, with change tracking on or off.
-- With [`pgxext` imported](/reference/databases#faster-reads-on-postgresql), ant reads 1000 rows with `NoTracking` in 20% less time than plain SQL on `database/sql`, because ant then skips `database/sql`. Plain SQL on pgx is faster still: ant takes 21% longer for the 1000 rows and 13% longer for the 100 users.
-- Without it, large reads with `NoTracking` take 5 to 9% longer than plain SQL on `database/sql`.
-- ant keeps a copy of each loaded row so [`SaveChanges`](/tracking/save-changes) can find changes. That makes 1000 rows about 11% slower and takes 29% more memory than [`NoTracking`](/queries/reading-rows#skip-the-tracker).
-- Inserting 100 rows with one call is where ant is slowest: Bun takes 45% less time, GORM 28% less and ent 17% less. GORM is also 17% ahead on the upsert, and ent 5%. ant runs both in a transaction, which takes two more round trips. The others don't: GORM would by default, but it runs here with `SkipDefaultTransaction`, as its performance guide advises. For many rows, [`COPY`](/writing/bulk#copy-on-postgresql) is the fast way in.
-- Changing 100 rows and saving them is where ant gains, as it writes them in one `UPDATE`. GORM takes 34% longer than plain ant, and 4% longer than `SaveChanges`.
-- Bun is the fastest on the page of orders, because it counts and reads at the same time, on two connections. Held to one connection, it took as long as ant. With 16 requests at once on 8 connections the lead is gone: Bun is 1% ahead of plain ant, and ant with `pgxext` 5% ahead of Bun.
-- Bun puts values into the SQL text. When the same values come again it is close to the front, as on "Find one by key", or wins by far, as on the list with four filters. With other values each time, as in most applications, it takes three times as long as ant to find a row, and 44% longer for the list.
+- With [`pgxext` imported](/reference/databases#faster-reads-on-postgresql), ant reads 1000 rows with `NoTracking` in 21% less time than plain SQL on `database/sql`, because ant then skips `database/sql`. Plain SQL on pgx is faster still: ant takes 20% longer for the 1000 rows and 13% longer for the 100 users.
+- Without it, large reads with `NoTracking` take 6 to 8% longer than plain SQL on `database/sql`.
+- ant keeps a copy of each loaded row so [`SaveChanges`](/tracking/save-changes) can find changes. That makes 1000 rows about 12% slower and takes 29% more memory than [`NoTracking`](/queries/reading-rows#skip-the-tracker).
+- Inserting 100 rows with one call is where ant is slowest: Bun takes 45% less time, GORM 29% less and ent 17% less. The database makes the keys, and ant checks that it got one back for each row, so it needs a transaction, which takes two more round trips. The others don't open one: GORM would by default, but it runs here with `SkipDefaultTransaction`, as its performance guide advises. With `pgxext` ant saves one of the two and is ahead of ent, and GORM takes 9% less time and Bun 30% less. For many rows, [`COPY`](/writing/bulk#copy-on-postgresql) is the fast way in.
+- ant is the fastest at upserting 100 rows: GORM takes 10% longer and ent 23% longer. These rows bring their own keys, so since v0.18.1 ant sends the one statement without a transaction, as the others do.
+- Changing 100 rows and saving them is where ant gains the most, as it writes them in one `UPDATE`. GORM takes 71% longer than plain ant, and 4% longer than `SaveChanges`.
+- Bun is the fastest on the page of orders, because it counts and reads at the same time, on two connections. Held to one connection, it took as long as ant. With 16 requests at once on 8 connections the lead is gone: Bun is 1% ahead of plain ant, and ant with `pgxext` 6% ahead of Bun.
+- Bun puts values into the SQL text. When the same values come again it is close to the front, as on "Find one by key", or wins by far, as on the list with four filters. With other values each time, as in most applications, it takes three times as long as ant to find a row, and 46% longer for the list.
 - Bun's insert of one row is slow for the same reason. `default_query_exec_mode=simple_protocol` in the DSN avoids it.
-- ant and ent are close on the checkout and the edit. Plain ant was 1% ahead on the first and 1% behind on the second, and with `pgxext` it was ahead on both in all five runs. `SaveChanges`, which finds what changed by itself, takes 5% and 2% longer than ent.
+- ant and ent are close on the checkout and the edit. Plain ant was 1% ahead on the first and level on the second, and with `pgxext` it was ahead on both in all five runs. `SaveChanges`, which finds what changed by itself, takes 5% and 3% longer than ent.
 - ent's update reads the row back in a transaction, so load, edit and save takes four statements instead of two.
 - The report is one statement and PostgreSQL does the work, so the libraries are within 3% of each other.
 - ant uses the least memory of the four libraries in 13 of the 18 rows. Bun needs less for many rows at once and for the lists, and ent a third of ant's on the report. With `pgxext`, ant allocates the least in 12 rows, and Bun in the other six.
