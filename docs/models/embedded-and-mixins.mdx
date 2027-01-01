@@ -25,7 +25,7 @@ type Shop struct {
 
 `shops` gets a `created_by` column.
 
-A `Configure` method on the embedded struct runs on every model that embeds it, at any depth, before the model's own. Use it to set a key generator, column types or indexes once, as in [a UUID key on every model](/models/keys#a-uuid-key-on-every-model). Relations declared on a base are not mapped.
+A `Configure` method on the embedded struct runs on every model that embeds it, at any depth, before the model's own. Use it to set a key generator, column types, indexes or a [filter](/lifecycle/global-filters) once, as in [a UUID key on every model](/models/keys#a-uuid-key-on-every-model). Relations declared on a base are not mapped.
 
 ### Embed an unexported struct {#embed-an-unexported-struct}
 
@@ -152,6 +152,8 @@ type Event struct {
 
 `events` gets `events_created_idx` and `events_created_positive`. `m.Table()` is the name of the embedding model's table, which keeps the names unique.
 
-A mixin can add a [global filter](/lifecycle/global-filters), as in [multi-tenancy](/recipes/multi-tenancy). A hook method on the mixin is promoted to every model that embeds it.
+A mixin can add a [global filter](/lifecycle/global-filters), as in [multi-tenancy](/recipes/multi-tenancy). A hook method on the mixin runs for every model that embeds it.
+
+When two embedded structs have the same hook, each of them runs, in the order the model embeds them, and the first error ends the write. So one mixin can set the tenant and another the author, both in `BeforeInsert`. A hook on the model itself replaces theirs, as in Go, so call them from it if you still want them.
 
 <Tests path="model_definition/embedded_test.go" />

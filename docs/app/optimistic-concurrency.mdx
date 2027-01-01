@@ -122,6 +122,7 @@ Do not retry a conflict by looping: the same stale version fails again. [Retries
 - Malformed `If-Match`: a value that is not a number cannot name a version, so refuse it before touching the database. This page answers 400, conduit 422 with its error body. `*` and a list of tags are valid HTTP but mean nothing here; refuse them the same way.
 - Delete with a stale version: `ant.Remove` followed by `SaveChanges` checks the version too, so set `article.Version` before the delete as in an update. If the row changed, or is already deleted, no row matches and `ErrConcurrency` comes back. Conduit's delete does not read `If-Match` and maps the error to 404, which is what a row deleted by someone else looks like to this caller.
 - Other writers: a bulk `Update` moves the version on but does not check it, so an edit made through one invalidates every ETag out there, as it should.
+- Child rows: a new comment leaves the article's `ETag` as it was. If the response holds the comments too, add [`Touch`](/relations/advanced#touching-the-parent) to the comment's relation, and each comment moves the version on.
 - A hidden row: a row hidden by a [global filter](/lifecycle/global-filters), such as a soft-deleted article, gives `ErrConcurrency` too.
 
 ## See it in conduit

@@ -238,8 +238,10 @@ Rules:
   b.HasMany where it is useful. Set .OnDelete and .OnUpdate to match. If the
   constraint is not named table_column_fkey, add .ConstraintName("name"). If the
   column has no index, add .NoIndex().
-- A join table with only two foreign keys is b.ManyToMany(...).Through("table").
-  With other columns, model it as a table.
+- A join table is b.ManyToMany(...).Through("table") if it has only two foreign
+  keys, both ON DELETE CASCADE and named table_column_fkey, and the pair is its
+  primary key. ManyToMany takes no .OnDelete or .ConstraintName. Otherwise make it
+  a model with b.CompositeKey and a b.BelongsTo for each side.
 - A unique constraint is ant:"unique", or b.Column(&X.F).Unique("name") if it is
   not named table_column_key. A unique index that is not a constraint is
   b.Index(&X.F).Unique().Name("name").

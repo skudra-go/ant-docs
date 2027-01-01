@@ -89,7 +89,7 @@ var Posts = ant.Fields[Post]()
 </TabItem>
 </Tabs>
 
-`ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`; it has no soft-delete field, see [soft deletes](#soft-deletes). ant ignores `gorm` tags and GORM ignores `ant` tags, so a struct can carry both while it is a model in both. Both name tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), and both find a `[]Post` field with `Post.UserID` as a one-to-many relation. A struct that embeds `gorm.Model` works in ant, apart from soft deletes. Add the ant context and a probe for each model you move.
+`ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`; it has no soft-delete field, see [soft deletes](#soft-deletes). ant ignores `gorm` tags and GORM ignores `ant` tags, so a struct can carry both while it is a model in both. Both name tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), and both find a `[]Post` field with `Post.UserID` as a one-to-many relation. A struct that embeds `gorm.Model` works in ant, apart from soft deletes. GORM makes `created_at` and `updated_at` columns that can be `NULL`, so [fill the old rows](/lifecycle/timestamps#a-table-that-already-has-nulls) first if yours has any. Add the ant context and a probe for each model you move.
 
 What a model says to GORM in a method or a tag has to be said again to ant. `ant.Open` refuses a `TableName` that names another table and a field `Id` with no key, but it can't see a `gorm` tag you forgot:
 

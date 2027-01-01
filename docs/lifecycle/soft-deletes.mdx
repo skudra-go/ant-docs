@@ -23,8 +23,20 @@ var Notes = ant.Fields[Note]()
 ```go
 type NotesDB struct {
 	ant.Context
-	Notes ant.Table[Note]
+	Notes   ant.Table[Note]
+	Folders ant.Table[Folder]
 }
+
+type Folder struct {
+	ant.Base
+	Name      string
+	ParentID  *int64
+	Parent    *Folder
+	Children  []Folder
+	DeletedAt ant.DeletedAt
+}
+
+var Folders = ant.Fields[Folder]()
 ```
 */}
 
@@ -80,7 +92,14 @@ n, err := db.Notes.Where(ant.Eq(&Notes.Text, "draft")).Restore(ctx)
 // -- $1 = NULL
 ```
 
-It stamps `UpdatedAt` and moves a version on, as a delete does. On a model without a `DeletedAt` field, `Restore` returns `ant.ErrNotSoftDeleted`.
+To restore a whole tree, call `WithDeleted` before [`Recursive`](/queries/subqueries-and-sets#walk-a-tree). Without it the walk leaves the deleted rows out, so `Restore` has nothing to find and returns an error:
+
+```go
+// spot-next-line
+n, err := db.Folders.Where(ant.Eq(&Folders.ID, id)).WithDeleted().Recursive(&Folders.Children).Restore(ctx)
+```
+
+`Restore` stamps `UpdatedAt` and moves a version on, as a delete does. On a model without a `DeletedAt` field, `Restore` returns `ant.ErrNotSoftDeleted`.
 
 ## Delete for good {#delete-for-good}
 

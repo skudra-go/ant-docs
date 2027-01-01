@@ -63,6 +63,10 @@ type Story struct {
 ```
 */}
 
+## Change relations before the save
+
+A save plans its rows before the hooks run. A hook can edit the row it runs for, load a relation, and write rows of its own with its `ctx`. It can't add, move or drop a row of a relation that is being saved: that returns an error and the save rolls back. Change the relation before you call `SaveChanges`.
+
 ## Refuse a write
 
 An error from a before hook stops the write. An error from an after hook undoes it, because hooks run inside the transaction.

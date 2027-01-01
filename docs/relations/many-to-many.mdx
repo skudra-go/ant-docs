@@ -31,7 +31,9 @@ var (
 )
 ```
 
-The join table's columns default to `student_id` and `course_id` here. `Through` is required: a many-to-many with no join table is refused when the context opens.
+The join table's columns default to `student_id` and `course_id` here. `Through` is required: a many-to-many with no join table is refused when the context opens. Deleting a student or a course deletes its rows in the join table, since ant makes both keys `ON DELETE CASCADE`.
+
+`OnDelete` and the other options of a foreign key are refused here, because they can't say which of the two keys they are for. To set them, give the join table [a model of its own](#keep-data-on-the-join-table), with a table on the context, and set them on its relations.
 
 ### Name the join columns
 

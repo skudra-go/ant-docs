@@ -154,7 +154,7 @@ The new file starts with `-- ant:replaces 0002`. A database that already has tho
 
 :::warning[What a squash loses]
 
-A squash writes from the models, so hand-written extensions, triggers, and data are gone from the file. `--keep` joins the old files instead.
+A squash writes from the models, so hand-written extensions, triggers, and data are gone from the file. `--keep` joins the old files instead, and ends each one so that the next starts a statement of its own.
 
 [Go migrations](/migrations/hand-written#data-in-go) can't be squashed, with or without `--keep`. `squash` names the ones it leaves out, and new databases no longer run them, so move what they did into the baseline or into a new Go migration.
 

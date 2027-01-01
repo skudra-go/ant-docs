@@ -307,7 +307,7 @@ db, err := ant.Open[AppDB](ctx, postgres.Dialect, dsn,
 )
 ```
 
-`WithStickyWrites` sends a context's reads to the primary for a while after each of its writes, so replication lag can't hide them. `ant.OnPrimary` forces one read:
+`WithStickyWrites` sends a context's reads to the primary for a while after each of its writes, so replication lag can't hide them. The time runs from the end of the write, so a write that waits for a lock does not use it up. After a transaction it runs from the commit. `ant.OnPrimary` forces one read:
 
 ```go
 // spot-next-line

@@ -192,6 +192,10 @@ MySQL and MariaDB have no condition on `ON DUPLICATE KEY UPDATE`. There, ant wri
 
 If a save writes two instances of the same versioned row, the version carries forward from the first write to the second, so the second does not fail.
 
+## When a child changes
+
+A write to a child leaves the version of its parent alone. To make it count as an edit of the parent, as an `ETag` of an article with its comments needs, add [`Touch`](/relations/advanced#touching-the-parent) to the child's relation.
+
 ## A token you manage
 
 `ant:"token"` works like a version, but the value is yours, such as an ETag. A `NULL` token compares correctly.

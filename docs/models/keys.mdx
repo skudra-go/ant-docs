@@ -229,7 +229,7 @@ err := db.Contacts.Insert(ctx, &Contact{Name: "Ada"})
 // INSERT INTO "contacts" ("id", "created_at", "updated_at", "name") VALUES ($1, $2, $3, $4)
 ```
 
-ant runs the base's `Configure` on each model that embeds it, at any depth, before the model's own, so a model's `Configure` can still override it. The base's probes (`&Entities.ID`) stand for the same field on the model. That covers keys, column types, indexes and rules. Relations declared on a base are not mapped, and `Open` refuses them.
+ant runs the base's `Configure` on each model that embeds it, at any depth, before the model's own, so a model's `Configure` can still override it. The base's probes (`&Entities.ID`) stand for the same field on the model. That covers keys, column types, indexes, rules and filters. Relations declared on a base are not mapped, and `Open` refuses them.
 
 Without a generator, a model with a `uuid.UUID` key is refused with `ant.ErrZeroKey` on its first insert, so a forgotten one shows up in the first test that writes a row.
 
@@ -263,7 +263,7 @@ var Customers = ant.Fields[Customer]()
 
 ### With a hook on the base
 
-A hook method on an embedded struct is promoted to every model that embeds it, and the key check runs after `BeforeInsert`. Use it when the key needs code that `GenerateKey` can't hold:
+A hook method on an embedded struct runs for every model that embeds it, and the key check runs after `BeforeInsert`. Use it when the key needs code that `GenerateKey` can't hold:
 
 ```go
 type Model struct {
