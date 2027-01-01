@@ -430,6 +430,8 @@ A `NULL` in a column whose field is not a pointer fails the read with the model,
 ant: NullCustomer.Name is NULL in the database but the field is a string: make it *string or sql.Null[string]: sql: Scan error on column index 1, name "name": converting NULL to string is unsupported
 ```
 
+For a `CreatedAt` or `UpdatedAt` that ant fills, a pointer is the wrong fix, so the error gives another: `ant maintains this timestamp; if customers.created_at contains NULLs, backfill them and make the column NOT NULL`. [A table that already has NULLs](/lifecycle/timestamps#a-table-that-already-has-nulls) has the SQL.
+
 ## Strict scanning
 
 By default a result column with no field is ignored. `ant.WithStrict()` returns `ant.ErrUnknownColumn` instead.

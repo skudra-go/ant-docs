@@ -66,6 +66,17 @@ var session *AppDB
 ```
 */}
 
+## A table that already has NULLs
+
+Many tables made by another tool have a `created_at` that can be `NULL`. A `time.Time` can't hold one, so the first such row fails the read and the error names the column. Fill the old rows, then make the column `NOT NULL`:
+
+```sql
+UPDATE "customers" SET "created_at" = now() WHERE "created_at" IS NULL;
+ALTER TABLE "customers" ALTER COLUMN "created_at" SET NOT NULL;
+```
+
+If `NULL` means something to you, make the field `*time.Time` or `sql.Null[time.Time]`. ant doesn't fill those. Set them yourself, or put `ant:"default=CURRENT_TIMESTAMP"` on the field to let the database fill it on insert. A default on the column alone isn't enough, since ant then writes the `NULL`.
+
 ## Fix the clock in tests
 
 `ant.WithNow` replaces the clock ant reads, so tests can assert exact times.

@@ -69,6 +69,18 @@ e, err := ant.Raw[User](db, `SELECT * FROM users WHERE name = @q OR email = @q`,
 // MySQL, MariaDB and SQLite: ... WHERE name = ? OR email = ?, with "ana" bound twice
 ```
 
+On PostgreSQL a named slice can be a list inside `IN` and an array outside it, in one query. That makes an optional filter, where an empty slice means every row:
+
+```go
+ages := []int{17, 30}
+
+g, err := ant.Raw[User](db,
+	`SELECT * FROM users WHERE age IN (@ages) OR cardinality(@ages::int[]) = 0`,
+	sql.Named("ages", ages),
+).All(ctx)
+// SELECT * FROM users WHERE age IN ($1, $2) OR cardinality($3::int[]) = 0
+```
+
 An empty slice in `IN (?)` matches nothing. So does one in `NOT IN (?)`, as in SQL and unlike `ant.NotIn`:
 
 ```go

@@ -208,7 +208,9 @@ err := ant.Session(db).Tx(
 // COMMIT
 ```
 
-A write that fails then fails the whole transaction: every later statement returns `ant.ErrTxDone`, and `Tx` returns the first error even if your function returns nil. For the part that is allowed to fail, use a [nested `Tx`](#nest-transactions), which still has a savepoint of its own. On our own machine, the option took a fifth off the time of the checkout in the [benchmarks](/reference/benchmarks).
+A write that fails then fails the whole transaction: every later statement returns `ant.ErrTxDone`, and `Tx` returns the first error even if your function returns nil. That includes `Truncate` and the `Exec` of `ant.Raw`, but not a raw query that reads rows, such as an `INSERT ... RETURNING` with `All`: return its error yourself. On MySQL and MariaDB a `TRUNCATE`, or any statement that changes the schema, commits what came before it, and no rollback can undo that.
+
+For the part that is allowed to fail, use a [nested `Tx`](#nest-transactions), which still has a savepoint of its own. On our own machine, the option took a fifth off the time of the checkout in the [benchmarks](/reference/benchmarks).
 
 ## Roll back a canceled write {#roll-back-a-canceled-write}
 

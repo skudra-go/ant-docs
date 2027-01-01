@@ -8,7 +8,7 @@ Relations that need more than a foreign key on the next table.
 
 ## Reach across a table in the middle
 
-`HasManyThrough` reaches across a table in the middle: a country's articles, by way of its members. `HasOneThrough` does the same for one row. They load like any other relation but are never written, because those rows belong to the models in the middle.
+`HasManyThrough` reaches across a table in the middle: a country's articles, by way of its members. `HasOneThrough` does the same for one row. They load like any other relation but are never written, because those rows belong to the models in the middle. They have no foreign key of their own either, so `OnDelete` and the other options of a key are refused on them when the context opens. Set those on the relations of the models that have the keys.
 
 ```go
 type Country struct {
@@ -281,7 +281,7 @@ After `Include(&Novelists.Novels)`, `novels[0].Novelist` is the same instance as
 
 ## Touching the parent
 
-`Touch` moves a parent's `UpdatedAt` when a child is written.
+`Touch` counts a write to a child as an edit of its parent. It moves the parent's `UpdatedAt` and its [version](/lifecycle/optimistic-concurrency), for whichever of the two the parent has.
 
 ```go
 type Answer struct {
@@ -308,5 +308,9 @@ Saving an answer then also runs:
 ```go
 // UPDATE "discussions" SET "updated_at" = $1 WHERE "discussions"."id" = $2
 ```
+
+The parent is touched once per save, however many of its children the save writes. A child that moves to another parent touches both, if the session loaded the child before the change.
+
+With a version on the parent, an `ETag` made from it changes when a child does. Two people can still add an answer at the same time, since a touch never conflicts. Saving a discussion you loaded before someone else's answer does: it returns `ant.ErrConcurrency`.
 
 <Tests path="relations/advanced_test.go" />

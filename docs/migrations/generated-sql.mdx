@@ -660,6 +660,32 @@ It changes nothing about a computed column, nor the name, type or nullability of
 
 A column can't gain or lose `IDENTITY` there: `diff` refuses, and says to add a column, copy the values and drop the old one by hand.
 
+### SQL Server allows one NULL in a unique key {#one-null-on-sql-server}
+
+SQL Server counts `NULL` as a value, so a unique column takes it in one row only. The other databases take it in any number. `diff` warns about a unique column that can be `NULL`, and about a required one that becomes optional:
+
+```sql
+-- WARNING: this fails if callers already holds duplicates of (phone). SQL Server takes NULL as a value like any other in a unique key, so two rows of callers with no phone can break it. To allow them, use b.Index(...).Unique().Where("[phone] IS NOT NULL") in the model, in place of the `unique` tag.
+```
+
+Replace the tag with an index that leaves the `NULL`s out:
+
+```go
+type Caller struct {
+	ID    int64
+	Phone *string
+}
+
+var Callers = ant.Fields[Caller]()
+
+func (Caller) Configure(b *ant.ModelBuilder[Caller]) {
+	// spot-next-line
+	b.Index(&Callers.Phone).Unique().Where("phone IS NOT NULL")
+}
+```
+
+Written without brackets, the condition also works on PostgreSQL and SQLite. MySQL and MariaDB have no partial indexes, so a model they share keeps the tag.
+
 ### Enums, indexes and the rest
 
 An enum is a column type on MySQL and MariaDB, and text with a `CHECK` on SQLite and SQL Server. Adding a value rewrites that type or check:

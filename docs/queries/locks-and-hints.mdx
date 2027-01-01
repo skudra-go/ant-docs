@@ -54,6 +54,24 @@ err := ant.Session(db).Tx(ctx, func(tx *AppDB) error {
 
 SQLite has no row locks. In a writable transaction on a DSN with `_txlock=immediate` or `_txlock=exclusive`, the transaction holds the database's write lock from its start, so ant accepts the lock there and leaves it out of the SQL. Elsewhere on SQLite, and on SQL Server, a lock returns `ant.ErrUnsupported`. See [databases](/reference/databases#row-locks).
 
+## Where a lock is refused
+
+A lock on a query that reads another query can lock nothing at all, with no error from the database. ant refuses those with `ant.ErrUnsupported`, also when an `Update` or `Delete` runs on one:
+
+- On every database: a lock after `Recursive`, `FromCTE`, `Values` or a set operation such as `Union`.
+- On MySQL and MariaDB: a lock after `From` or `FromRaw`, and on a `RIGHT` or `FULL` join whose first model has a [filter](/lifecycle/global-filters). PostgreSQL locks the rows through these.
+
+Put the lock on the inner query, which holds its rows everywhere:
+
+```go
+adults := db.Users.Where(ant.Gte(&Users.Age, 18))
+
+// spot-next-line
+users, err := db.Users.Query().From(adults.ForUpdate()).All(ctx)
+```
+
+For a tree, read the keys first and lock those rows with `ant.In`.
+
 ## Claim jobs from a queue
 
 `SkipLocked` lets each worker claim a row nobody else holds.

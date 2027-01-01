@@ -121,6 +121,8 @@ These aren't tracked, so changing them saves nothing:
 | `NoTracking` | You asked |
 | `ant.Raw`, `FromRaw`, `Project`, `Select` | They aren't whole entities |
 
+Rows that an `Include` loads with `Column`, `Omit` or `NoTracking` aren't tracked either, so edits to their fields aren't saved. Taking one out of its relation is: the row is deleted or unlinked, as after a full include.
+
 A row of a model [without a key](/models/keys#models-without-a-key) can be read on a session but not saved. If one was changed, `SaveChanges` returns `ant.ErrNoKey`, names the field, and writes nothing.
 
 ## One transaction, all or nothing

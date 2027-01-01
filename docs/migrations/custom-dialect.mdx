@@ -191,7 +191,7 @@ func (Compat) Migrations() *schema.Dialect {
 // spot-end
 ```
 
-`dialect.Render` writes PostgreSQL's SQL, and `dialect.Syntax` lists where a database differs: what it lacks, and how it spells paging, upserts, `RETURNING`, booleans and the rest. Copying PostgreSQL's and adding to `Missing` is enough here. A query that needs a missing feature now fails before it reaches the database:
+`dialect.Render` writes PostgreSQL's SQL, and `dialect.Syntax` lists where a database differs: what it lacks, and how it spells paging, upserts, `RETURNING`, booleans and the rest. Copying PostgreSQL's and adding to `Missing` is enough here. Set `LocksDerived` to false too, unless `FOR UPDATE` on a query that reads a subquery locks the rows inside it, as it does on PostgreSQL. A query that needs a missing feature now fails before it reaches the database:
 
 ```go
 db, err := ant.Open[AppDB](ctx, Compat{}, dsn)

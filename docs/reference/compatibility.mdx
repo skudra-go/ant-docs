@@ -38,13 +38,37 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.18.3. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1, v0.18.0, v0.18.1 and v0.18.2.
+The latest release is v0.19.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1, v0.18.0, v0.18.1, v0.18.2 and v0.18.3.
 
 :::warning[Coming from v0.17.0 or older]
 
 Update if a model of yours has a [key that is also its foreign key](/relations/declaring#shared-key), or if you take rows out of the slices of a nested `Include`. [v0.17.1](#v0171) fixes saves that lost data there without an error.
 
 :::
+
+### v0.19.0
+
+Saves that left rows behind, and calls that did nothing, now work or return an error. No name was removed, and nothing needs a migration. These can change what your code does:
+
+| Before | Now |
+| --- | --- |
+| Two embedded structs had the same hook, and neither ran | [Each runs](/models/embedded-and-mixins#mixins), in the order the model embeds them |
+| An embedded struct's hook with the wrong signature was ignored | `Open` refuses it, as it does the model's own |
+| A hook that added a child to a relation being saved lost it | [The save returns an error](/lifecycle/hooks-and-observers#change-relations-before-the-save) and rolls back |
+| A row taken out of a relation loaded with `Omit`, `Column` or `NoTracking` stayed | It is deleted or unlinked, [as after a full include](/tracking/save-changes#what-is-tracked) |
+| An edit of a tracked row was lost if a partly loaded copy of the row was in a relation | `ant.ErrNotTracked` |
+| `Touch` moved the parent's `UpdatedAt` only | [It moves the version too](/relations/advanced#touching-the-parent), so saving a parent loaded before someone else's write to a child returns `ant.ErrConcurrency` |
+| `OnDelete` and other key options on a many-to-many, `HasManyThrough` or `HasOneThrough` did nothing | `Open` refuses them. Remove them, and the schema stays the same |
+| `ForUpdate` on a tree, a CTE or a union locked nothing, and so did one on `From(q)` on MySQL and MariaDB | `ant.ErrUnsupported`. [Put the lock on the inner query](/queries/locks-and-hints#where-a-lock-is-refused) |
+| `Upsert` and `Merge` took a field of another model | `ant.ErrWrongModel` |
+| In a transaction with `AllOrNothing`, one could drop the error of `ant.Raw(...).Exec` or `Truncate` and commit | [The transaction fails](/transactions/transactions#all-or-nothing) |
+| `Restore` after `Recursive` restored nothing, or a part of the tree | An error, unless [`WithDeleted` comes first](/lifecycle/soft-deletes#restore-a-row) |
+| On SQLite, `Div` on a decimal such as `10.00` cut the fraction off | It keeps it, as on the other databases |
+
+- A [filter in the `Configure` of a base struct](/models/embedded-and-mixins) works. Before, every read of its models failed.
+- On SQL Server, `diff` [warns about a unique column that can be `NULL`](/migrations/generated-sql#one-null-on-sql-server).
+- [antvet](/tooling/antvet) finds a field of another model in writes too.
+- A `dialect.Syntax` of your own built from nothing refuses a lock after `From`, until you set [`LocksDerived`](/migrations/custom-dialect).
 
 ### v0.18.3
 

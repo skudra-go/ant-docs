@@ -75,7 +75,7 @@ users, err := db.Users.Query().From(adults).Where(ant.Lt(&Users.Age, 35)).All(ct
 // WHERE "users"."age" < $2
 ```
 
-`Include` in a subquery returns `ant.ErrIncludeInSubquery`.
+`Include` in a subquery returns `ant.ErrIncludeInSubquery`. A [row lock](/queries/locks-and-hints#where-a-lock-is-refused) goes on the inner query.
 
 An `Update` or `Delete` on a query like this selects its rows by key in a subquery. [Bulk writes](/writing/bulk) lists what a derived source must hold for that to work.
 

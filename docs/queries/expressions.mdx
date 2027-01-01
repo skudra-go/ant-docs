@@ -31,7 +31,7 @@ users, err := db.Users.Where(nextYear.Eq(18)).All(ctx)
 
 | Method | Does |
 | --- | --- |
-| `.Plus`, `.Minus`, `.Times`, `.Div` | arithmetic with a value. `Div` on integers cuts the fraction off toward zero on every database |
+| `.Plus`, `.Minus`, `.Times`, `.Div` | arithmetic with a value. `Div` on integers cuts the fraction off toward zero on every database, and on a decimal or a float it keeps it |
 | `.PlusExpr`, `.MinusExpr`, `.TimesExpr`, `.DivExpr` | arithmetic with another expression, such as a second column |
 | `.Eq`, `.Ne`, `.Gt`, `.Gte`, `.Lt`, `.Lte` | compare with a value, giving a `Cond` |
 | `.EqExpr`, `.GtExpr`, `.LtExpr` | compare with another expression |

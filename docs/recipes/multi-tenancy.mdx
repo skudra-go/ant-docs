@@ -142,6 +142,8 @@ n, err := db.Bills.Where(ant.Eq(&Bills.ID, 1)).Delete(WithTenant(ctx, 7))
 
 A request body that names another tenant's bill can't change it. `SaveChanges` writes by key with the filter added, so the row isn't found, and the save fails with `ant.ErrConcurrency`, the error a row that's gone gives. An upsert's conflict update is filtered the same way. See [filters apply to writes](/lifecycle/global-filters#filters-apply-to-writes).
 
+`Tenanted` can stand next to another struct with a `BeforeInsert`, such as one that sets the author: [both run](/models/embedded-and-mixins#mixins). A `BeforeInsert` on `Bill` itself replaces them, so call `b.Tenanted.BeforeInsert(ctx)` from it, or the tenant isn't set.
+
 The [ledger example](https://github.com/skudra-go/ant-examples/tree/main/examples/ledger) is built this way.
 
 ## What a filter does not cover

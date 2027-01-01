@@ -208,7 +208,7 @@ err := db.Tx(ctx, func(tx *AppDB) error {
 
 ## Row locks
 
-`ForUpdate` and `ForShare` lock the rows a query returns. `Count`, `Exists`, the aggregates and the total of `Page` read no rows to lock, and PostgreSQL refuses a lock on them, so they run without it on every database. With `IncludeJoined` the lock is on the query's own table, `FOR UPDATE OF`, since PostgreSQL refuses to lock the nullable side of a left join. MariaDB has no `OF`, and locks the related rows as well. MariaDB takes `SkipLocked` from 10.6, and its `ForShare` is written as `LOCK IN SHARE MODE`. `NoWait` on a locked row is the same `55P03` on every database that has it (MySQL error 3572, MariaDB 1205), so a job queue tells a busy row from a real failure by `ant.SQLState`.
+`ForUpdate` and `ForShare` lock the rows a query returns. `Count`, `Exists`, the aggregates and the total of `Page` read no rows to lock, and PostgreSQL refuses a lock on them, so they run without it on every database. With `IncludeJoined` the lock is on the query's own table, `FOR UPDATE OF`, since PostgreSQL refuses to lock the nullable side of a left join. MariaDB has no `OF`, and locks the related rows as well. MariaDB takes `SkipLocked` from 10.6, and its `ForShare` is written as `LOCK IN SHARE MODE`. `NoWait` on a locked row is the same `55P03` on every database that has it (MySQL error 3572, MariaDB 1205), so a job queue tells a busy row from a real failure by `ant.SQLState`. A lock that would hold no rows, such as one after `Recursive`, is refused: see [where a lock is refused](/queries/locks-and-hints#where-a-lock-is-refused).
 
 SQLite has no row locks. A writable transaction on a database opened with `_txlock=immediate` or `_txlock=exclusive` begins with `BEGIN IMMEDIATE` or `BEGIN EXCLUSIVE`, which takes the database's write lock at once, so no other connection can change the rows until it ends. In such a transaction ant accepts `ForUpdate` and `ForShare` and leaves them out of the SQL, so the [transfer that locks both accounts](/transactions#lock-rows-and-move-money) runs on SQLite as it does on PostgreSQL:
 
@@ -232,7 +232,7 @@ A `Tx` inside another is a savepoint. On PostgreSQL `ant.ReadOnly()` holds there
 
 ## Integer arithmetic
 
-`Div` on an integer `Expr` cuts the fraction off, toward zero, on every database, as Go's `/` does. MySQL and MariaDB write it `DIV`, because their `/` divides exactly, and PostgreSQL writes it `div(a, b)`, because the sum of a `bigint` is a `numeric` there. On MySQL a value bound in integer arithmetic is written `CAST(? AS SIGNED)`, since MySQL types a bare `?` beside a `DECIMAL` as `DECIMAL(65,30)`. A float or decimal `Expr` keeps `/`.
+`Div` on an integer `Expr` cuts the fraction off, toward zero, on every database, as Go's `/` does. MySQL and MariaDB write it `DIV`, because their `/` divides exactly, and PostgreSQL writes it `div(a, b)`, because the sum of a `bigint` is a `numeric` there. On MySQL a value bound in integer arithmetic is written `CAST(? AS SIGNED)`, since MySQL types a bare `?` beside a `DECIMAL` as `DECIMAL(65,30)`. A float or decimal `Expr` keeps `/`. SQLite keeps a whole decimal such as `10.00` as an integer, so there ant writes the left side as `CAST(... AS REAL)`, and 10.00 / 4 is 2.5 as on the other databases.
 
 ## Grouping by an expression that binds values
 
@@ -504,7 +504,7 @@ A `uuid.UUID` is sent as its text, so outside PostgreSQL its column must take te
 
 **SQLite** changes a column's type, nullability, default, key or checks by rebuilding the table, the way [SQLite's documentation](https://www.sqlite.org/lang_altertable.html#otheralter) describes: a new table, the rows copied, the old one dropped and the new one renamed. The file says so in a comment, and runs with foreign keys off, checking every row before it commits. SQLite cannot rename a constraint, so `drift` compares constraints by what they say. SQLite keeps a value that doesn't convert to a column's new type as it was, and reading it fails from then on, so a file that changes a type stops at such a value, rolls back and names the column. Correct the rows, or change how the `INSERT` in the file converts them.
 
-**SQL Server** finds a default by its column, so a default made by hand, with a name SQL Server gave it, is dropped too. Changing a column's type drops the indexes, keys and checks on it, and makes them again after. A column cannot gain or lose `IDENTITY`. A unique constraint allows one `NULL`, where the other databases allow many. A migration file with `GO` lines runs: `up` sends a file one statement at a time, and an error names the right line after a `GO`.
+**SQL Server** finds a default by its column, so a default made by hand, with a name SQL Server gave it, is dropped too. Changing a column's type drops the indexes, keys and checks on it, and makes them again after. A column cannot gain or lose `IDENTITY`. A unique constraint allows one `NULL`, where the other databases allow many, and [the migration file warns about it](/migrations/generated-sql#one-null-on-sql-server). A migration file with `GO` lines runs: `up` sends a file one statement at a time, and an error names the right line after a `GO`.
 
 **Column types.** See [the table above](#column-types).
 

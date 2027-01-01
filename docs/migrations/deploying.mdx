@@ -129,7 +129,7 @@ Up to v0.11.0, both failed until every open connection had been through it. Rest
 
 ## Hand the SQL to someone else
 
-When a DBA applies changes, or ant can't reach the database, `script` writes a single SQL file. The guarded form below is PostgreSQL's and SQL Server's; on MySQL, MariaDB and SQLite, which have no `IF` outside a routine, `script` refuses and says to run `up`. `script --plain` still works. Each block checks the history table first, so the file is safe to run more than once, and `up` agrees with the result afterwards.
+When a DBA applies changes, or ant can't reach the database, `script` writes a single SQL file. The guarded form below is PostgreSQL's and SQL Server's; on MySQL, MariaDB and SQLite, which have no `IF` outside a routine, `script` refuses and says to run `up`. `script --plain` still works. Each block checks the history table first, so the file is safe to run more than once, and `up` agrees with the result afterwards. As with `up`, a file in `code/` runs again when its text changed or a versioned migration ran after it, so a view that the migration had to drop comes back.
 
 ```bash
 go run ./cmd/migrate script > deploy.sql
