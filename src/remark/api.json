@@ -1,10 +1,10 @@
 {
 	"module": "github.com/skudra-go/ant",
-	"version": "v0.18.2",
+	"version": "v0.18.3",
 	"packages": {
 		"ant": {
 			"path": "github.com/skudra-go/ant",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3",
 			"symbols": {
 				"Action": {
 					"kind": "type",
@@ -616,13 +616,13 @@
 					"kind": "method",
 					"decl": "func (d DeletedAt) MarshalJSON() ([]byte, error)",
 					"doc": "MarshalJSON writes null for a live row and the time for a deleted one.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#DeletedAt.MarshalJSON"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#DeletedAt.MarshalJSON"
 				},
 				"DeletedAt.UnmarshalJSON": {
 					"kind": "method",
 					"decl": "func (d *DeletedAt) UnmarshalJSON(data []byte) error",
 					"doc": "UnmarshalJSON reads null, which makes the row live, a time, or the {\"V\":...,\"Valid\":...} object DeletedAt was written as before it had MarshalJSON.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#DeletedAt.UnmarshalJSON"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#DeletedAt.UnmarshalJSON"
 				},
 				"DenseRank": {
 					"kind": "func",
@@ -1469,12 +1469,12 @@
 				"Interceptor.After": {
 					"kind": "method",
 					"decl": "After(ctx context.Context, s *Statement, o Outcome)",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Interceptor.After"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Interceptor.After"
 				},
 				"Interceptor.Before": {
 					"kind": "method",
 					"decl": "Before(ctx context.Context, s *Statement) (context.Context, error)",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Interceptor.Before"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Interceptor.Before"
 				},
 				"Into": {
 					"kind": "func",
@@ -1955,6 +1955,12 @@
 					"decl": "func Lag[V any](\n\tfield *V,\n) Expr[sql.Null[V]]",
 					"doc": "Lag returns field from the previous row of a window."
 				},
+				"Lazy": {
+					"kind": "type",
+					"decl": "type Lazy interface{ … }",
+					"doc": "Lazy is the constraint of a type parameter that Go infers by itself, because only one type meets it.",
+					"interface": true
+				},
 				"Lead": {
 					"kind": "func",
 					"decl": "func Lead[V any](\n\tfield *V,\n) Expr[sql.Null[V]]",
@@ -2152,7 +2158,7 @@
 				},
 				"ModelBuilder.Check": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) Check(name, expr string)",
+					"decl": "func (b *ModelBuilder[E]) Check[S string](name, expr S)",
 					"doc": "Check adds a check constraint."
 				},
 				"ModelBuilder.Column": {
@@ -2162,7 +2168,7 @@
 				},
 				"ModelBuilder.Comment": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) Comment(text string)",
+					"decl": "func (b *ModelBuilder[E]) Comment[S string](text S)",
 					"doc": "Comment describes the table in the database."
 				},
 				"ModelBuilder.Comparer": {
@@ -2172,7 +2178,7 @@
 				},
 				"ModelBuilder.CompositeKey": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) CompositeKey(fields ...FieldRef)",
+					"decl": "func (b *ModelBuilder[E]) CompositeKey[F FieldRef](fields ...F)",
 					"doc": "CompositeKey sets a primary key of several columns."
 				},
 				"ModelBuilder.Discriminator": {
@@ -2182,17 +2188,17 @@
 				},
 				"ModelBuilder.ExcludeFromMigrations": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) ExcludeFromMigrations()",
+					"decl": "func (b *ModelBuilder[E]) ExcludeFromMigrations[L Lazy](_ ...L)",
 					"doc": "ExcludeFromMigrations means migrations leave this model's table alone, because something else owns it."
 				},
 				"ModelBuilder.Filter": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) Filter(name string, filter func(context.Context) Cond)",
+					"decl": "func (b *ModelBuilder[E]) Filter[S string](name S, filter func(context.Context) Cond)",
 					"doc": "Filter adds a global filter, applied to every query of this model, including joins and subqueries, and to writes by key: SaveChanges' updates and deletes, and an upsert's update."
 				},
 				"ModelBuilder.ForeignKey": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) ForeignKey(fields ...FieldRef) *ForeignKeyBuilder",
+					"decl": "func (b *ModelBuilder[E]) ForeignKey[F FieldRef](fields ...F) *ForeignKeyBuilder",
 					"doc": "ForeignKey declares a foreign key on its own, for one no relation can express, such as a key of several columns."
 				},
 				"ModelBuilder.HasMany": {
@@ -2222,7 +2228,7 @@
 				},
 				"ModelBuilder.IndexExpr": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) IndexExpr(expr string) *IndexBuilder",
+					"decl": "func (b *ModelBuilder[E]) IndexExpr[S string](expr S) *IndexBuilder",
 					"doc": "IndexExpr declares an index on a SQL expression, such as lower(email)."
 				},
 				"ModelBuilder.Key": {
@@ -2232,7 +2238,7 @@
 				},
 				"ModelBuilder.KeyName": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) KeyName(name string)",
+					"decl": "func (b *ModelBuilder[E]) KeyName[S string](name S)",
 					"doc": "KeyName names the primary key constraint, in place of table_pkey."
 				},
 				"ModelBuilder.ManyToMany": {
@@ -2242,37 +2248,37 @@
 				},
 				"ModelBuilder.NoKey": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) NoKey()",
+					"decl": "func (b *ModelBuilder[E]) NoKey[L Lazy](_ ...L)",
 					"doc": "NoKey removes the primary key, for rows with no identity."
 				},
 				"ModelBuilder.NoTimestamps": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) NoTimestamps()",
+					"decl": "func (b *ModelBuilder[E]) NoTimestamps[L Lazy](_ ...L)",
 					"doc": "NoTimestamps stops CreatedAt and UpdatedAt being maintained."
 				},
 				"ModelBuilder.PartitionByHash": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) PartitionByHash(fields ...FieldRef)",
+					"decl": "func (b *ModelBuilder[E]) PartitionByHash[F FieldRef](fields ...F)",
 					"doc": "PartitionByHash declares the table partitioned by a hash of the columns."
 				},
 				"ModelBuilder.PartitionByList": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) PartitionByList(fields ...FieldRef)",
+					"decl": "func (b *ModelBuilder[E]) PartitionByList[F FieldRef](fields ...F)",
 					"doc": "PartitionByList declares the table partitioned by lists of column values."
 				},
 				"ModelBuilder.PartitionByRange": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) PartitionByRange(fields ...FieldRef)",
+					"decl": "func (b *ModelBuilder[E]) PartitionByRange[F FieldRef](fields ...F)",
 					"doc": "PartitionByRange declares the table partitioned by ranges of the columns."
 				},
 				"ModelBuilder.Schema": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) Schema(name string)",
+					"decl": "func (b *ModelBuilder[E]) Schema[S string](name S)",
 					"doc": "Schema sets the database schema."
 				},
 				"ModelBuilder.Table": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) Table(name string)",
+					"decl": "func (b *ModelBuilder[E]) Table[S string](name S)",
 					"doc": "Table sets the table name."
 				},
 				"ModelBuilder.Validate": {
@@ -2282,7 +2288,7 @@
 				},
 				"ModelBuilder.View": {
 					"kind": "method",
-					"decl": "func (b *ModelBuilder[E]) View(name string)",
+					"decl": "func (b *ModelBuilder[E]) View[S string](name S)",
 					"doc": "View maps the model to a view, which can be queried but not written."
 				},
 				"ModelConvention": {
@@ -2475,18 +2481,18 @@
 				"Outcome.Duration": {
 					"kind": "field",
 					"decl": "Duration time.Duration",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Outcome.Duration"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Outcome.Duration"
 				},
 				"Outcome.Err": {
 					"kind": "field",
 					"decl": "Err error",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Outcome.Err"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Outcome.Err"
 				},
 				"Outcome.Rows": {
 					"kind": "method",
 					"decl": "func (o Outcome) Rows() (int64, bool)",
 					"doc": "Rows returns the rows an INSERT, UPDATE, DELETE or MERGE affected, or the rows the caller read from a query, and false for any other statement.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Outcome.Rows"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Outcome.Rows"
 				},
 				"Page": {
 					"kind": "type",
@@ -3255,7 +3261,7 @@
 					"kind": "method",
 					"decl": "func (s State) String() string",
 					"doc": "String returns the state's name.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/track#State.String"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/track#State.String"
 				},
 				"Statement": {
 					"kind": "type",
@@ -3265,24 +3271,24 @@
 				"Statement.Args": {
 					"kind": "field",
 					"decl": "Args []any",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Statement.Args"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.Args"
 				},
 				"Statement.Replica": {
 					"kind": "field",
 					"decl": "Replica bool",
 					"doc": "read from a replica",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Statement.Replica"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.Replica"
 				},
 				"Statement.SQL": {
 					"kind": "field",
 					"decl": "SQL string",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Statement.SQL"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.SQL"
 				},
 				"Statement.Table": {
 					"kind": "field",
 					"decl": "Table string",
 					"doc": "Table is the one table the statement reads or writes, from the model ant built it for.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/exec#Statement.Table"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.Table"
 				},
 				"Sub": {
 					"kind": "type",
@@ -3336,17 +3342,17 @@
 				},
 				"Table.After": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) After(ctx context.Context, cursor string, size int) (*CursorPage[T], error)",
+					"decl": "func (t *Table[T]) After[Ctx context.Context](\n\tctx Ctx,\n\tcursor string,\n\tsize int,\n) (*CursorPage[T], error)",
 					"doc": "After returns the page of the table that follows cursor, in the order of its key."
 				},
 				"Table.All": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) All(ctx context.Context) ([]*T, error)",
+					"decl": "func (t *Table[T]) All[Ctx context.Context](ctx Ctx) ([]*T, error)",
 					"doc": "All returns every row."
 				},
 				"Table.AllRows": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) AllRows() *Query[T]",
+					"decl": "func (t *Table[T]) AllRows[L Lazy](_ ...L) *Query[T]",
 					"doc": "AllRows starts a query whose Update or Delete affects every row the model's filters let it see."
 				},
 				"Table.Column": {
@@ -3356,7 +3362,7 @@
 				},
 				"Table.Count": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Count(ctx context.Context) (int64, error)",
+					"decl": "func (t *Table[T]) Count[Ctx context.Context](ctx Ctx) (int64, error)",
 					"doc": "Count returns the number of rows."
 				},
 				"Table.CrossJoin": {
@@ -3371,17 +3377,17 @@
 				},
 				"Table.Distinct": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Distinct() *Query[T]",
+					"decl": "func (t *Table[T]) Distinct[L Lazy](_ ...L) *Query[T]",
 					"doc": "Distinct starts a query that removes duplicate rows."
 				},
 				"Table.Each": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Each(ctx context.Context) iter.Seq2[T, error]",
+					"decl": "func (t *Table[T]) Each[Ctx context.Context](ctx Ctx) iter.Seq2[T, error]",
 					"doc": "Each streams every row."
 				},
 				"Table.Exists": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Exists(ctx context.Context) (bool, error)",
+					"decl": "func (t *Table[T]) Exists[Ctx context.Context](ctx Ctx) (bool, error)",
 					"doc": "Exists reports whether the table has any rows."
 				},
 				"Table.Find": {
@@ -3391,22 +3397,22 @@
 				},
 				"Table.FindKey": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) FindKey(ctx context.Context, parts ...any) (*T, error)",
+					"decl": "func (t *Table[T]) FindKey[Ctx context.Context](ctx Ctx, parts ...any) (*T, error)",
 					"doc": "FindKey returns the entity with a composite primary key, given its parts in key order, or ErrNotFound."
 				},
 				"Table.First": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) First(ctx context.Context) (*T, error)",
+					"decl": "func (t *Table[T]) First[Ctx context.Context](ctx Ctx) (*T, error)",
 					"doc": "First returns the first row, or ErrNotFound."
 				},
 				"Table.FirstOrCreate": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) FirstOrCreate(ctx context.Context, e *T, conds ...Cond) (*T, bool, error)",
+					"decl": "func (t *Table[T]) FirstOrCreate[Ctx context.Context](\n\tctx Ctx,\n\te *T,\n\tconds ...Cond,\n) (*T, bool, error)",
 					"doc": "FirstOrCreate returns the first row that meets conds, or inserts e and returns it."
 				},
 				"Table.FirstOrNew": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) FirstOrNew(ctx context.Context, e *T, conds ...Cond) (*T, bool, error)",
+					"decl": "func (t *Table[T]) FirstOrNew[Ctx context.Context](ctx Ctx, e *T, conds ...Cond) (*T, bool, error)",
 					"doc": "FirstOrNew returns the first row that meets conds, or e, not saved."
 				},
 				"Table.FullJoinOn": {
@@ -3426,7 +3432,7 @@
 				},
 				"Table.IgnoreFilters": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) IgnoreFilters(\n\tnames ...string,\n) *Query[T]",
+					"decl": "func (t *Table[T]) IgnoreFilters[S string](names ...S) *Query[T]",
 					"doc": "IgnoreFilters starts a query with the named global filters off."
 				},
 				"Table.Include": {
@@ -3446,22 +3452,22 @@
 				},
 				"Table.Insert": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Insert(ctx context.Context, entities ...*T) error",
+					"decl": "func (t *Table[T]) Insert[Ctx context.Context](ctx Ctx, entities ...*T) error",
 					"doc": "Insert writes entities and the new entities related to them, parents first, in one transaction, so either all are saved or none are."
 				},
 				"Table.InsertFrom": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) InsertFrom(\n\tctx context.Context,\n\trows *Projection[T],\n\toptions ...InsertOption,\n) (int64, error)",
+					"decl": "func (t *Table[T]) InsertFrom[Ctx context.Context](\n\tctx Ctx,\n\trows *Projection[T],\n\toptions ...InsertOption,\n) (int64, error)",
 					"doc": "InsertFrom inserts the rows of a projection, and returns how many."
 				},
 				"Table.InsertMany": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) InsertMany(\n\tctx context.Context,\n\tentities []*T,\n\toptions ...InsertOption,\n) (int64, error)",
+					"decl": "func (t *Table[T]) InsertMany[Ctx context.Context](\n\tctx Ctx,\n\tentities []*T,\n\toptions ...InsertOption,\n) (int64, error)",
 					"doc": "InsertMany writes many rows quickly, in multi-row statements, and returns how many were inserted."
 				},
 				"Table.InsertOnly": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) InsertOnly(ctx context.Context, entities ...*T) error",
+					"decl": "func (t *Table[T]) InsertOnly[Ctx context.Context](ctx Ctx, entities ...*T) error",
 					"doc": "InsertOnly writes entities and ignores their relation fields."
 				},
 				"Table.Join": {
@@ -3496,7 +3502,7 @@
 				},
 				"Table.Limit": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Limit(n int) *Query[T]",
+					"decl": "func (t *Table[T]) Limit[N int](n N) *Query[T]",
 					"doc": "Limit starts a query capped at n rows."
 				},
 				"Table.Load": {
@@ -3516,12 +3522,12 @@
 				},
 				"Table.NoTracking": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) NoTracking() *Query[T]",
+					"decl": "func (t *Table[T]) NoTracking[L Lazy](_ ...L) *Query[T]",
 					"doc": "NoTracking starts a query whose results are not tracked."
 				},
 				"Table.Offset": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Offset(n int) *Query[T]",
+					"decl": "func (t *Table[T]) Offset[N int](n N) *Query[T]",
 					"doc": "Offset starts a query that skips n rows."
 				},
 				"Table.Omit": {
@@ -3531,12 +3537,12 @@
 				},
 				"Table.OnlyDeleted": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) OnlyDeleted() *Query[T]",
+					"decl": "func (t *Table[T]) OnlyDeleted[L Lazy](_ ...L) *Query[T]",
 					"doc": "OnlyDeleted starts a query for soft-deleted rows."
 				},
 				"Table.Order": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Order(terms ...Sort) *Query[T]",
+					"decl": "func (t *Table[T]) Order[S Sort](terms ...S) *Query[T]",
 					"doc": "Order starts a query ordered by terms from Asc and Desc."
 				},
 				"Table.OrderBy": {
@@ -3551,22 +3557,22 @@
 				},
 				"Table.Page": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Page(ctx context.Context, number, size int) (*Page[T], error)",
+					"decl": "func (t *Table[T]) Page[Ctx context.Context](ctx Ctx, number, size int) (*Page[T], error)",
 					"doc": "Page returns one page of the table in the order of its key, counted from 1, with the total row count."
 				},
 				"Table.Prune": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Prune(ctx context.Context, conds ...Cond) (int64, error)",
+					"decl": "func (t *Table[T]) Prune[Ctx context.Context](ctx Ctx, conds ...Cond) (int64, error)",
 					"doc": "Prune removes rows that meet conds for good, soft-deleted or not, in batches, so that clearing out old rows does not hold one long transaction."
 				},
 				"Table.Query": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Query() *Query[T]",
+					"decl": "func (t *Table[T]) Query[L Lazy](_ ...L) *Query[T]",
 					"doc": "Query starts a query with nothing added yet."
 				},
 				"Table.Reload": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Reload(ctx context.Context, e *T) error",
+					"decl": "func (t *Table[T]) Reload[Ctx context.Context](ctx Ctx, e *T) error",
 					"doc": "Reload overwrites the columns of e with the stored row, found by e's primary key, or returns ErrNotFound."
 				},
 				"Table.RightJoinOn": {
@@ -3576,42 +3582,42 @@
 				},
 				"Table.Scope": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Scope(scopes ...func(*Query[T]) *Query[T]) *Query[T]",
+					"decl": "func (t *Table[T]) Scope[Q Query[T]](scopes ...func(*Q) *Q) *Query[T]",
 					"doc": "Scope starts a query from reusable logic."
 				},
 				"Table.Single": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Single(ctx context.Context) (*T, error)",
+					"decl": "func (t *Table[T]) Single[Ctx context.Context](ctx Ctx) (*T, error)",
 					"doc": "Single returns the only row."
 				},
 				"Table.Truncate": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Truncate(ctx context.Context) error",
+					"decl": "func (t *Table[T]) Truncate[Ctx context.Context](ctx Ctx) error",
 					"doc": "Truncate removes every row, faster than Delete."
 				},
 				"Table.Unfiltered": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Unfiltered() *Query[T]",
+					"decl": "func (t *Table[T]) Unfiltered[L Lazy](_ ...L) *Query[T]",
 					"doc": "Unfiltered is AllRows."
 				},
 				"Table.Update": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Update(ctx context.Context, entities ...*T) error",
+					"decl": "func (t *Table[T]) Update[Ctx context.Context](ctx Ctx, entities ...*T) error",
 					"doc": "Update writes every column of each entity to the row with its key, in one transaction, or returns ErrNotFound if a row is not there."
 				},
 				"Table.UpdateMany": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) UpdateMany(\n\tctx context.Context,\n\tentities []*T,\n\tfields ...FieldRef,\n) (int64, error)",
+					"decl": "func (t *Table[T]) UpdateMany[Ctx context.Context](\n\tctx Ctx,\n\tentities []*T,\n\tfields ...FieldRef,\n) (int64, error)",
 					"doc": "UpdateMany writes the named columns of each entity to its own row, all or none, and returns how many rows changed, which on MySQL and MariaDB leaves out a row that already held the values, as Update does."
 				},
 				"Table.Upsert": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Upsert(ctx context.Context, e *T, conflict *Conflict) (bool, error)",
+					"decl": "func (t *Table[T]) Upsert[Ctx context.Context](ctx Ctx, e *T, conflict *Conflict) (bool, error)",
 					"doc": "Upsert inserts e, or follows conflict if a unique constraint already holds the row."
 				},
 				"Table.Where": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) Where(c ...Cond) *Query[T]",
+					"decl": "func (t *Table[T]) Where[C Cond](c ...C) *Query[T]",
 					"doc": "Where starts a query with conditions."
 				},
 				"Table.With": {
@@ -3621,7 +3627,7 @@
 				},
 				"Table.WithDeleted": {
 					"kind": "method",
-					"decl": "func (t *Table[T]) WithDeleted() *Query[T]",
+					"decl": "func (t *Table[T]) WithDeleted[L Lazy](_ ...L) *Query[T]",
 					"doc": "WithDeleted starts a query that includes soft-deleted rows."
 				},
 				"TableOf": {
@@ -3673,19 +3679,19 @@
 					"kind": "method",
 					"decl": "func (UnixMilli) ColumnType(string) string",
 					"doc": "ColumnType implements schema.Typed.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#UnixMilli.ColumnType"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixMilli.ColumnType"
 				},
 				"UnixMilli.Scan": {
 					"kind": "method",
 					"decl": "func (t *UnixMilli) Scan(src any) error",
 					"doc": "Scan implements sql.Scanner.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#UnixMilli.Scan"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixMilli.Scan"
 				},
 				"UnixMilli.Value": {
 					"kind": "method",
 					"decl": "func (t UnixMilli) Value() (driver.Value, error)",
 					"doc": "Value implements driver.Valuer.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#UnixMilli.Value"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixMilli.Value"
 				},
 				"UnixTime": {
 					"kind": "type",
@@ -3696,19 +3702,19 @@
 					"kind": "method",
 					"decl": "func (UnixTime) ColumnType(string) string",
 					"doc": "ColumnType implements schema.Typed.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#UnixTime.ColumnType"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixTime.ColumnType"
 				},
 				"UnixTime.Scan": {
 					"kind": "method",
 					"decl": "func (t *UnixTime) Scan(src any) error",
 					"doc": "Scan implements sql.Scanner.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#UnixTime.Scan"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixTime.Scan"
 				},
 				"UnixTime.Value": {
 					"kind": "method",
 					"decl": "func (t UnixTime) Value() (driver.Value, error)",
 					"doc": "Value implements driver.Valuer.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/internal/meta#UnixTime.Value"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixTime.Value"
 				},
 				"Unlink": {
 					"kind": "func",
@@ -3921,7 +3927,7 @@
 		},
 		"anttest": {
 			"path": "github.com/skudra-go/ant/anttest",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/anttest",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/anttest",
 			"symbols": {
 				"Diagnostics": {
 					"kind": "func",
@@ -4073,7 +4079,7 @@
 		},
 		"dialect": {
 			"path": "github.com/skudra-go/ant/dialect",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/dialect",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect",
 			"symbols": {
 				"AppendNumbered": {
 					"kind": "func",
@@ -4789,7 +4795,7 @@
 		},
 		"ids": {
 			"path": "github.com/skudra-go/ant/ids",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/ids",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/ids",
 			"symbols": {
 				"NewSnowflake": {
 					"kind": "func",
@@ -4825,7 +4831,7 @@
 		},
 		"metrics": {
 			"path": "github.com/skudra-go/ant/metrics",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/metrics",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/metrics",
 			"symbols": {
 				"ByTable": {
 					"kind": "func",
@@ -4916,7 +4922,7 @@
 		},
 		"migrate": {
 			"path": "github.com/skudra-go/ant/migrate",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/migrate",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/migrate",
 			"symbols": {
 				"Absorbed": {
 					"kind": "const",
@@ -5408,7 +5414,7 @@
 		},
 		"mysql": {
 			"path": "github.com/skudra-go/ant/dialect/mysql",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/dialect/mysql",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/mysql",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -5500,7 +5506,7 @@
 		},
 		"pgxext": {
 			"path": "github.com/skudra-go/ant/dialect/postgres/pgxext",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/dialect/postgres/pgxext",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/postgres/pgxext",
 			"symbols": {
 				"Batch": {
 					"kind": "type",
@@ -5556,7 +5562,7 @@
 		},
 		"postgres": {
 			"path": "github.com/skudra-go/ant/dialect/postgres",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/dialect/postgres",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/postgres",
 			"symbols": {
 				"Array": {
 					"kind": "type",
@@ -5739,7 +5745,7 @@
 		},
 		"qb": {
 			"path": "github.com/skudra-go/ant/qb",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/qb",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/qb",
 			"symbols": {
 				"Aliased": {
 					"kind": "func",
@@ -6879,7 +6885,7 @@
 		},
 		"schema": {
 			"path": "github.com/skudra-go/ant/schema",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/schema",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/schema",
 			"symbols": {
 				"AddCheck": {
 					"kind": "type",
@@ -8878,7 +8884,7 @@
 		},
 		"schematest": {
 			"path": "github.com/skudra-go/ant/schema/schematest",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/schema/schematest",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/schema/schematest",
 			"symbols": {
 				"Apply": {
 					"kind": "func",
@@ -8954,7 +8960,7 @@
 		},
 		"secure": {
 			"path": "github.com/skudra-go/ant/secure",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/secure",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/secure",
 			"symbols": {
 				"EachKey": {
 					"kind": "func",
@@ -9098,7 +9104,7 @@
 		},
 		"sqlite": {
 			"path": "github.com/skudra-go/ant/dialect/sqlite",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/dialect/sqlite",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/sqlite",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -9109,7 +9115,7 @@
 		},
 		"sqlserver": {
 			"path": "github.com/skudra-go/ant/dialect/sqlserver",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/dialect/sqlserver",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/sqlserver",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -9120,7 +9126,7 @@
 		},
 		"validate": {
 			"path": "github.com/skudra-go/ant/validate",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.2/validate",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/validate",
 			"symbols": {
 				"All": {
 					"kind": "func",

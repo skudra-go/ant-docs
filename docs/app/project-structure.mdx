@@ -99,9 +99,18 @@ A handler takes the request's session from the context, not a package variable a
 
 ## Keep builds fast with many models {#build-time}
 
-Go compiles a generic type again for each type it is used with, in every package that names it. A package with a `*models.AppDB` in it names every `ant.Table` of the application, so it compiles the methods of all of them, also those it never calls. With a few models you won't notice. With dozens of models and many packages it is most of a build.
+Go compiles a generic type again for each type it is used with, in every package that uses it. From v0.18.3 a package compiles only the methods of `ant.Table` that it calls, so one that holds a `*models.AppDB` and passes it on costs next to nothing. [Lazy methods](/reference/lazy-methods) explains the `[L Lazy]` and `[Ctx context.Context]` in their signatures that do this. In older releases each such package compiled every method of every table.
 
-A package that takes the tables it uses compiles only those:
+Measured on an application with 16 tables, [Maroon Rides](https://github.com/Maroon-Rides/api), on 12 CPUs with Go 1.27.5:
+
+| | v0.18.2 | v0.18.3 |
+| --- | ---: | ---: |
+| Build again after a change to a model | 15.9 s | 6.2 s |
+| CPU time of that build | 71 s | 18 s |
+
+What is left is mostly the packages that run queries, as each compiles `ant.Query` for the models it queries.
+
+A package can also take only the tables it uses, which shows what it depends on:
 
 ```go
 type Billing struct {
@@ -118,15 +127,7 @@ func (b *Billing) Adults(ctx context.Context) ([]*models.User, error) {
 }
 ```
 
-Call it with `NewBilling(&db.Users)`. A constructor that takes the `*models.AppDB` would bring the whole cost back, even if it keeps only one table. The table joins a transaction through [`ant.InTx(ctx, tx)`](/transactions#code-that-holds-db), as `db` does.
-
-Measured on a generated application with 36 related models in one context, on 12 CPUs with Go 1.27.5:
-
-| Package | v0.18.1 | v0.18.2 |
-| --- | --- | --- |
-| Holds a `*store.DB` and calls nothing | 6.5 s | 2.9 s |
-| Holds one `*ant.Table` and runs a query | 0.6 s | 0.5 s |
-| The whole application, with 8 packages that hold `*store.DB`, after a change to the models | 51 s | 17 s |
+Call it with `NewBilling(&db.Users)`. The table joins a transaction through [`ant.InTx(ctx, tx)`](/transactions#code-that-holds-db), as `db` does.
 
 Go keeps what it compiled, so a package is built again only when it or something it imports changes. In CI, keep Go's build cache between runs, as `actions/setup-go` does by default, and packages that didn't change cost nothing. A change to the models package still rebuilds everything that imports it.
 
@@ -149,7 +150,7 @@ type MemberRepository interface {
 }
 ```
 
-`ant.Table` has these methods under other names, but `Find` and `DeleteByID` are generic over the key, so a table can't satisfy the interface directly. A small type in the store package does:
+`ant.Table` has these methods under other names, and its methods have type parameters, so a table [never satisfies an interface](/reference/lazy-methods#where-you-notice) directly. A small type in the store package does:
 
 ```go
 type StoreDB struct {

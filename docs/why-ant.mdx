@@ -479,7 +479,7 @@ If you leave ant, you keep your structs, your SQL and your migration files. Mode
 
 - **Some mistakes compile.** A field pointer from another model's probe, a pointer that isn't from a probe, and a `Find` key of the wrong type are refused when the query runs, not at build time. [antvet](/tooling/antvet) reports them in `go vet`. ent and sqlc catch these at build or generate time. [Mistakes ant catches](/mistakes-ant-catches) says when each one shows up.
 - **Go 1.27 or later.** ant uses generic methods, so it can't support older Go.
-- **Pre-1.0.** The [core query API](/reference/compatibility#before-10) only grows from v0.9.0. The rest can still change between releases.
+- **Pre-1.0.** The [core query API](/reference/compatibility#before-10) only grows from v0.9.0, with one exception so far. The rest can still change between releases.
 - **PostgreSQL has the most features.** The feature suite runs on all five databases, and the other four lack a few things, listed in [databases](/reference/databases). On MySQL and MariaDB a migration that changes tables can't run in a transaction, because those databases commit around each such statement.
 - **No down migrations.** To undo a change, write a new migration.
 - **Tracking holds memory.** A tracker grows until it's discarded and serves one unit of work at a time, so use an `ant.Session` per request.
