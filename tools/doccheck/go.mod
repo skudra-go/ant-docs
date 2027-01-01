@@ -7,11 +7,11 @@ require (
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/gofiber/fiber/v3 v3.8.0
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/labstack/echo/v5 v5.5.0
 	github.com/microsoft/go-mssqldb v1.12.0
 	github.com/shopspring/decimal v1.6.0
-	github.com/skudra-go/ant v0.18.2
+	github.com/skudra-go/ant v0.18.3
 	github.com/skudra-go/ant/anttest/containers v0.11.0
 	github.com/skudra-go/ant/contrib/otel v0.18.1
 	go.opentelemetry.io/otel/trace v1.48.0
@@ -59,7 +59,7 @@ require (
 	github.com/golang-sql/sqlexp v0.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jackc/puddle/v2 v2.2.4 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect

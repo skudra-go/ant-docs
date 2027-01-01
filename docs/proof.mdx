@@ -32,9 +32,9 @@ Reading or writing one row costs about the same in every library, because the tr
 
 ## Will it last?
 
-ant went from v0.1.0 to v0.18.2 in 26 releases over its first two months, with code from more than 30 people. Issues opened by its users are usually closed within a few days, with a median under two.
+ant went from v0.1.0 to v0.18.3 in 27 releases over its first two months, with code from more than 30 people. Issues opened by its users are usually closed within a few days, with a median under two.
 
-Moving fast usually means breaking things, so the part most code touches is frozen. From v0.9.0 the [core query API](/reference/compatibility#before-10) only grows, and a test in ant fails if any of its 134 declarations disappears. The rest can still change before 1.0, and [every breaking change so far](/reference/compatibility#breaking-changes-so-far) is listed with the old code beside the new.
+Moving fast usually means breaking things, so the part most code touches is frozen. From v0.9.0 the [core query API](/reference/compatibility#before-10) only grows, and a test in ant fails if any of its 135 declarations disappears. There has been one exception: [v0.18.3](/reference/compatibility#v0183) gave the methods of a table a type parameter, for faster builds. Calls stayed as they were, and a table stopped implementing interfaces. The rest can still change before 1.0, and [every breaking change so far](/reference/compatibility#breaking-changes-so-far) is listed with the old code beside the new.
 
 The reasons are public as well. More than 300 [design decisions](https://github.com/skudra-go/ant/tree/main/docs/decisions) say why ant works the way it does, and the [roadmap](https://github.com/skudra-go/ant/blob/main/docs/ROADMAP.md) says why some features were left out.
 

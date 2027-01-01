@@ -176,6 +176,7 @@ const sidebars = {
       'reference/databases',
       'reference/benchmarks',
       'reference/compatibility',
+      'reference/lazy-methods',
       'reference/security',
     ]),
   ],

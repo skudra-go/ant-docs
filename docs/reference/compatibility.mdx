@@ -4,7 +4,7 @@ sidebar_label: "Compatibility"
 description: "Which Go and database versions ant supports, what counts as its public API, the breaking changes so far, and how to upgrade a project between releases."
 ---
 
-From v0.9.0 the [core query API](#before-10) changes only by addition. ant hasn't reached 1.0, so the rest can change between releases. Each release's [release notes](https://github.com/skudra-go/ant/releases) list its breaking changes.
+From v0.9.0 the [core query API](#before-10) changes only by addition, with [one exception](#v0183) so far. ant hasn't reached 1.0, so the rest can change between releases. Each release's [release notes](https://github.com/skudra-go/ant/releases) list its breaking changes.
 
 ## Go
 
@@ -38,13 +38,30 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.18.2. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1, v0.18.0 and v0.18.1.
+The latest release is v0.18.3. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1, v0.18.0, v0.18.1 and v0.18.2.
 
 :::warning[Coming from v0.17.0 or older]
 
 Update if a model of yours has a [key that is also its foreign key](/relations/declaring#shared-key), or if you take rows out of the slices of a nested `Include`. [v0.17.1](#v0171) fixes saves that lost data there without an error.
 
 :::
+
+### v0.18.3
+
+Faster builds: an application with 16 tables builds again in 6.2 s after a change to a model, where v0.18.2 took 15.9 s. For that, the methods of `ant.Table` and `ant.ModelBuilder` got [a type parameter that Go infers](/reference/lazy-methods). Calls stay as they are, and nothing needs a migration. Four other uses of a table change:
+
+| Before | Now |
+| --- | --- |
+| `var l UserLister = &db.Users`, a table as an interface | `var l UserLister = db.Users.Query()`, or a small type around the table |
+| `list := db.Users.All`, a method as a value | `list := db.Users.All[context.Context]` |
+| `db.Users.All(nil)` | `db.Users.All(context.TODO())` |
+| `{{range .Users.All .Ctx}}`, a method that a template or `reflect` finds | Run the query first and pass the rows. This one fails when the program runs, not when it builds |
+
+`Handler{list: db.Users.All}` needs the type too: without it, [a bug in Go 1.27](/reference/lazy-methods#where-you-notice) crashes the compiler.
+
+These methods are part of the core API. Every application paid for the old signatures in each build, so this is the one exception to its promise.
+
+ant now requires pgx v5.14.1, which [fixes security holes](https://github.com/jackc/pgx/blob/v5.14.1/CHANGELOG.md). Most are in the simple protocol, which isn't the default. One change can stop a connection: with `sslmode=verify-ca` and no root certificate, the server's host name must match its certificate now. Set `sslrootcert` to keep the old check. pgx itself is tested on PostgreSQL 15 and later from this version on.
 
 ### v0.18.2
 
@@ -471,7 +488,7 @@ The context lets ant tell a hook that runs inside an operation from another goro
 
 ## Before 1.0
 
-From v0.9.0, the core query API changes only by addition, in every 0.x and 1.x release. A break waits for v2. A core name that is being replaced keeps working with a `// Deprecated:` comment that points to its successor, until the next major release. A test in ant fails if any line of the core list disappears.
+From v0.9.0, the core query API changes only by addition, in every 0.x and 1.x release. A break waits for v2. A core name that is being replaced keeps working with a `// Deprecated:` comment that points to its successor, until the next major release. A test in ant fails if any line of the core list disappears. [v0.18.3](#v0183) is the one exception so far: the methods of `ant.Table` got a type parameter that a call never writes.
 
 Everything else can still change in 0.x, and the release notes say so. Internal packages, the exact SQL, the text of error messages, and the `dialect` and `qb` packages are outside the promise, as they are from 1.0. The [decision](https://github.com/skudra-go/ant/blob/main/docs/decisions/230-the-core-query-api-changes-only-by-addition.md) has the reasons. The core is the 134 declarations in [`core.txt`](https://github.com/skudra-go/ant/blob/main/tests/api/testdata/core.txt):
 

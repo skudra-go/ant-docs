@@ -2,7 +2,7 @@ module example.com/playground
 
 go 1.27
 
-require github.com/skudra-go/ant v0.18.2
+require github.com/skudra-go/ant v0.18.3
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect

@@ -1,0 +1,112 @@
+---
+title: "What [L Lazy](_ ...L) and [Ctx context.Context] mean in ant"
+sidebar_label: "Lazy methods"
+description: "Why the methods of ant.Table and ant.ModelBuilder have type parameters such as [L Lazy](_ ...L) and All[Ctx context.Context](ctx Ctx), what ant.Lazy is, and the few places where you notice."
+---
+
+Your editor or pkg.go.dev showed you one of these:
+
+```go no-check
+func (t *Table[T]) AllRows[L Lazy](_ ...L) *Query[T]
+func (t *Table[T]) All[Ctx context.Context](ctx Ctx) ([]*T, error)
+func (t *Table[T]) Where[C Cond](c ...C) *Query[T]
+```
+
+Read them as if the square brackets weren't there, and pass nothing for `_ ...L`. You call them like any other method:
+
+```go
+db.Users.AllRows()
+db.Users.All(ctx)
+db.Users.Where(ant.Gt(&Users.Age, 18))
+```
+
+Go works out the type in the brackets by itself. Nothing happens later or on demand when your program runs either. What is lazy is the compiler: it compiles one of these methods only in a package that calls it. The type parameters are there for that, and your builds are faster for it.
+
+## Why they are there {#why}
+
+Go compiles an ordinary method of a generic type again for each type it is used with, in every package that can reach that type, whether the package calls the method or not. Your `AppDB` has an `ant.Table` for each model. So a package that only passed a `*AppDB` along compiled every method of every table, and the linker then threw nearly all of it away.
+
+A method with a type parameter of its own can't be compiled before a call says what the type is. A package without such a call has nothing to compile:
+
+```go
+type Box[T any] struct{ items []T }
+
+// Compiled for each T, in every package that reaches a Box[T].
+func (b *Box[T]) Len() int { return len(b.items) }
+
+// Compiled only in a package that calls it.
+// spot-next-line
+func (b *Box[T]) Count[L ant.Lazy](_ ...L) int { return len(b.items) }
+```
+
+We measured an open source application with 16 tables, [Maroon Rides](https://github.com/Maroon-Rides/api), on 12 CPUs with Go 1.27.5:
+
+| | v0.18.2 | v0.18.3 |
+| --- | ---: | ---: |
+| Build again after a change to a model | 15.9 s | 6.2 s |
+| CPU time of that build | 71 s | 18 s |
+| ant functions compiled for a package that only holds the context | 5,619 | 370 |
+
+Queries run as fast as before and allocate the same. [Keep builds fast with many models](/app/project-structure#build-time) has what you can do on top of this.
+
+## What ant.Lazy is {#lazy}
+
+```go no-check
+type Lazy interface{ struct{} }
+```
+
+It is a constraint that one type meets, `struct{}`. When only one type is possible, Go picks it without being told, so `db.Users.AllRows()` compiles although nothing in the call mentions `L`. The unused `_ ...L` parameter is for editors. gopls leaves the brackets out of a completion if the type parameter is in the arguments, and without it would write `db.Users.AllRows[]()`, which doesn't compile.
+
+A method that takes arguments needs no `Lazy`. `Cond` is a struct, so `C Cond` can only be `Cond`, and `Where` takes conditions and nothing else. `Ctx` is the type of the context you pass.
+
+Only the methods of `ant.Table` and `ant.ModelBuilder` have these. Those of `ant.Query` are ordinary, since a package reaches a query only when it builds one.
+
+## Where you notice {#where-you-notice}
+
+### A table behind an interface
+
+A method with a type parameter never implements an interface method, so a table doesn't implement this one. A query does, and `Query()` starts one that has nothing added yet:
+
+```go
+type UserLister interface {
+	All(ctx context.Context) ([]*User, error)
+}
+
+// spot-next-line
+var users UserLister = db.Users.Query()
+```
+
+If the interface writes as well, wrap the table in a small type, as in [a repository, if you want one](/app/project-structure#repository).
+
+### A method as a value
+
+Go has no call to work the type out from, so write it, or give the variable a type:
+
+```go
+list := db.Users.All[context.Context]
+
+var count func(context.Context) (int64, error) = db.Users.Count
+```
+
+For a method with `L Lazy`, the type is `struct{}`: `db.Users.Query[struct{}]`.
+
+### A method in a struct literal
+
+Write the type here too, even if the field has one:
+
+```go
+type Handler struct {
+	list func(context.Context) ([]*User, error)
+}
+
+// spot-next-line
+h := Handler{list: db.Users.All[context.Context]}
+```
+
+With `Handler{list: db.Users.All}`, Go 1.27.5 stops with an internal compiler error, and so it does for an element of a slice, array or map and for a value sent on a channel. That is a bug in Go, [golang/go#81627](https://github.com/golang/go/issues/81627), which any generic function has.
+
+### A nil context, a template
+
+`db.Users.All(nil)` doesn't compile, as `nil` has no type. Pass `context.TODO()`.
+
+Reflection can't see a method with a type parameter. A `text/template` can't call `.Users.All` on a context, so run the query first and give the template its rows.
