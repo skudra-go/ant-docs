@@ -394,7 +394,7 @@ ALTER TABLE "members" ALTER COLUMN "id" DROP IDENTITY;
 
 ## Change a generated column
 
-PostgreSQL 17 can change a generated column's expression in place, but ant supports 13 and later, and a migration is written without knowing which server runs it. A new expression, or a column that becomes generated, therefore drops and re-adds the column. The drop takes the column's indexes, constraints and comment with it, so the file drops them first and recreates them after. Foreign keys that point at the column get the same treatment.
+PostgreSQL 17 can change a generated column's expression in place, but ant supports 15 and later, and a migration is written without knowing which server runs it. A new expression, or a column that becomes generated, therefore drops and re-adds the column. The drop takes the column's indexes, constraints and comment with it, so the file drops them first and recreates them after. Foreign keys that point at the column get the same treatment.
 
 ```go
 type Badge struct {

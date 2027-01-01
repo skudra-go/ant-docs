@@ -156,7 +156,7 @@ The API is on port 8082, with two workers sharing the outbox. [Source](https://g
 
 ant adopted on a database that already exists. [Pagila](https://github.com/devrimgunduz/pagila) is a DVD rental chain with an enum, a domain, arrays, a `tsvector` kept by a trigger, a table partitioned by month and composite keys. The models were written by hand and checked with `drift` until nothing differed, then `adopt` and `baseline` started the history without touching the data. The queries are checked against plain SQL.
 
-Needs PostgreSQL 12 or later. The Makefile expects the `ant-postgres-1` container that `make db-up` starts in the ant repository; set `PSQL` and `DB` to use another server.
+Needs PostgreSQL 15 or later. The Makefile expects the `ant-postgres-1` container that `make db-up` starts in the ant repository; set `PSQL` and `DB` to use another server.
 
 ```bash
 cd ant-examples/examples/pagila

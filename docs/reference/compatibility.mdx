@@ -21,10 +21,10 @@ ant needs Go 1.27 or later, because its API uses generic methods. Each release s
 
 | Database | Status |
 | --- | --- |
-| PostgreSQL 13 to 18 | Supported: the whole suite passes on each, as of 2026-11-01 |
+| PostgreSQL 15 to 18 | Supported: the whole suite passes on each, as of 2027-01-01 |
 | MySQL 8.4, MariaDB 11.8, SQLite (modernc 1.64), SQL Server 2022 | Supported: the feature, conformance and concurrency suites pass. Each lacks some of PostgreSQL's features |
 
-`MERGE` needs PostgreSQL 15. Everything else works from 13. PostgreSQL 12 and older are out of support upstream and untested here. The comments in each dialect name the oldest versions expected to work, from their documentation, but only the versions above have been run.
+PostgreSQL 13 and 14 are out of support upstream, and pgx, which ant runs on, [supports 15 and later since v5.14](https://github.com/jackc/pgx/blob/v5.14.1/CHANGELOG.md), which ant requires since v0.18.3. Nothing in ant refuses an older server, but it is no longer tested on one, and `MERGE` fails there before PostgreSQL 15. The comments in each dialect name the oldest versions expected to work, from their documentation, but only the versions above have been run.
 
 ant runs on the `pgx` driver through `database/sql`. `pgxext` needs pgx. See [databases](/reference/databases) for what each database lacks.
 
@@ -61,7 +61,7 @@ Faster builds: an application with 16 tables builds again in 6.2 s after a chang
 
 These methods are part of the core API. Every application paid for the old signatures in each build, so this is the one exception to its promise.
 
-ant now requires pgx v5.14.1, which [fixes security holes](https://github.com/jackc/pgx/blob/v5.14.1/CHANGELOG.md). Most are in the simple protocol, which isn't the default. One change can stop a connection: with `sslmode=verify-ca` and no root certificate, the server's host name must match its certificate now. Set `sslrootcert` to keep the old check. pgx itself is tested on PostgreSQL 15 and later from this version on.
+ant now requires pgx v5.14.1, which [fixes security holes](https://github.com/jackc/pgx/blob/v5.14.1/CHANGELOG.md). Most are in the simple protocol, which isn't the default. One change can stop a connection: with `sslmode=verify-ca` and no root certificate, the server's host name must match its certificate now. Set `sslrootcert` to keep the old check. pgx no longer supports PostgreSQL 14 and older either, and so ant supports 15 and later: see [databases](#databases).
 
 ### v0.18.2
 
