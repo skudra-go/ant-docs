@@ -266,7 +266,7 @@ SQL Server has no upsert. Use `ant.Merge`.
 
 ## Merge
 
-`ant.Merge` decides, row by row, what a batch of source rows does to a table. One statement can update, insert, and delete. Clauses run in the order you add them, and the first one that fits a row wins. It needs PostgreSQL 15 or SQL Server, and returns `ant.ErrUnsupported` elsewhere.
+`ant.Merge` decides, row by row, what a batch of source rows does to a table. One statement can update, insert, and delete. Clauses run in the order you add them, and the first one that fits a row wins. It needs PostgreSQL or SQL Server, and returns `ant.ErrUnsupported` elsewhere.
 
 ```go
 type Stock struct {
