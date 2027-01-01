@@ -61,7 +61,7 @@ Saves that left rows behind, and calls that did nothing, now work or return an e
 | `OnDelete` and other key options on a many-to-many, `HasManyThrough` or `HasOneThrough` did nothing | `Open` refuses them. Remove them, and the schema stays the same |
 | `ForUpdate` on a tree, a CTE or a union locked nothing, and so did one on `From(q)` on MySQL and MariaDB | `ant.ErrUnsupported`. [Put the lock on the inner query](/queries/locks-and-hints#where-a-lock-is-refused) |
 | `Upsert` and `Merge` took a field of another model | `ant.ErrWrongModel` |
-| In a transaction with `AllOrNothing`, one could drop the error of `ant.Raw(...).Exec` or `Truncate` and commit | [The transaction fails](/transactions/transactions#all-or-nothing) |
+| In a transaction with `AllOrNothing`, one could drop the error of `ant.Raw(...).Exec` or `Truncate` and commit | [The transaction fails](/transactions#all-or-nothing) |
 | `Restore` after `Recursive` restored nothing, or a part of the tree | An error, unless [`WithDeleted` comes first](/lifecycle/soft-deletes#restore-a-row) |
 | On SQLite, `Div` on a decimal such as `10.00` cut the fraction off | It keeps it, as on the other databases |
 

@@ -1,10 +1,10 @@
 {
 	"module": "github.com/skudra-go/ant",
-	"version": "v0.18.3",
+	"version": "v0.19.0",
 	"packages": {
 		"ant": {
 			"path": "github.com/skudra-go/ant",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0",
 			"symbols": {
 				"Action": {
 					"kind": "type",
@@ -616,13 +616,13 @@
 					"kind": "method",
 					"decl": "func (d DeletedAt) MarshalJSON() ([]byte, error)",
 					"doc": "MarshalJSON writes null for a live row and the time for a deleted one.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#DeletedAt.MarshalJSON"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#DeletedAt.MarshalJSON"
 				},
 				"DeletedAt.UnmarshalJSON": {
 					"kind": "method",
 					"decl": "func (d *DeletedAt) UnmarshalJSON(data []byte) error",
 					"doc": "UnmarshalJSON reads null, which makes the row live, a time, or the {\"V\":...,\"Valid\":...} object DeletedAt was written as before it had MarshalJSON.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#DeletedAt.UnmarshalJSON"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#DeletedAt.UnmarshalJSON"
 				},
 				"DenseRank": {
 					"kind": "func",
@@ -1469,12 +1469,12 @@
 				"Interceptor.After": {
 					"kind": "method",
 					"decl": "After(ctx context.Context, s *Statement, o Outcome)",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Interceptor.After"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Interceptor.After"
 				},
 				"Interceptor.Before": {
 					"kind": "method",
 					"decl": "Before(ctx context.Context, s *Statement) (context.Context, error)",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Interceptor.Before"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Interceptor.Before"
 				},
 				"Into": {
 					"kind": "func",
@@ -2481,18 +2481,18 @@
 				"Outcome.Duration": {
 					"kind": "field",
 					"decl": "Duration time.Duration",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Outcome.Duration"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Outcome.Duration"
 				},
 				"Outcome.Err": {
 					"kind": "field",
 					"decl": "Err error",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Outcome.Err"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Outcome.Err"
 				},
 				"Outcome.Rows": {
 					"kind": "method",
 					"decl": "func (o Outcome) Rows() (int64, bool)",
 					"doc": "Rows returns the rows an INSERT, UPDATE, DELETE or MERGE affected, or the rows the caller read from a query, and false for any other statement.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Outcome.Rows"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Outcome.Rows"
 				},
 				"Page": {
 					"kind": "type",
@@ -3124,7 +3124,7 @@
 				"RelationBuilder.Touch": {
 					"kind": "method",
 					"decl": "func (r *RelationBuilder) Touch() *RelationBuilder",
-					"doc": "Touch updates the parent's UpdatedAt whenever SaveChanges writes this child, as a comment makes its post look recently active."
+					"doc": "Touch makes a write of this child an edit of its parent: whenever SaveChanges, Insert or Update on a table writes the child, or it leaves its parent, the parent's UpdatedAt is set and its version moves on, as a comment makes its post look recently active and changes the post's ETag."
 				},
 				"RelationBuilder.Where": {
 					"kind": "method",
@@ -3261,7 +3261,7 @@
 					"kind": "method",
 					"decl": "func (s State) String() string",
 					"doc": "String returns the state's name.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/track#State.String"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/track#State.String"
 				},
 				"Statement": {
 					"kind": "type",
@@ -3271,24 +3271,24 @@
 				"Statement.Args": {
 					"kind": "field",
 					"decl": "Args []any",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.Args"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Statement.Args"
 				},
 				"Statement.Replica": {
 					"kind": "field",
 					"decl": "Replica bool",
 					"doc": "read from a replica",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.Replica"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Statement.Replica"
 				},
 				"Statement.SQL": {
 					"kind": "field",
 					"decl": "SQL string",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.SQL"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Statement.SQL"
 				},
 				"Statement.Table": {
 					"kind": "field",
 					"decl": "Table string",
 					"doc": "Table is the one table the statement reads or writes, from the model ant built it for.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/exec#Statement.Table"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/exec#Statement.Table"
 				},
 				"Sub": {
 					"kind": "type",
@@ -3679,19 +3679,19 @@
 					"kind": "method",
 					"decl": "func (UnixMilli) ColumnType(string) string",
 					"doc": "ColumnType implements schema.Typed.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixMilli.ColumnType"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#UnixMilli.ColumnType"
 				},
 				"UnixMilli.Scan": {
 					"kind": "method",
 					"decl": "func (t *UnixMilli) Scan(src any) error",
 					"doc": "Scan implements sql.Scanner.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixMilli.Scan"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#UnixMilli.Scan"
 				},
 				"UnixMilli.Value": {
 					"kind": "method",
 					"decl": "func (t UnixMilli) Value() (driver.Value, error)",
 					"doc": "Value implements driver.Valuer.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixMilli.Value"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#UnixMilli.Value"
 				},
 				"UnixTime": {
 					"kind": "type",
@@ -3702,19 +3702,19 @@
 					"kind": "method",
 					"decl": "func (UnixTime) ColumnType(string) string",
 					"doc": "ColumnType implements schema.Typed.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixTime.ColumnType"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#UnixTime.ColumnType"
 				},
 				"UnixTime.Scan": {
 					"kind": "method",
 					"decl": "func (t *UnixTime) Scan(src any) error",
 					"doc": "Scan implements sql.Scanner.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixTime.Scan"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#UnixTime.Scan"
 				},
 				"UnixTime.Value": {
 					"kind": "method",
 					"decl": "func (t UnixTime) Value() (driver.Value, error)",
 					"doc": "Value implements driver.Valuer.",
-					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/internal/meta#UnixTime.Value"
+					"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/internal/meta#UnixTime.Value"
 				},
 				"Unlink": {
 					"kind": "func",
@@ -3927,7 +3927,7 @@
 		},
 		"anttest": {
 			"path": "github.com/skudra-go/ant/anttest",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/anttest",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/anttest",
 			"symbols": {
 				"Diagnostics": {
 					"kind": "func",
@@ -4079,7 +4079,7 @@
 		},
 		"dialect": {
 			"path": "github.com/skudra-go/ant/dialect",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/dialect",
 			"symbols": {
 				"AppendNumbered": {
 					"kind": "func",
@@ -4488,6 +4488,11 @@
 					"decl": "FloatAvg bool",
 					"doc": "FloatAvg casts the argument of AVG to a float, for a database whose AVG of an integer column is an integer, with the fraction cut off."
 				},
+				"Syntax.FloatDiv": {
+					"kind": "field",
+					"decl": "FloatDiv bool",
+					"doc": "FloatDiv casts the left side of a division that is not of integers to a float, for a database that keeps a whole decimal as an integer and divides two integers as integers, with the fraction cut off (SQLite)."
+				},
 				"Syntax.Functions": {
 					"kind": "field",
 					"decl": "Functions map[string]string",
@@ -4537,6 +4542,11 @@
 					"kind": "field",
 					"decl": "LockInShareMode bool",
 					"doc": "LockInShareMode writes LOCK IN SHARE MODE in place of FOR SHARE."
+				},
+				"Syntax.LocksDerived": {
+					"kind": "field",
+					"decl": "LocksDerived bool",
+					"doc": "LocksDerived says that a row lock on a SELECT also locks the rows of the tables that a derived table in its FROM reads."
 				},
 				"Syntax.MaxParameters": {
 					"kind": "field",
@@ -4795,7 +4805,7 @@
 		},
 		"ids": {
 			"path": "github.com/skudra-go/ant/ids",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/ids",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/ids",
 			"symbols": {
 				"NewSnowflake": {
 					"kind": "func",
@@ -4831,7 +4841,7 @@
 		},
 		"metrics": {
 			"path": "github.com/skudra-go/ant/metrics",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/metrics",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/metrics",
 			"symbols": {
 				"ByTable": {
 					"kind": "func",
@@ -4922,7 +4932,7 @@
 		},
 		"migrate": {
 			"path": "github.com/skudra-go/ant/migrate",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/migrate",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/migrate",
 			"symbols": {
 				"Absorbed": {
 					"kind": "const",
@@ -5414,7 +5424,7 @@
 		},
 		"mysql": {
 			"path": "github.com/skudra-go/ant/dialect/mysql",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/mysql",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/dialect/mysql",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -5506,7 +5516,7 @@
 		},
 		"pgxext": {
 			"path": "github.com/skudra-go/ant/dialect/postgres/pgxext",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/postgres/pgxext",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/dialect/postgres/pgxext",
 			"symbols": {
 				"Batch": {
 					"kind": "type",
@@ -5562,7 +5572,7 @@
 		},
 		"postgres": {
 			"path": "github.com/skudra-go/ant/dialect/postgres",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/postgres",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/dialect/postgres",
 			"symbols": {
 				"Array": {
 					"kind": "type",
@@ -5745,7 +5755,7 @@
 		},
 		"qb": {
 			"path": "github.com/skudra-go/ant/qb",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/qb",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/qb",
 			"symbols": {
 				"Aliased": {
 					"kind": "func",
@@ -6465,6 +6475,11 @@
 					"kind": "field",
 					"decl": "Values []Expr"
 				},
+				"Moved": {
+					"kind": "func",
+					"decl": "func Moved(\n\tc Cond,\n\ttable, to *TableRef,\n\tcolumn func(Column) Column,\n\tvalue func(beside Expr, value Param) Param,\n) Cond",
+					"doc": "Moved returns c with its references to table, including correlations inside its subqueries, as references to the table to, whose column for each one column returns."
+				},
 				"Not": {
 					"kind": "type",
 					"decl": "type Not struct{ … }",
@@ -6885,7 +6900,7 @@
 		},
 		"schema": {
 			"path": "github.com/skudra-go/ant/schema",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/schema",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/schema",
 			"symbols": {
 				"AddCheck": {
 					"kind": "type",
@@ -7038,6 +7053,11 @@
 				"AddUnique.Key": {
 					"kind": "field",
 					"decl": "Key *Key"
+				},
+				"AddUnique.Nullable": {
+					"kind": "field",
+					"decl": "Nullable []string",
+					"doc": "Nullable are the key's columns that can hold NULL, for a database that takes NULL as a value like any other in a unique key (NullWarner)."
 				},
 				"AddUnique.String": {
 					"kind": "method",
@@ -7245,6 +7265,11 @@
 					"kind": "field",
 					"decl": "New bool"
 				},
+				"CreateIndex.Nullable": {
+					"kind": "field",
+					"decl": "Nullable []string",
+					"doc": "Nullable are the columns of a unique index that can hold NULL, as in AddUnique."
+				},
 				"CreateIndex.RunsOnline": {
 					"kind": "method",
 					"decl": "func (c CreateIndex) RunsOnline() bool",
@@ -7436,7 +7461,7 @@
 				"Dialect.Warning": {
 					"kind": "method",
 					"decl": "func (d *Dialect) Warning(c Change) string",
-					"doc": "Warning returns what could go wrong with a change: its own warning, and what the DDL knows of the locks it takes."
+					"doc": "Warning returns what could go wrong with a change: its own warning, and what the DDL knows of the locks it takes and of NULL in a unique key."
 				},
 				"Diff": {
 					"kind": "func",
@@ -8058,6 +8083,17 @@
 					"kind": "const",
 					"decl": "const NoTransaction = \"-- ant:no-transaction\"",
 					"doc": "NoTransaction is the directive that makes a migration run outside a transaction."
+				},
+				"NullWarner": {
+					"kind": "type",
+					"decl": "type NullWarner interface{ … }",
+					"doc": "NullWarner is implemented by a DDL whose database takes NULL as a value like any other in a unique key, so that only one row can leave it out, as SQL Server does.",
+					"interface": true
+				},
+				"NullWarner.NullWarning": {
+					"kind": "method",
+					"decl": "NullWarning(d *Dialect, c Change) string",
+					"doc": "NullWarning says which columns only one row can leave out once the change has run, and how to allow more, or is \"\"."
 				},
 				"NullsOrder": {
 					"kind": "func",
@@ -8769,6 +8805,11 @@
 					"kind": "field",
 					"decl": "Name string"
 				},
+				"Table.Nullable": {
+					"kind": "method",
+					"decl": "func (t *Table) Nullable(columns []string) []string",
+					"doc": "Nullable returns those of the given columns that can hold NULL."
+				},
 				"Table.Partition": {
 					"kind": "field",
 					"decl": "Partition *Partition"
@@ -8884,7 +8925,7 @@
 		},
 		"schematest": {
 			"path": "github.com/skudra-go/ant/schema/schematest",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/schema/schematest",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/schema/schematest",
 			"symbols": {
 				"Apply": {
 					"kind": "func",
@@ -8960,7 +9001,7 @@
 		},
 		"secure": {
 			"path": "github.com/skudra-go/ant/secure",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/secure",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/secure",
 			"symbols": {
 				"EachKey": {
 					"kind": "func",
@@ -9104,7 +9145,7 @@
 		},
 		"sqlite": {
 			"path": "github.com/skudra-go/ant/dialect/sqlite",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/sqlite",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/dialect/sqlite",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -9115,7 +9156,7 @@
 		},
 		"sqlserver": {
 			"path": "github.com/skudra-go/ant/dialect/sqlserver",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/dialect/sqlserver",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/dialect/sqlserver",
 			"symbols": {
 				"Dialect": {
 					"kind": "var",
@@ -9126,7 +9167,7 @@
 		},
 		"validate": {
 			"path": "github.com/skudra-go/ant/validate",
-			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.18.3/validate",
+			"url": "https://pkg.go.dev/github.com/skudra-go/ant@v0.19.0/validate",
 			"symbols": {
 				"All": {
 					"kind": "func",
