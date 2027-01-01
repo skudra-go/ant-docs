@@ -183,6 +183,8 @@ func (Post) Configure(b *ant.ModelBuilder[Post]) {
 
 The actions are `ant.Cascade` (delete the children too), `ant.SetNull`, `ant.Restrict`, and `ant.NoAction`. They become part of the foreign key in [migrations](/migrations/models-to-tables), and the database enforces them.
 
+A many-to-many has two foreign keys, both in the join table, so it takes neither these nor the options below. [Give the join table a model](/relations/many-to-many#keep-data-on-the-join-table) to set them.
+
 ## Skip the constraint or the index
 
 ```go
