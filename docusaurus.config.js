@@ -125,6 +125,7 @@ const config = {
   plugins: [
     './src/plugins/small-prism',
     './src/plugins/react-chunk',
+    './src/plugins/github-stats',
     [
       './src/plugins/llms',
       {

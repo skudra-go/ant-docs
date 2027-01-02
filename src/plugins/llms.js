@@ -33,7 +33,6 @@ const widgets = new Set([
   'Playground',
   'QueryLog',
   'SaveDemo',
-  'Showcase',
   'SpeedChart',
   'StarBox',
   'TryIt',
@@ -42,7 +41,7 @@ const widgets = new Set([
 ]);
 
 // Wrappers whose content is kept and whose tags are dropped.
-const wrappers = new Set(['Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode', 'FeatureGrid', 'Quotes']);
+const wrappers = new Set(['AppGrid', 'Compare', 'Lib', 'Pain', 'Routes', 'Tabs', 'CollapsibleCode', 'FeatureGrid', 'Quotes']);
 
 // What a wrapper's opening tag says before its content, when it needs saying.
 const labels = {
@@ -171,7 +170,17 @@ function toMarkdown(source, {link, testsURL}) {
         if (source) {
           out.push('', `Source: ${source}`);
         }
-      } else if (name === 'FeatureCard' || name === 'ProjectCard') {
+      } else if (name === 'AppCard' && !closing) {
+        // The stars and the release of a live card change, so they stay on the page.
+        const facts = [attr(line, 'badge'), attr(line, 'stats')].filter(Boolean).join(' · ');
+        const source = attr(line, 'source');
+
+        out.push(`### [${attr(line, 'title')}](${attr(line, 'to')})`, '', facts);
+
+        if (source) {
+          out.push('', `Source: ${source}`);
+        }
+      } else if (name === 'FeatureCard' || name === 'ProjectCard' || name === 'AppCard') {
         // The closing tag adds nothing.
       } else if (labels[name] && !closing) {
         out.push(labels[name]);

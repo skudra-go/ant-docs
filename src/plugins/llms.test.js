@@ -166,6 +166,42 @@ test('a feature card becomes a linked heading, and a project card names its sour
   );
 });
 
+test('an app card becomes a section with its site, its facts, its source and its text', () => {
+  const out = md([
+    '<AppGrid>',
+    '<AppCard title="Rides" badge="In production" to="https://rides.example" source="https://github.com/o/rides" icon="rides.webp" tint="#79242a" tile="#fdfdfd" stats="5K+ downloads · iOS and web" screenshot="rides-app" alt="The app">',
+    '',
+    'A bus app.',
+    '',
+    '</AppCard>',
+    '<AppCard title="Server" to="https://github.com/o/server" icon="server.svg" tint="#3fc6cf" tile="#15191e" stats="Self-hosted" live>',
+    '',
+    'A media server.',
+    '',
+    '</AppCard>',
+    '</AppGrid>',
+  ]);
+
+  assert.equal(
+    out,
+    [
+      '### [Rides](https://rides.example)',
+      '',
+      'In production · 5K+ downloads · iOS and web',
+      '',
+      'Source: https://github.com/o/rides',
+      '',
+      'A bus app.',
+      '',
+      '### [Server](https://github.com/o/server)',
+      '',
+      'Self-hosted',
+      '',
+      'A media server.',
+    ].join('\n'),
+  );
+});
+
 // Applies a _headers file to a path the way Cloudflare documents it: one splat per
 // pattern, captured as :splat; rules in byte order of their pattern, not file
 // order; "! Name" drops what an earlier rule set; a name set twice joins with ", ".

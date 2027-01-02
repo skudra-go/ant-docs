@@ -39,7 +39,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The token is for src/plugins/github-stats.js, which looks up the projects of the
+      # home page. Without one, GitHub limits a runner's address, which others share.
       - run: npm run check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
         with:

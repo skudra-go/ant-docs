@@ -729,17 +729,6 @@ html[data-theme='dark'] .demo {
   }
 }
 
-/* The video, folded away under the demo */
-
-.markdown details.video {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  color: var(--ant-ink-soft);
-  margin: 0 0 1rem;
-  padding: 0;
-}
-
 /* TryIt, at the end of a section in a post */
 
 .try-it {
