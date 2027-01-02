@@ -52,6 +52,7 @@ Comparison is `reflect.DeepEqual` with adjustments, so values that are equal in 
 
 - A float `NaN` equals `NaN`.
 - Times are equal when they are the same instant, in any zone and at any depth, such as inside an `sql.Null[time.Time]` or `ant.UnixTime`.
+- In a [`date` column](/reference/databases#date-columns) the day counts, not the instant: two times are equal when each shows the same day in its own zone.
 - An edit inside a decoded JSON value is seen, including a key set in a `map[string]any` or an element changed in a `[]any`.
 - `nil` and empty stay different, as NULL and `''` are in the database.
 

@@ -118,7 +118,7 @@ The message names the field and says what to pass instead, and `errors.Is` match
 ```text
 ant: pointer is not a field of a probe from ant.Fields: ant.Gt got a *int; pass a field of a probe from ant.Fields[User](), not a field of a local variable or a copy
 ant: field belongs to a model outside this query: Where uses Post.Published in a query of User; use a field of ant.Fields[User](), or join Post (Join, JoinOn) to read its columns
-ant: field is a relation, not a column: User.Posts is a relation, and ant.IsNull needs a column; compare a column, or use ant.Has on User.Posts
+ant: field is a relation, not a column: User.Posts is a relation, and ant.IsNull needs a column; use a column of User, or filter with ant.Has on User.Posts
 ant: field is not a relation: User.Bio is a column, and Table.IncludeOne needs a relation; pass a relation: a field that holds related rows
 ant: key type does not match the primary key: Table.Find got a key of type string, and Plan.ID is int64; pass a key of type int64
 ```
