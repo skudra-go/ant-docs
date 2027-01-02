@@ -18,7 +18,8 @@ GORM builds queries from strings and creates tables with `AutoMigrate`; ant take
 | `db.AutoMigrate(&User{})` | `migrate diff`, then `migrate up` | A SQL file you review, on all five databases. `migrate drift` lists what differs from a live database. See [Migrations](#schema). |
 | `Where("age > ?", 18)` | `Where(ant.Gt(&Users.Age, 18))` | Checked by the compiler |
 | `Where("name = ? AND age > ?", n, 18)` | `Where(ant.Eq(&Users.Name, n), ant.Gt(&Users.Age, 18))` | Conditions in one `Where` are joined with `AND` |
-| `Preload("Posts")` | `Include(&Users.Posts)` | One query for all the parents |
+| `Preload("Posts")`, a slice | `Include(&Users.Posts)` | One query for all the parents |
+| `Preload("User")`, a pointer | `IncludeOne(&Posts.User)` | `Include` takes the relations that are slices, and doesn't compile with this one |
 | `First(&user)` | `OrderBy(&Users.ID).First(ctx)` | [GORM orders by the key; ant doesn't](#first-has-no-order) |
 | `First(&user, id)` | `Find(ctx, id)` | |
 | `Find(&users)` | `All(ctx)` | No rows is an empty slice in both |
@@ -32,7 +33,7 @@ GORM builds queries from strings and creates tables with `AutoMigrate`; ant take
 | `Model(&user).Association("Tags").Replace(tags)` | `ant.SyncLinks(ctx, session, user, &Users.Tags, tags...)` | Makes the links match the supplied tags |
 | `Delete(&User{}, id)` | `DeleteByID(ctx, id)` | No hooks. A missing row is `ant.ErrNotFound` |
 | `Transaction(func(tx *gorm.DB) error {...})` | `Tx(ctx, func(tx *AppDB) error {...})` | |
-| `BeforeCreate(tx *gorm.DB) error` | `BeforeInsert(ctx context.Context) error` | [Hooks get a context, not a transaction](#hooks) |
+| `BeforeCreate(tx *gorm.DB) error` | `BeforeInsert(ctx context.Context) error` | [Hooks get a context, not a transaction](#hooks), and other names |
 | `errors.Is(err, gorm.ErrRecordNotFound)` | `errors.Is(err, ant.ErrNotFound)` | `err == ant.ErrNotFound` no longer matches: the error is an `*ant.NotFoundError` that names what was missing, such as `ant: not found: User 42` |
 | `gorm.Model` | `ant.Base`, and `ant.DeletedAt` for soft deletes | [Models](#models). [`gorm.DeletedAt` is not a soft delete in ant](#soft-deletes) |
 
@@ -89,15 +90,49 @@ var Posts = ant.Fields[Post]()
 </TabItem>
 </Tabs>
 
-`ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`; it has no soft-delete field, see [soft deletes](#soft-deletes). ant ignores `gorm` tags and GORM ignores `ant` tags, so a struct can carry both while it is a model in both. Both name tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), and both find a `[]Post` field with `Post.UserID` as a one-to-many relation. A struct that embeds `gorm.Model` works in ant, apart from soft deletes. GORM makes `created_at` and `updated_at` columns that can be `NULL`, so [fill the old rows](/lifecycle/timestamps#a-table-that-already-has-nulls) first if yours has any. Add the ant context and a probe for each model you move.
+`ant.Base` adds `ID`, `CreatedAt` and `UpdatedAt`; it has no soft-delete field, see [soft deletes](#soft-deletes). ant ignores `gorm` tags and GORM ignores `ant` tags, so a struct can carry both while it is a model in both. Both name most tables and columns the same way by default (`OrderItem` is `order_items`, `UserID` is `user_id`), and both find a `[]Post` field with `Post.UserID` as a one-to-many relation. They [differ on initials](#names). Add the ant context and a probe for each model you move.
 
-What a model says to GORM in a method or a tag has to be said again to ant. `ant.Open` refuses a `TableName` that names another table and a field `Id` with no key, but it can't see a `gorm` tag you forgot:
+GORM makes `created_at` and `updated_at` columns that can be `NULL`, which `ant.Base` can't read. Fill them before the first query, as [Timestamps](/lifecycle/timestamps#a-table-that-already-has-nulls) shows:
+
+```sql
+UPDATE "users" SET "created_at" = now() WHERE "created_at" IS NULL;
+UPDATE "users" SET "updated_at" = "created_at" WHERE "updated_at" IS NULL;
+ALTER TABLE "users" ALTER COLUMN "created_at" SET NOT NULL;
+ALTER TABLE "users" ALTER COLUMN "updated_at" SET NOT NULL;
+```
+
+A struct that embeds `gorm.Model` works in ant's queries, apart from [soft deletes](#soft-deletes). The migration commands don't know the type of its `DeletedAt`, so name it in [`Configure`](/models/configure):
+
+```go no-check
+b.Column(&Users.DeletedAt).Type("timestamptz").Nullable()
+```
+
+### Names with initials {#names}
+
+GORM knows a list of common initialisms, such as `ID` and `URL`, and splits other runs of capitals its own way. ant keeps any run of capitals together:
+
+| Field | GORM's column | ant's column |
+| --- | --- | --- |
+| `VIP` | `v_ip` | `vip` |
+| `IsVIP` | `is_v_ip` | `is_vip` |
+| `OAuthToken` | `o_auth_token` | `oauth_token` |
+| `IPhone` | `iphone` | `i_phone` |
+
+A query on such a field fails, and `migrate drift` lists GORM's column as one the models don't have. Run `drift` after you add a model, and give ant the name the table has, with `ant:"column=v_ip"`, before you generate a migration.
+
+### Tags and methods {#tags}
+
+What a model says to GORM in a method or a tag has to be said again to ant. `ant.Open` refuses a `TableName` that names another table and a field `Id` with no key, but it can't see a `gorm` tag you forgot. A forgotten `default` is the quiet one: ant stores the `""` or `0` that GORM left to the database.
 
 | GORM | ant |
 | --- | --- |
 | `func (User) TableName() string { return "members" }` | `b.Table("members")` in [`Configure`](/models/configure). ant doesn't call `TableName`, and `ant.Open` asks for this |
 | `gorm:"column:mail"` | `ant:"column=mail"` |
 | `gorm:"primaryKey"` on a field not called `ID` | `b.Key(&Users.Code)`. Without it the model [has no key](/models/keys). A field [spelled `Id`](/models/keys#id-spelling) needs it too |
+| `gorm:"default:free"` | `ant:"default='free'"`. It is [an SQL expression](/models/nullable-and-defaults#database-defaults), so text has quotes |
+| `gorm:"size:50"` | `b.Column(&Users.Name).Type("varchar(50)")` |
+| `gorm:"serializer:json"` | A field of type [`ant.JSON[T]`](/models/custom-types#json) |
+| `gorm:"-"` | `ant:"-"` |
 
 ## Queries
 
@@ -236,6 +271,14 @@ var in struct {
 ### Hooks
 
 ant's hooks take a `context.Context`, not a transaction. That context is bound to the write's transaction, so [a row a hook writes](/lifecycle/hooks-and-observers#write-from-a-hook) through your `db` commits or rolls back with it. For work that must wait for the commit, use an [observer](/lifecycle/hooks-and-observers#observers). GORM's `BeforeSave` has no single counterpart: `Validate` runs before every insert and update, or use `BeforeInsert` and `BeforeUpdate`.
+
+| GORM | ant |
+| --- | --- |
+| `BeforeCreate`, `AfterCreate` | `BeforeInsert`, `AfterInsert` |
+| `BeforeUpdate`, `AfterUpdate`, `BeforeDelete`, `AfterDelete` | The same |
+| `AfterFind` | `AfterLoad` |
+
+Change the name along with the signature: `BeforeCreate(ctx context.Context) error` compiles, and nothing calls it.
 
 `BeforeUpdate`, `AfterUpdate`, `BeforeDelete` and `AfterDelete` have the same names in both libraries and different signatures. A struct can only have one method of each name, and ant ignores one with GORM's signature without a warning. While a struct is a model in both, keep those hooks in one library.
 
