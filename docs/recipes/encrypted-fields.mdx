@@ -163,6 +163,76 @@ left, err := db.Patients.IgnoreFilters().Where(ant.SQLCond("ssn NOT LIKE ?", "20
 
 `secure.NeedsRotation(stored)` does the same check on one stored string.
 
+## Encrypt a column that has values
+
+Changing `SSN string` to `secure.Value[string]` on a table that has rows doesn't encrypt them. Reading an old row then fails, usually with "value is not in secure form". Add a second column, fill it from the first, and drop the first at the end.
+
+Start with a nullable field for the encrypted value, since the rows that exist have none yet:
+
+```go
+type Patient struct {
+	ID        int64
+	SSN       string
+	// spot-next-line
+	SealedSSN *secure.Value[string]
+}
+```
+
+```sql title="migrations/versions/0002_add_sealed_ssn.up.sql"
+ALTER TABLE "patients" ADD COLUMN "sealed_ssn" text;
+```
+
+Deploy code that writes both fields wherever it writes one, and wait until no older version runs. A row that an older version changes later would keep the old value in its encrypted column.
+
+Then fill the rows that are left, in a small program that runs once:
+
+```go
+all := db.Patients.IgnoreFilters()
+empty := ant.IsNull(&Patients.SealedSSN)
+
+// spot-next-line
+err := all.Where(empty).ChunkByKey(ctx, 500, func(batch []*Patient) error {
+	for _, p := range batch {
+		sealed := secure.New(p.SSN)
+
+		_, err := all.Where(ant.Eq(&Patients.ID, p.ID), empty).
+			Update(ctx, ant.Set(&Patients.SealedSSN, &sealed))
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+})
+// SELECT ... FROM "patients" WHERE "patients"."sealed_ssn" IS NULL ORDER BY "patients"."id" LIMIT $1
+// UPDATE "patients" SET "sealed_ssn" = $1 WHERE "patients"."id" = $2 AND "patients"."sealed_ssn" IS NULL
+```
+
+`IgnoreFilters` reaches soft-deleted rows and those of every tenant. The `IS NULL` in the `UPDATE` leaves a row alone if a request wrote it after the batch was read. If the loop stops halfway, run it again and it goes on with what is left.
+
+Check that no row is left before you read from the new column:
+
+```go
+// spot-next-line
+left, err := db.Patients.IgnoreFilters().Where(ant.IsNull(&Patients.SealedSSN)).Count(ctx)
+```
+
+To remove the plain values:
+
+1. Deploy code that reads `SealedSSN` and still writes both. Change `SSN` to `*string` in the same release, so its column allows NULL.
+2. Deploy code without the plain field, as below. The tag lets the encrypted field take over its name in Go.
+3. Once no older version runs, apply the migration that `diff` writes for that change. It drops `ssn` and makes `sealed_ssn` `NOT NULL`.
+
+```go
+type Patient struct {
+	ID  int64
+	// spot-next-line
+	SSN secure.Value[string] `ant:"column=sealed_ssn"`
+}
+```
+
+The plain values are still in backups made before the drop, and can stay in the database's own files and logs until it reuses or cleans up that space.
+
 ## Limits
 
 - A value isn't tied to its row, so someone who can write to the table can copy a ciphertext from one row to another.
