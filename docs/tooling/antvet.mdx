@@ -203,10 +203,13 @@ The first line follows the renames Go's own tool can handle. The second covers t
 | A field pointer from another model's probe | `db.Posts.Where(ant.Gt(&Users.Age, 18))` |
 | A `Find` key of the wrong type | `db.Users.Find(ctx, "1")` |
 | A change saved through a context that did not load it | `user` from `db.Users.Find`, changed, then `session.SaveChanges(ctx)` |
+| A `DeletedAt` field that doesn't soft-delete | `DeletedAt *time.Time` in a model |
 
 The second check covers a query's conditions, ordering, grouping, columns, includes and updates, `Latest` and `Oldest`, `Load`, `LoadOne`, `LoadMissing`, `Recursive` and `RecursiveOne`, and aggregates such as `ant.SumOf`. It also covers what is written: the fields of `UpdateMany`, of a conflict in `Upsert` or `ant.WithConflict`, of the `When` calls of a merge, and of `ant.InTuples`. A conflict or a list that a variable holds or a function returns is not followed. The key in the third check comes from the model's `Configure` when it sets one with `Key` or `GenerateKey`, so a model with a `Code string` key is judged against `string`, not against the field named `ID`.
 
 The fourth check follows an entity within one function, from a `Find` or `First` on one context to a `SaveChanges` on another, and names it: `user was loaded through db and changed, but session.SaveChanges saves only what session tracks`. It stays quiet when the entity is attached, passed to another function, or also saved through the context that loaded it. See [load and save through one session](/tracking/sessions#one-session).
+
+The fifth check is about a `DeletedAt` that is a plain column, where `Delete` removes the row for good. Only [`ant.DeletedAt`](/lifecycle/soft-deletes) turns soft deletes on, so a `*time.Time`, an `sql.NullTime` or a `gorm.DeletedAt` is reported, and so is the one inside an embedded `gorm.Model`. A model declared in another package is reported at the `ant.Table` that names it. If the plain column is what you want, [silence the report](#silence-a-report). This check is new in v0.19.1.
 
 Every field pointer passed to an ant function or builder method must come from a probe, including `ant.Into`, `ant.EqCol`, the relation functions and `ant.Original`. Functions that take an entity, such as `ant.Add`, accept any pointer.
 

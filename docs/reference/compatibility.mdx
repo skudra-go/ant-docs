@@ -38,13 +38,37 @@ CI measures coverage on the PostgreSQL and SQLite runs, with `-coverpkg` over th
 
 ## Breaking changes so far
 
-The latest release is v0.19.0. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1, v0.18.0, v0.18.1, v0.18.2 and v0.18.3.
+The latest release is v0.19.1. Before it came v0.1.0, v0.2.0, v0.3.0, v0.3.1, v0.3.2, v0.4.0, v0.5.0, v0.5.1, v0.6.0, v0.7.0, v0.8.0, v0.9.0, v0.10.0, v0.11.0, v0.11.1, v0.12.0, v0.13.0, v0.14.0, v0.14.1, v0.15.0, v0.16.0, v0.17.0, v0.17.1, v0.18.0, v0.18.1, v0.18.2, v0.18.3 and v0.19.0.
 
 :::warning[Coming from v0.17.0 or older]
 
 Update if a model of yours has a [key that is also its foreign key](/relations/declaring#shared-key), or if you take rows out of the slices of a nested `Include`. [v0.17.1](#v0171) fixes saves that lost data there without an error.
 
 :::
+
+### v0.19.1
+
+Faster builds, and fixes. Everything that compiled still does, and nothing needs a migration. An application with 16 tables builds again after a change to a model in 3.9 s, where v0.19.0 took 5.3 s: see [keep builds fast](/app/project-structure#build-time). These can change what your code does:
+
+| Before | Now |
+| --- | --- |
+| `SaveChanges` skipped a [`date`](/reference/databases#date-columns) that showed another day at the same instant, such as `trip.Day = trip.Day.Local()` | The new day is saved, as `Update` did. To show a date in another zone, convert a copy |
+| `Restore` over `From`, `FromCTE` or a union whose inner query left the deleted rows out restored nothing | An error that says [where to call `WithDeleted`](/lifecycle/soft-deletes#restore-a-row) |
+| On PostgreSQL and SQL Server, raw SQL with more or fewer `?` than arguments failed as a syntax error | An error that gives [both numbers](/queries/raw-sql#pass-arguments) |
+| On SQLite, an integer column set from a calculation with a decimal kept 2.5, and no later read could scan it | [It is rounded](/reference/databases), as on PostgreSQL |
+| On SQLite, `Inc` and `Dec` on an integer column wrote `"views" + ?` | A longer expression with the same result, which adds about 10 µs to each statement. The next release writes the short one again |
+| On SQLite, `ant.IsForeignKeyViolation` was false for a delete that a `RESTRICT` key refuses | It is true, as on the other databases |
+
+These work now and didn't before:
+
+- Two aggregates made from one filtered base, as `paid.Filter(a)` and `paid.Filter(b)`, each keep their own condition. With three or more conditions in the base, the second could overwrite the first's, and both gave the same number.
+- A key whose `Value` method has a pointer receiver matches its rows: `Include` found none, and a session held such a row twice. A named slice with such a method is stored as what the method returns.
+- A `decimal.Decimal` in [`ant.Values`](/queries/subqueries-and-sets#rows-held-in-memory), in `ant.Coalesce` and in a result of `ant.Case` orders and compares as a number on every database. Some of them took it for text, so 10.5 came before 9.
+- On MariaDB, `Inc`, `Plus`, `Minus` and `Times` with a decimal are exact. They went through a float, so 0.01 added to 12345678901234567.89 stored 12345678901234568.
+- On MySQL, `Update`, `Delete` and `InSub` over `Except` find the row of a first side that is one row, as in `db.Users.Where(ant.Eq(&Users.ID, 1)).Except(other).Delete(ctx)`. A bug of MySQL lost it, and nothing was deleted.
+- A file in `code/` runs again after a migration that `migrate script` applied, also when the server's clock is behind.
+- [antvet](/tooling/antvet#what-it-reports) reports a `DeletedAt` that doesn't soft-delete.
+- The errors of common mistakes name the next step, as `ant.Remove` on the shared context now names `DeleteByID`.
 
 ### v0.19.0
 

@@ -234,7 +234,7 @@ rows, err := ant.JoinSub(db.Users.Query(), wanted, ant.EqCol(&Users.ID, &Wanteds
 //   ON "users"."id" = "wanteds"."user_id"
 ```
 
-`Values` works on every database. PostgreSQL casts the values to the column types. SQLite and MySQL write the rows as `SELECT ... UNION ALL SELECT ...`, and SQL Server as `VALUES` without casts. Results aren't tracked.
+`Values` works on every database. PostgreSQL casts the values to the column types. SQLite and MySQL write the rows as `SELECT ... UNION ALL SELECT ...`, and SQL Server as `VALUES`. Those cast only a decimal and a field with a declared type, so that a `decimal.Decimal` orders and compares as a number there too. Results aren't tracked.
 
 ## Table functions
 

@@ -87,6 +87,16 @@ The file runs in ant's transaction and holds its own `BEGIN`, `COMMIT` or `ROLLB
 
 The versions folder isn't where the program looks, as when it runs from another directory or from an image built without its migrations. `up`, `status` and `baseline` refuse rather than apply nothing. Run it from the project's root, or set `Config.Dir`. `diff`, `adopt`, `check` and `drift` work without the folder.
 
+With migrations embedded in the binary, the cause is usually the layout. ant looks for `versions/` inside `Config.Dir` of `Config.FS`, and what has to change depends on the `go:embed` line:
+
+| Embedded with | Set in `migrate.Config` |
+| --- | --- |
+| `//go:embed all:versions` | `FS` only |
+| `//go:embed migrations`, with the files in `migrations/versions/` | `FS` and `Dir: "migrations"` |
+| `//go:embed *.sql`, with no `versions` folder | `FS` and `VersionsDir: "."` |
+
+The first is what [Migrations on deploy](/app/migrations-on-deploy) uses.
+
 ## `no migration has version ...`
 
 `up --to` and `baseline` name a version that no file has, as a typo would. Check `status` for the versions there are.

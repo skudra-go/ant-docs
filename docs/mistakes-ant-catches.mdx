@@ -36,8 +36,9 @@ Some mistakes have the right Go type. [antvet](/tooling/antvet) finds them in `g
 | A pointer that isn't a probe's | `ant.Gt(&user.Age, 18)` |
 | A `Find` key of the wrong type | `db.Users.Find(ctx, "1")` |
 | A change saved through a session that didn't load it | `user` from `db.Users.Find`, then `session.SaveChanges(ctx)` |
+| A `DeletedAt` that doesn't soft-delete | `DeletedAt *time.Time` in a model, in place of `ant.DeletedAt` |
 
-antvet is optional. Without it, ant refuses the first three when the query runs, before anything is sent: `ErrWrongModel`, `ErrNotProbe` and `ErrKeyType`. The fourth saves nothing and returns no error, which is the best reason to run antvet.
+antvet is optional. Without it, ant refuses the first three when the query runs, before anything is sent: `ErrWrongModel`, `ErrNotProbe` and `ErrKeyType`. The last two return no error: the fourth saves nothing, and with the fifth `Delete` removes the row for good. They are the best reason to run antvet.
 
 ## When the program starts
 
@@ -45,7 +46,7 @@ antvet is optional. Without it, ant refuses the first three when the query runs,
 
 | Mistake | What Open says |
 | --- | --- |
-| A misspelled tag, such as `ant:"uniqe"`, or a GORM tag | `ErrBadSchema`, with ant's spelling |
+| A misspelled option, such as `ant:"uniqe"`, or GORM's word for one, such as `ant:"primaryKey"` | `ErrBadSchema`, with ant's spelling |
 | A relation with no foreign key | `ErrNoForeignKey`, with the fields it looked for |
 | Two fields on one column | `ErrBadSchema`, naming both |
 | A field type the database can't store | `ErrNoColumnType`, naming the field |

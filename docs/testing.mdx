@@ -53,6 +53,17 @@ func run(m *testing.M) int {
 
 `os.Exit` skips deferred calls, so `run` holds the `defer` and `TestMain` only exits with its result.
 
+`migrations.Files` is a variable of the package next to your migrations. It embeds the `versions` folder that `diff` writes to:
+
+```go title="migrations/migrations.go"
+package migrations
+
+import "embed"
+
+//go:embed all:versions
+var Files embed.FS
+```
+
 For quick experiments, `db.EnsureCreated(ctx)` builds tables straight from the structs.
 
 ```yaml

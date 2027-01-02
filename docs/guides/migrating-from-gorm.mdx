@@ -284,7 +284,7 @@ Change the name along with the signature: `BeforeCreate(ctx context.Context) err
 
 ### Soft deletes
 
-ant reads a `gorm.DeletedAt` field as a plain column, so rows GORM soft-deleted come back in ant's queries. An [`ant.DeletedAt`](/lifecycle/soft-deletes) field uses the same `deleted_at` column and hides those rows. GORM, in turn, doesn't treat `ant.DeletedAt` as a soft delete, so switch the field when the model's last GORM query goes, or give ant its own struct for the table until then. If the table has a unique column, check its index first: [a deleted user's email may still be taken](/guides/gorm-soft-delete-unique), in GORM and in ant.
+ant reads a `gorm.DeletedAt` field as a plain column, so rows GORM soft-deleted come back in ant's queries. An [`ant.DeletedAt`](/lifecycle/soft-deletes) field uses the same `deleted_at` column and hides those rows. [antvet](/tooling/antvet) lists the models that still have a `gorm.DeletedAt`, an embedded `gorm.Model` included. GORM, in turn, doesn't treat `ant.DeletedAt` as a soft delete, so switch the field when the model's last GORM query goes, or give ant its own struct for the table until then. If the table has a unique column, check its index first: [a deleted user's email may still be taken](/guides/gorm-soft-delete-unique), in GORM and in ant.
 
 ### Smaller differences
 

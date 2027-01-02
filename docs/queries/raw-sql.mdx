@@ -49,6 +49,8 @@ a, err := ant.Raw[User](db, `SELECT * FROM users WHERE age > ? AND name <> ?`, 1
 // SELECT * FROM users WHERE age > $1 AND name <> $2
 ```
 
+On PostgreSQL and SQL Server, a query with more or fewer `?` than arguments is an error that gives both numbers. If a `?` in it is the `jsonb` operator, write the placeholders as `$1`. MySQL, MariaDB and SQLite use `?` themselves, so there the driver counts.
+
 A slice fills `IN (?)`, one placeholder per element. Named arguments work too:
 
 ```go

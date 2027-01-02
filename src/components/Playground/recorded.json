@@ -420,7 +420,7 @@
 				"database": "SQLite",
 				"statements": [
 					{
-						"sql": "UPDATE \"posts\" SET \"published\" = ?, \"views\" = (\"posts\".\"views\" + ?), \"updated_at\" = ? WHERE \"posts\".\"views\" < ?",
+						"sql": "UPDATE \"posts\" SET \"published\" = ?, \"views\" = (SELECT CASE typeof(\"ant_n\") WHEN 'real' THEN CAST(ROUND(\"ant_n\") AS INTEGER) ELSE \"ant_n\" END FROM (SELECT (\"posts\".\"views\" + ?) AS \"ant_n\")), \"updated_at\" = ? WHERE \"posts\".\"views\" < ?",
 						"args": [
 							false,
 							1,
