@@ -964,7 +964,7 @@ button[class*='announcementBarClose_']:hover {
    little more than its real height, so the scrollbar stays put. The footer is on
    every page. */
 .hero-ant
-  ~ :is(.demo, .playground, .quotes, .routes, .theme-tabs-container, .verdict, .speed, .feature-grid, .star-box),
+  ~ :is(.demo, .playground, .quotes, .routes, .theme-tabs-container, .verdict, .speed, .feature-grid, .app-grid, .star-box),
 .theme-layout-footer {
   contain-intrinsic-block-size: auto var(--block-size, 19rem);
   content-visibility: auto;
@@ -972,7 +972,7 @@ button[class*='announcementBarClose_']:hover {
 
 /* That clips what sticks out of a block, such as an API card, the demo's list and a
    focus outline, so it is off while a block is in use. */
-.hero-ant ~ :is(.demo, .playground, .routes, .theme-tabs-container, .feature-grid):is(:hover, :focus-within),
+.hero-ant ~ :is(.demo, .playground, .routes, .theme-tabs-container, .feature-grid, .app-grid):is(:hover, :focus-within),
 .theme-layout-footer:focus-within {
   content-visibility: visible;
 }
@@ -993,6 +993,10 @@ button[class*='announcementBarClose_']:hover {
 
 .hero-ant ~ .feature-grid ~ .feature-grid {
   --block-size: 22rem;
+}
+
+.hero-ant ~ .app-grid {
+  --block-size: 27rem;
 }
 
 .theme-layout-footer {
@@ -1018,6 +1022,10 @@ button[class*='announcementBarClose_']:hover {
 
   .hero-ant ~ .feature-grid ~ .feature-grid {
     --block-size: 48rem;
+  }
+
+  .hero-ant ~ .app-grid {
+    --block-size: 58rem;
   }
 
   .theme-layout-footer {
@@ -1563,6 +1571,273 @@ button[class*='announcementBarClose_']:hover {
 
 .feature-grid + p {
   color: var(--ant-ink-soft);
+}
+
+/* Projects that run on ant. Each card takes its colours from the project's own icon:
+   --app-tile goes behind the icon, and --app-tint, darkened, behind the text. The
+   text is white in both modes and has a contrast of at least 5:1 on any tint. The
+   facts are dimmer, so check them on a card with a light tint: Magpie's have 5.6:1,
+   the lowest here, and 4.5:1 is the least that reads well. */
+
+.app-grid {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 1.2rem 0 1rem;
+}
+
+.app-card {
+  --app-icon: 8.5rem;
+  --app-from: color-mix(in srgb, var(--app-tint) 42%, #06080c);
+  --app-back: color-mix(in srgb, var(--app-tint) 36%, #06080c);
+  /* The tile is part of the background too, or the tint shows around its corners. */
+  background: linear-gradient(90deg, var(--app-tile) var(--app-icon), var(--app-from) var(--app-icon), var(--app-back));
+  border-radius: 16px;
+  /* The edge of a white tile on a white page. */
+  box-shadow: 0 0 0 1px rgb(128 128 140 / 28%);
+  color: #fff;
+  display: grid;
+  grid-template-columns: var(--app-icon) minmax(0, 1fr);
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.app-card--banner {
+  --app-icon: 13.5rem;
+  grid-column: 1 / -1;
+  grid-template-columns: var(--app-icon) minmax(0, 1fr) 12.5rem;
+}
+
+.app-card:has(.app-card__link:focus-visible) {
+  outline: 2px solid var(--ant-accent);
+  outline-offset: 2px;
+}
+
+.app-card__icon {
+  align-items: center;
+  background: var(--app-tile);
+  display: flex;
+}
+
+.markdown .app-card__icon img {
+  display: block;
+  height: auto;
+  width: 100%;
+}
+
+.app-card:not(.app-card--banner) .app-card__icon {
+  padding: 1.1rem;
+}
+
+.app-card__text {
+  align-content: center;
+  align-self: center;
+  min-width: 0;
+  padding: 1rem 1.2rem;
+}
+
+.app-card--banner .app-card__text {
+  padding: 1.5rem 1.4rem;
+}
+
+.markdown .app-card__title {
+  align-items: center;
+  color: inherit;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 1.2rem;
+  gap: 0.3rem 0.7rem;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.markdown .app-card--banner .app-card__title {
+  font-size: 1.75rem;
+}
+
+.markdown a.app-card__link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.markdown a.app-card__link:focus-visible {
+  outline: none;
+}
+
+.app-card__link::after {
+  content: '';
+  inset: 0;
+  position: absolute;
+}
+
+.app-card:hover .app-card__link {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.16em;
+}
+
+.app-card__badge {
+  background: rgb(255 255 255 / 16%);
+  border-radius: 99px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.28rem 0.65rem;
+}
+
+/* The dot before each fact hangs to the left of the list, which cuts it off, so no
+   line starts or ends with one. */
+.markdown .app-card__stats {
+  clip-path: inset(0 0 0 1.1em);
+  color: rgb(255 255 255 / 78%);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  list-style: none;
+  margin: 0.35rem 0 0.6rem -1.1em;
+  padding: 0;
+}
+
+.markdown .app-card__stats li {
+  margin: 0;
+}
+
+.app-card__stats li::before {
+  content: '·';
+  display: inline-block;
+  text-align: center;
+  width: 1.1em;
+}
+
+.app-card__body {
+  font-size: 0.93rem;
+  line-height: 1.45;
+}
+
+.app-card--banner .app-card__body {
+  font-size: 1.05rem;
+}
+
+.app-card__body > p {
+  margin: 0;
+}
+
+.markdown a.app-card__source {
+  color: inherit;
+  display: inline-block;
+  font-size: 0.86rem;
+  font-weight: 600;
+  margin-top: 0.6rem;
+  position: relative;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  z-index: 1;
+}
+
+.markdown a.app-card__source:focus-visible {
+  border-radius: 3px;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* The phone stands on the card's lower edge, which cuts it off. */
+.app-card__screen {
+  align-self: end;
+  height: calc(100% - 1.5rem);
+  padding-right: 1.4rem;
+}
+
+.markdown .app-card__screen img {
+  border: 5px solid #0b0b0d;
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+  width: 100%;
+}
+
+@media (max-width: 996px) {
+  .app-card {
+    --app-icon: 6.5rem;
+  }
+
+  .app-card--banner {
+    --app-icon: 11rem;
+    grid-template-columns: var(--app-icon) minmax(0, 1fr) 11.5rem;
+  }
+
+  .app-card:not(.app-card--banner) .app-card__icon {
+    padding: 0.8rem;
+  }
+}
+
+/* On a phone, the icon is a square beside the name and the facts, and the rest goes
+   below them. */
+@media (max-width: 720px) {
+  .app-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-card,
+  .app-card--banner {
+    --app-icon: 4.5rem;
+    background: linear-gradient(105deg, var(--app-from), var(--app-back));
+    column-gap: 0.9rem;
+    grid-template-columns: var(--app-icon) minmax(0, 1fr);
+    padding: 1.1rem 1.1rem 1.2rem;
+  }
+
+  .app-card .app-card__icon {
+    align-self: start;
+    aspect-ratio: 1;
+    border-radius: 14px;
+    grid-row: span 2;
+    overflow: hidden;
+  }
+
+  .app-card:not(.app-card--banner) .app-card__icon {
+    padding: 0.55rem;
+  }
+
+  .app-card__text {
+    display: contents;
+  }
+
+  .markdown .app-card--banner .app-card__title {
+    font-size: 1.45rem;
+  }
+
+  .markdown .app-card__stats {
+    margin: 0.3rem 0 0 -1.1em;
+  }
+
+  .app-card__body,
+  .app-card__source,
+  .app-card__screen {
+    grid-column: 1 / -1;
+  }
+
+  .app-card__body {
+    margin-top: 0.8rem;
+  }
+
+  .app-card--banner .app-card__body {
+    font-size: 1rem;
+  }
+
+  .app-card__source {
+    justify-self: start;
+  }
+
+  .app-card__screen {
+    height: 13rem;
+    justify-self: center;
+    margin: 1.2rem 0 -1.2rem;
+    padding: 0;
+    width: min(100%, 16rem);
+  }
 }
 
 /* Dark figures */
@@ -2713,18 +2988,6 @@ html[data-theme='dark'] {
 
 .markdown .compare-frame + * {
   margin-top: 1.75rem;
-}
-
-/* Showcase video */
-
-.markdown video.showcase {
-  aspect-ratio: 16 / 9;
-  background: var(--ant-stage);
-  border: 1px solid var(--ant-stage-line);
-  border-radius: 14px;
-  display: block;
-  margin: 1.2rem 0 1.6rem;
-  width: 100%;
 }
 
 /* Star on GitHub: the button, its compact navbar form, and the box that ends a

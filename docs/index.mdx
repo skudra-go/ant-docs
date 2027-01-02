@@ -9,10 +9,10 @@ description: ant is a typed Go ORM with compile-time checked columns without cod
 ---
 
 import Hero, {Routes, Route} from '@site/src/components/Hero';
-import Showcase from '@site/src/components/Showcase';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import FeatureCard, {FeatureGrid, ProjectCard} from '@site/src/components/FeatureCard';
+import AppCard, {AppGrid} from '@site/src/components/AppCard';
 import {VideoCard} from '@site/src/components/Video';
 import Playground from '@site/src/components/Playground';
 import SpeedChart from '@site/src/components/SpeedChart';
@@ -71,8 +71,6 @@ err = session.SaveChanges(ctx)
 
 </CollapsibleCode>
 
-<Showcase />
-
 ## One query, five databases
 
 This one is live. Switch a line off or change a value: ant runs in your browser, and what a database spells differently from PostgreSQL is marked.
@@ -80,6 +78,28 @@ This one is live. Switch a line off or change a value: ant runs in your browser,
 <Playground only="filter" />
 
 The [playground](/playground) has ten more, from relations and JSON to change tracking and a job queue.
+
+## Built with ant
+
+One app in production, and two projects in active development. The code of all three is public, so you can read how they use ant.
+
+<AppGrid>
+<AppCard title="Maroon Rides" badge="In production" to="https://maroonrides.app" source="https://github.com/Maroon-Rides/api" icon="maroon-rides.webp" tint="#79242a" tile="#fdfdfd" stats="Texas A&M University · 5K+ downloads on Google Play · iOS, Android and web" screenshot="maroon-rides-app" alt="The app's map of bus routes in College Station, above the list of routes">
+
+The bus app for Texas A&M students and staff, with live bus maps, arrival times and route planning. Its API runs on ant.
+
+</AppCard>
+<AppCard title="Magpie" to="https://github.com/bwees/magpie" icon="magpie.svg" tint="#3fc6cf" tile="#15191e" stats="Self-hosted · amd64 and arm64" live>
+
+One self-hosted server for a Jellyfin library. It finds, imports, subtitles and transcodes movies and TV.
+
+</AppCard>
+<AppCard title="darts-o-mat" to="https://darts.init-io.net" source="https://github.com/darts-o-mat/darts-o-mat" icon="darts-o-mat.svg" tint="#20a04e" tile="#f4e6ca" stats="Web, macOS, Windows and Linux" live>
+
+An open source darts scorer with tournaments, statistics and cameras that detect your throws.
+
+</AppCard>
+</AppGrid>
 
 ## What people said
 
